@@ -43,6 +43,7 @@ import com.harsh.desicrics.resources.profile_settings
 import com.harsh.desicrics.resources.profile_sign_out
 import com.harsh.desicrics.resources.simple_your_matches
 import com.harsh.desicrics.shell.AppModeSheet
+import com.harsh.desicrics.shell.SignOutSheet
 import com.harsh.desicrics.shell.label
 import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.profile.ProfileViewModel
@@ -61,14 +62,18 @@ internal fun SimpleMeScreen(
     val modes = koinInject<ModePreference>()
     val mode by modes.mode.collectAsStateWithLifecycle()
     var picking by rememberSaveable { mutableStateOf(false) }
+    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     // Coming back from a match the user just scored.
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose {}
     }
-    SimpleMeContent(profile, state.matches, mode, onOpenMatch, onMode = { picking = true }, onSignOut = onSignOut)
+    SimpleMeContent(profile, state.matches, mode, onOpenMatch, onMode = { picking = true }, onSignOut = { confirmSignOut = true })
     if (picking) {
         AppModeSheet(mode, onSelect = { picking = false; modes.select(it) }, onDismiss = { picking = false })
+    }
+    if (confirmSignOut) {
+        SignOutSheet(onSignOut = { confirmSignOut = false; onSignOut() }, onDismiss = { confirmSignOut = false })
     }
 }
 

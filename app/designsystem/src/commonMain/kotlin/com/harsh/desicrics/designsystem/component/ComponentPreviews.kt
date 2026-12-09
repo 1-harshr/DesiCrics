@@ -40,6 +40,8 @@ private fun ButtonStates() {
     TonalButton("Continue with Google", onClick = {}, leadingIcon = DesiIllustrations.GoogleLogo, tintLeadingIcon = false, modifier = Modifier.fillMaxWidth())
     TonalButton("Sync now", onClick = {}, leadingIcon = DesiIcons.Sync, modifier = Modifier.fillMaxWidth())
     TonalButton("Continue with Google", onClick = {}, loading = true, modifier = Modifier.fillMaxWidth())
+    DestructiveButton("Delete my account", onClick = {}, modifier = Modifier.fillMaxWidth())
+    DestructiveButton("Delete my account", onClick = {}, loading = true, modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
         GhostButton("Add player", onClick = {})
         GhostButton("Disabled", onClick = {}, enabled = false)

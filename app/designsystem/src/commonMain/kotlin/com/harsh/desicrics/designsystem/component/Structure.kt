@@ -181,8 +181,9 @@ fun <T> ChoiceChips(
  * A bottom sheet with a title and an optional hint, for quick decisions in a flow (pick a player, how
  * many runs, how out). [content] goes underneath, with room left for the navigation bar.
  *
- * A [fullHeight] sheet opens fully expanded and keeps its height, for searching: the keyboard and results
- * arriving would otherwise make a half-height sheet jump up.
+ * Every sheet opens fully expanded, sized to its content (scrolling past the screen height), so the main
+ * button is never hidden below the edge. A [fullHeight] sheet also takes the full screen height and keeps
+ * it, for searching: the keyboard and results arriving would otherwise make a short sheet jump up.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -196,7 +197,7 @@ fun DesiSheet(
     val colors = DesiTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = fullHeight),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface,
         shape = DesiTheme.shapes.large,
     ) {

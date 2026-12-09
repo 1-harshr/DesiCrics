@@ -35,6 +35,7 @@ import com.harsh.desicrics.designsystem.component.DesiCard
 import com.harsh.desicrics.designsystem.component.DesiScaffold
 import com.harsh.desicrics.designsystem.component.DesiSheet
 import com.harsh.desicrics.designsystem.component.DesiTextField
+import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.SegmentedControl
@@ -47,6 +48,7 @@ import com.harsh.desicrics.data.ThemePreference
 import com.harsh.desicrics.data.AppMode
 import com.harsh.desicrics.data.ModePreference
 import com.harsh.desicrics.shell.AppModeSheet
+import com.harsh.desicrics.shell.SignOutSheet
 import com.harsh.desicrics.shell.label
 import com.harsh.desicrics.model.BattingStyle
 import com.harsh.desicrics.model.BowlingStyle
@@ -79,7 +81,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 private enum class ProfileTab { ABOUT, STATS, MATCHES, TEAMS }
 
-private enum class SettingsSheet { THEME, MODE, CLAIM, SUPPORT, DELETE }
+private enum class SettingsSheet { THEME, MODE, CLAIM, SUPPORT, SIGN_OUT, DELETE }
 
 @Composable
 fun ProfileScreen(
@@ -130,6 +132,7 @@ fun ProfileScreen(
         SettingsSheet.MODE -> AppModeSheet(mode, onSelect = { close(); modes.select(it) }, onDismiss = close)
         SettingsSheet.CLAIM -> ClaimSheet(state, onClaim = viewModel::claimByCode, onDismiss = close)
         SettingsSheet.SUPPORT -> SupportSheet(state, onSend = { category, message -> viewModel.contactSupport(category, message) }, onDismiss = close)
+        SettingsSheet.SIGN_OUT -> SignOutSheet(onSignOut = { close(); onSignOut() }, onDismiss = close)
         SettingsSheet.DELETE -> DeleteAccountSheet(state, onDelete = { viewModel.deleteAccount(onSignOut) }, onDismiss = close)
     }
 }
@@ -251,7 +254,7 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
             )
             ListRow(stringResource(Res.string.profile_claim), leading = { IconTile(DesiIcons.Badge) }, divider = true, onClick = { onSettings(SettingsSheet.CLAIM) })
             ListRow(stringResource(Res.string.profile_support), leading = { IconTile(DesiIcons.Support) }, divider = true, onClick = { onSettings(SettingsSheet.SUPPORT) })
-            ListRow(stringResource(Res.string.profile_sign_out), leading = { IconTile(DesiIcons.Logout) }, divider = true, onClick = onSignOut)
+            ListRow(stringResource(Res.string.profile_sign_out), leading = { IconTile(DesiIcons.Logout) }, divider = true, onClick = { onSettings(SettingsSheet.SIGN_OUT) })
             ListRow(
                 stringResource(Res.string.profile_delete),
                 leading = { IconTile(DesiIcons.Delete, tint = colors.event.wicket, container = colors.event.wicket.copy(alpha = 0.12f)) },
@@ -358,7 +361,7 @@ private fun DeleteAccountSheet(state: ProfileUiState, onDelete: () -> Unit, onDi
         if (state.result == SettingsResult.DELETE_FAILED) {
             ErrorBanner(stringResource(Res.string.profile_delete_failed))
         }
-        PrimaryButton(stringResource(Res.string.profile_delete_confirm), onClick = onDelete, loading = state.saving, modifier = Modifier.fillMaxWidth())
+        DestructiveButton(stringResource(Res.string.profile_delete_confirm), onClick = onDelete, loading = state.saving, modifier = Modifier.fillMaxWidth())
         GhostButton(stringResource(Res.string.common_cancel), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }
