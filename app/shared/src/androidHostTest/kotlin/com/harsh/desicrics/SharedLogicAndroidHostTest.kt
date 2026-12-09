@@ -24,6 +24,7 @@ import com.harsh.desicrics.ui.newmatch.NewMatchFormState
 import com.harsh.desicrics.ui.newmatch.SideForm
 import com.harsh.desicrics.ui.teams.refusal
 import com.harsh.desicrics.ui.text.PickerMoment
+import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.pickerMoment
 import io.ktor.http.HttpStatusCode
@@ -118,5 +119,15 @@ class SharedLogicAndroidHostTest {
         // A wide to start the next over is that over's first ball.
         val wide = Delivery(6, 1, "a0", "a1", "b1", extra = ExtraType.WIDE, extraRuns = 1)
         assertEquals(listOf(wide), ScoringEngine.compute(match, over + wide).current.thisOver("b1"))
+    }
+
+    @Test
+    fun mobileNumbersReadTheSameHoweverTheyWereSaved() {
+        assertEquals("+91 98765 43210", displayPhone("+919876543210", "+91"))
+        assertEquals("+91 98765 43210", displayPhone("9876543210", "+91"))
+        assertEquals("+91 98765 43210", displayPhone("+91 98765 43210", "+91"))
+        // A number from elsewhere, or one that isn't a mobile, stays as it was saved.
+        assertEquals("+447700900123", displayPhone("+447700900123", "+91"))
+        assertEquals("12345", displayPhone("12345", "+91"))
     }
 }

@@ -60,6 +60,7 @@ import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.home.HomeMatchCard
 import com.harsh.desicrics.ui.stats.CareerSection
 import com.harsh.desicrics.ui.teams.TeamList
+import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.icon
 import com.harsh.desicrics.designsystem.component.EmptyState
 import com.harsh.desicrics.designsystem.component.HeroChip
@@ -92,6 +93,8 @@ fun ProfileScreen(
     onOpenMatch: (String) -> Unit = {},
     onOpenTeam: (String) -> Unit = {},
     onCompare: () -> Unit = {},
+    onNewTeam: () -> Unit = {},
+    onJoinTeam: () -> Unit = {},
     viewModel: ProfileViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -116,6 +119,8 @@ fun ProfileScreen(
         onBack = onBack,
         onOpenMatch = onOpenMatch,
         onOpenTeam = onOpenTeam,
+        onNewTeam = onNewTeam,
+        onJoinTeam = onJoinTeam,
         onClaimSuggested = viewModel::claim,
         // Each sheet starts clean, not with the outcome of an earlier claim or message.
         onSettings = {
@@ -151,6 +156,8 @@ private fun ProfileContent(
     stats: @Composable () -> Unit = {},
     onRetry: () -> Unit = {},
     mode: AppMode = AppMode.FULL,
+    onNewTeam: () -> Unit = {},
+    onJoinTeam: () -> Unit = {},
 ) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
@@ -206,7 +213,16 @@ private fun ProfileContent(
                     matches.forEach { HomeMatchCard(it, isMine = it.scorerUid == profile.uid, onClick = { onOpenMatch(it.id) }) }
                 }
             }
-            ProfileTab.TEAMS -> ListTab(state.teams, Res.string.teams_empty, state.loadFailed, DesiIcons.Shield, onRetry) { teams ->
+            ProfileTab.TEAMS -> ListTab(
+                state.teams, Res.string.teams_empty, state.loadFailed, DesiIcons.Shield, onRetry,
+                emptyAction = {
+                    // Somewhere to go from "make one, or join with a code".
+                    Column(verticalArrangement = Arrangement.spacedBy(space.s2)) {
+                        PrimaryButton(stringResource(Res.string.teams_create), onNewTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.GroupAdd)
+                        GhostButton(stringResource(Res.string.teams_join), onJoinTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.QrCode)
+                    }
+                },
+            ) { teams ->
                 TeamList(teams, onOpenTeam)
             }
         }
@@ -228,7 +244,7 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
     Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
         SectionHeader(stringResource(Res.string.profile_section_details), icon = DesiIcons.Person, action = stringResource(Res.string.profile_edit_short), onAction = onEdit)
         ListCard {
-            ListRow(profile.phone.ifBlank { empty }, subtitle = stringResource(Res.string.profile_mobile), leading = { IconTile(DesiIcons.Phone) })
+            ListRow(if (profile.phone.isBlank()) empty else displayPhone(profile.phone, stringResource(Res.string.common_phone_prefix)), subtitle = stringResource(Res.string.profile_mobile), leading = { IconTile(DesiIcons.Phone) })
             ListRow(profile.email ?: empty, subtitle = stringResource(Res.string.profile_email), leading = { IconTile(DesiIcons.Mail) }, divider = true)
             ListRow(stringResource(profile.battingStyle.label), subtitle = stringResource(Res.string.profile_batting), leading = { IconTile(DesiIcons.Bat) }, divider = true)
             if (profile.bowlingStyle != BowlingStyle.NONE) {
@@ -268,11 +284,19 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
 
 /** A list that's still loading (null), empty, or ready. */
 @Composable
-private fun <T> ColumnScope.ListTab(items: List<T>?, empty: StringResource, failed: Boolean, icon: DrawableResource, onRetry: () -> Unit, content: @Composable ColumnScope.(List<T>) -> Unit) {
+private fun <T> ColumnScope.ListTab(
+    items: List<T>?,
+    empty: StringResource,
+    failed: Boolean,
+    icon: DrawableResource,
+    onRetry: () -> Unit,
+    emptyAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.(List<T>) -> Unit,
+) {
     when {
         items == null && failed -> ErrorState(stringResource(Res.string.error_list_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true)
         items == null -> Unit
-        items.isEmpty() -> EmptyState(icon, stringResource(empty))
+        items.isEmpty() -> EmptyState(icon, stringResource(empty), action = emptyAction)
         else -> content(items)
     }
 }

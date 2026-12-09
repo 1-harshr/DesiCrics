@@ -2,6 +2,7 @@ package com.harsh.desicrics.ui.text
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
+import kotlinx.datetime.number
 import com.harsh.desicrics.util.nowMillis
 import com.harsh.desicrics.resources.*
 import androidx.compose.runtime.Composable
@@ -53,9 +54,22 @@ fun pickerMoment(epochMillis: Long): PickerMoment {
     return PickerMoment(day, local.hour, local.minute)
 }
 
+/** "19 Nov, 9:37" in the phone's time zone, for a moment read alongside "12 min ago". */
+@OptIn(ExperimentalTime::class)
+@Composable
+fun dayMonthAndTime(epochMillis: Long): String {
+    val local = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return stringResource(
+        Res.string.time_day_month_time,
+        local.day,
+        stringArrayResource(Res.array.poster_months)[local.month.number - 1],
+        "${local.hour}:${local.minute.toString().padStart(2, '0')}",
+    )
+}
+
 /**
  * When something happened, the way people say it: "Just now", "12 min ago", "3 h ago", "Yesterday", and the
- * day and time beyond that. [now] is passed in so tests and previews stay stable.
+ * day and time beyond that ("19 Nov, 9:37"). [now] is passed in so tests and previews stay stable.
  */
 @Composable
 fun relativeTime(epochMillis: Long, now: Long = nowMillis()): String {
@@ -65,7 +79,7 @@ fun relativeTime(epochMillis: Long, now: Long = nowMillis()): String {
         minutes < 60 -> pluralStringResource(Res.plurals.time_minutes_ago, minutes.toInt(), minutes.toInt())
         minutes < 24 * 60 -> pluralStringResource(Res.plurals.time_hours_ago, (minutes / 60).toInt(), (minutes / 60).toInt())
         minutes < 48 * 60 -> stringResource(Res.string.time_yesterday)
-        else -> formatDayAndTime(epochMillis)
+        else -> dayMonthAndTime(epochMillis)
     }
 }
 

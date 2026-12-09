@@ -205,6 +205,7 @@
     <string name="home_status_result">Result</string>
     <string name="home_status_not_started">Not started</string>
     <string name="home_meta_scoring">%1$s · You're scoring</string>
+    <string name="home_meta_scored">%1$s · You scored</string>
     <plurals name="match_overs">
         <item quantity="one">%1$d over</item>
         <item quantity="other">%1$d overs</item>
@@ -1262,6 +1263,7 @@
     <string name="time_just_now">Just now</string>
     <string name="time_today">Today</string>
     <string name="time_yesterday">Yesterday</string>
+    <string name="time_day_month_time">%1$d %2$s, %3$s</string>
     <plurals name="time_minutes_ago">
         <item quantity="one">%1$d min ago</item>
         <item quantity="other">%1$d min ago</item>

@@ -80,6 +80,8 @@ import kotlinx.serialization.modules.subclass
 @Serializable data object NewMatchRoute : NavKey
 @Serializable data class MatchRoute(val matchId: String) : NavKey
 @Serializable data object TeamsRoute : NavKey
+/** The teams screen with the new team sheet open. */
+@Serializable data object NewTeamRoute : NavKey
 @Serializable data class TeamRoute(val teamId: String) : NavKey
 @Serializable data object SearchRoute : NavKey
 @Serializable data object NotificationsRoute : NavKey
@@ -107,6 +109,7 @@ private val RouteSerialization = SavedStateConfiguration {
             subclass(NewMatchRoute::class)
             subclass(MatchRoute::class)
             subclass(TeamsRoute::class)
+            subclass(NewTeamRoute::class)
             subclass(TeamRoute::class)
             subclass(JoinTeamRoute::class)
             subclass(SearchRoute::class)
@@ -214,6 +217,8 @@ fun AppNavigation(
                     onOpenMatch = { backStack.add(MatchRoute(it)) },
                     onOpenTeam = { backStack.add(TeamRoute(it)) },
                     onCompare = { backStack.add(CompareRoute(profile.uid, profile.name)) },
+                    onNewTeam = { backStack.add(NewTeamRoute) },
+                    onJoinTeam = { backStack.add(JoinTeamRoute("")) },
                 )
             }
             entry<EditProfileRoute> {
@@ -303,6 +308,9 @@ fun AppNavigation(
                     onOpenTeam = { backStack.add(TeamRoute(it)) },
                     onBack = back,
                 )
+            }
+            entry<NewTeamRoute> {
+                TeamsScreen(onOpenTeam = { backStack.replaceLast(TeamRoute(it)) }, onBack = back, create = true)
             }
             entry<JoinTeamRoute> { route ->
                 TeamsScreen(onOpenTeam = { backStack.replaceLast(TeamRoute(it)) }, onBack = back, joinCode = route.code)
