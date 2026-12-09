@@ -1,6 +1,7 @@
 package com.harsh.desicrics.ui.text
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringArrayResource
 import com.harsh.desicrics.util.nowMillis
 import com.harsh.desicrics.resources.*
 import androidx.compose.runtime.Composable
@@ -10,6 +11,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
 import kotlinx.datetime.format.char
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -78,5 +80,19 @@ fun dayLabel(epochMillis: Long, now: Long = nowMillis()): String {
         0L -> stringResource(Res.string.time_today)
         1L -> stringResource(Res.string.time_yesterday)
         else -> formatDayAndTime(epochMillis).substringBefore(' ')
+    }
+}
+
+/** A day written out so it can't be misread: "5 Dec", with the year when it isn't this year ("5 Dec 2027"). */
+@OptIn(ExperimentalTime::class)
+@Composable
+fun dateLabel(epochMillis: Long, now: Long = nowMillis()): String {
+    val zone = TimeZone.currentSystemDefault()
+    val day = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).date
+    val month = stringArrayResource(Res.array.poster_months)[day.month.number - 1]
+    return if (day.year == Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).year) {
+        stringResource(Res.string.date_day_month, day.day, month)
+    } else {
+        stringResource(Res.string.date_day_month_year, day.day, month, day.year)
     }
 }
