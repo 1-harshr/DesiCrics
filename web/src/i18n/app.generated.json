@@ -1132,7 +1132,6 @@
   "notification_squad_offer": "{{1}} want you in their squad for {{2}}",
   "notification_squad_joined": "{{1}} joined your squad for {{2}}",
   "notification_entry_promoted": "A place opened in {{1}}. The organisers will confirm your entry.",
-  "scoring_field_description": "Where the next shot went. Tap a part of the field, then the runs.",
   "profile_theme": "Theme",
   "profile_theme_hint": "How the app looks on this phone. Scoring works the same in every theme, and a four, six or wicket keeps its colour's meaning.",
   "share_studio_title": "Share a picture",
