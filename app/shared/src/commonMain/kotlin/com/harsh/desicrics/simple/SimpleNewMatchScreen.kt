@@ -82,7 +82,7 @@ internal fun SimpleNewMatchScreen(
         onOvers = { overs -> viewModel.update { it.copy(overs = overs) } },
         onTossWinner = { side -> viewModel.update { it.copy(tossWinner = side) } },
         onTossDecision = { decision -> viewModel.update { it.copy(tossDecision = decision) } },
-        onStart = { viewModel.create(onCreated) },
+        onStart = { viewModel.create(onCreated, startNow = true) },
         onBack = onBack,
     )
 }

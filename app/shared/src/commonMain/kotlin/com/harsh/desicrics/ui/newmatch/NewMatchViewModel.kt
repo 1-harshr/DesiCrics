@@ -198,11 +198,16 @@ class NewMatchViewModel(
     /** Back to typed-in names, keeping the players as guests. */
     fun clearTeam(side: TeamSide) = updateSide(side) { it.copy(teamId = null, joinCode = null, inviteLink = null) }
 
-    fun create(onCreated: (matchId: String) -> Unit) {
+    /**
+     * Saves the match. By default it waits as scheduled, with lineups and the toss settled when play starts;
+     * with [startNow] (Simple mode, whose form already has the toss) it starts straight away, so the
+     * creator can score it at once.
+     */
+    fun create(onCreated: (matchId: String) -> Unit, startNow: Boolean = false) {
         val form = _state.value
         if (form.saving) return
         val request = CreateMatchRequest(
-            pending = true, scheduledAt = form.scheduledAt, venue = form.venue,
+            pending = !startNow, scheduledAt = form.scheduledAt, venue = form.venue,
             teamA = form.teamA.toRequest(),
             teamB = form.teamB.toRequest(),
             oversPerInnings = form.overs,

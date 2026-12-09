@@ -1,13 +1,18 @@
 package com.harsh.desicrics
 
+import com.harsh.desicrics.api.CreateMatchRequest
+import com.harsh.desicrics.api.MatchDetails
 import com.harsh.desicrics.data.Analytics
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.data.api.DesiCricsApi
+import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.SavedTeam
+import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TeamSummary
+import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.ui.newmatch.NewMatchError
 import com.harsh.desicrics.ui.newmatch.NewMatchFormState
 import com.harsh.desicrics.ui.newmatch.NewMatchViewModel
@@ -21,6 +26,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +46,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The new match form against a fake server: each test answers the requests it cares about. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -115,5 +122,40 @@ class NewMatchViewModelTest {
         assertEquals("http://test/join/AB3XY9", saved.inviteLink)
         vm.clearTeam(TeamSide.A)
         assertNull(vm.state.value.teamA.joinCode)
+    }
+
+    /** Fills in a valid two-a-side match and creates it, returning the request the server got. */
+    private suspend fun createdRequest(startNow: Boolean): CreateMatchRequest {
+        var sent: CreateMatchRequest? = null
+        val vm = viewModel { request ->
+            assertEquals("/matches", request.url.encodedPath)
+            val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            sent = Json.decodeFromString(CreateMatchRequest.serializer(), body)
+            val match = Match("m1", "me", 0L, Team("Reds", emptyList()), Team("Blues", emptyList()), 5, TeamSide.B, TossDecision.BOWL)
+            json(Json.encodeToString(MatchDetails.serializer(), MatchDetails(match, emptyList())))
+        }
+        vm.setTeamName(TeamSide.A, "Reds")
+        listOf("R1", "R2").forEach { vm.addPlayer(TeamSide.A, it) }
+        vm.setTeamName(TeamSide.B, "Blues")
+        listOf("B1", "B2").forEach { vm.addPlayer(TeamSide.B, it) }
+        vm.update { it.copy(tossWinner = TeamSide.B, tossDecision = TossDecision.BOWL) }
+        var created: String? = null
+        vm.create({ created = it }, startNow)
+        vm.awaitState { !it.saving && created != null }
+        assertEquals("m1", created)
+        return checkNotNull(sent)
+    }
+
+    @Test
+    fun aMatchStartedNowGoesStraightToScoringWithItsToss() = runTest {
+        val request = createdRequest(startNow = true)
+        assertFalse(request.pending)
+        assertEquals(TeamSide.B, request.tossWinner)
+        assertEquals(TossDecision.BOWL, request.tossDecision)
+    }
+
+    @Test
+    fun aMatchIsScheduledUntilPlayStartsByDefault() = runTest {
+        assertTrue(createdRequest(startNow = false).pending)
     }
 }
