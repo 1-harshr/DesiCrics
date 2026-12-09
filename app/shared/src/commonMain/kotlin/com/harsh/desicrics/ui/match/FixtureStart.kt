@@ -89,7 +89,10 @@ internal fun FixturePending(
             onBack,
             chips = listOf(
                 HeroChip(match.fixture?.let { stageText(it) }.orEmpty(), DesiIcons.Trophy),
-                HeroChip(match.scheduledAt?.let { formatDayAndTime(it) } ?: stringResource(Res.string.fixture_not_scheduled), DesiIcons.Calendar),
+                // A friendly match with no time was made with Play now; only a tournament fixture waits for one.
+                match.scheduledAt?.let { HeroChip(formatDayAndTime(it), DesiIcons.Calendar) }
+                    ?: if (match.fixture == null) HeroChip(stringResource(Res.string.fixture_starting_now), DesiIcons.Play)
+                    else HeroChip(stringResource(Res.string.fixture_not_scheduled), DesiIcons.Calendar),
                 HeroChip(match.venue, DesiIcons.Location),
             ),
         )

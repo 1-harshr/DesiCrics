@@ -2,6 +2,7 @@ package com.harsh.desicrics
 
 import com.harsh.desicrics.api.CreateMatchRequest
 import com.harsh.desicrics.api.MatchDetails
+import com.harsh.desicrics.api.MatchSetupError
 import com.harsh.desicrics.data.Analytics
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.data.TeamRepository
@@ -157,5 +158,18 @@ class NewMatchViewModelTest {
     @Test
     fun aMatchIsScheduledUntilPlayStartsByDefault() = runTest {
         assertTrue(createdRequest(startNow = false).pending)
+    }
+
+    @Test
+    fun teamBCantTakeTeamAsName() = runTest {
+        val vm = viewModel { error("no requests expected") }
+        vm.setTeamName(TeamSide.A, "QA Lions")
+        assertTrue(vm.canContinue(TeamSide.A))
+        vm.setTeamName(TeamSide.B, "  qa lions ")
+        assertFalse(vm.canContinue(TeamSide.B))
+        assertEquals(NewMatchError.Invalid(MatchSetupError.SAME_TEAM_NAMES), vm.state.value.error)
+        vm.setTeamName(TeamSide.B, "QA Tigers")
+        assertNull(vm.state.value.error)
+        assertTrue(vm.canContinue(TeamSide.B))
     }
 }

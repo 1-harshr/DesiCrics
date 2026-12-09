@@ -86,6 +86,7 @@ import com.harsh.desicrics.resources.new_match_error_player_name_invalid
 import com.harsh.desicrics.resources.new_match_error_player_twice
 import com.harsh.desicrics.resources.new_match_error_rules
 import com.harsh.desicrics.resources.new_match_error_same_team_names
+import com.harsh.desicrics.resources.new_match_already_in_lineup
 import com.harsh.desicrics.resources.new_match_error_team_name_missing
 import com.harsh.desicrics.resources.new_match_error_team_name_too_long
 import com.harsh.desicrics.resources.new_match_error_too_few_players
@@ -159,6 +160,7 @@ fun NewMatchScreen(
         actions = NewMatchActions(
             onSaveTeam = viewModel::saveTeam, onLinkPlayer = viewModel::linkPlayer, searchPlayers = viewModel::findPlayers, byPhone = viewModel::byPhone,
             onTeamName = viewModel::setTeamName,
+            onContinue = viewModel::canContinue,
             onAddPlayer = viewModel::addPlayer,
             onRemovePlayer = viewModel::removePlayer,
             onUpdate = viewModel::update,
@@ -221,6 +223,8 @@ class NewMatchActions(
     val onLinkPlayer: (TeamSide, com.harsh.desicrics.model.PlayerSummary) -> Unit = { _, _ -> },
     val searchPlayers: suspend (String) -> List<com.harsh.desicrics.model.PlayerSummary> = { emptyList() },
     val byPhone: suspend (TeamSide, String, String) -> Unit = { _, _, _ -> },
+    /** Checks a team step before moving on; false keeps it there with the error shown. */
+    val onContinue: (TeamSide) -> Boolean = { true },
 )
 
 /** Overs most local matches use, offered as one-tap picks next to the stepper. */
@@ -325,6 +329,7 @@ fun NewMatchContent(state: NewMatchFormState, actions: NewMatchActions, initialS
             if (step < 2) DesiIcons.Forward else if (state.scheduledAt == null) DesiIcons.Play else DesiIcons.Calendar,
         ) {
             when {
+                step < 2 && !actions.onContinue(TeamSide.entries[step]) -> Unit
                 editingFromDetails -> { step = 2; editingFromDetails = false }
                 step < 2 -> step++
                 else -> actions.onStart()
@@ -369,7 +374,9 @@ private fun TeamStep(side: TeamSide, state: NewMatchFormState, actions: NewMatch
                         onValueChange = { actions.onTeamName(side, it) },
                         label = stringResource(Res.string.new_match_team_name),
                         enabled = form.teamId == null && !state.saving,
-                        error = invalid?.takeIf { state.name(side).isBlank() && it == MatchSetupError.TEAM_NAME_MISSING }?.let { stringResource(it.label) },
+                        error = invalid?.takeIf {
+                            (it == MatchSetupError.TEAM_NAME_MISSING && state.name(side).isBlank()) || it == MatchSetupError.SAME_TEAM_NAMES
+                        }?.let { stringResource(it.label) },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                     )
                 }
@@ -516,9 +523,14 @@ private fun LineupPlayerSheet(side: TeamSide, players: List<SquadPlayer>, action
             found = actions.searchPlayers(query)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
+    // A name already in the lineup (or typed twice) isn't added; it stays in the field with a note saying why.
+    var duplicate by rememberSaveable { mutableStateOf<String?>(null) }
     val addGuests = {
-        guests.forEach { actions.onAddPlayer(side, it) }
-        query = ""
+        val taken = players.map { it.name.lowercase() }.toMutableSet()
+        val (fresh, repeats) = guests.partition { taken.add(it.lowercase()) }
+        fresh.forEach { actions.onAddPlayer(side, it) }
+        query = repeats.joinToString(", ")
+        duplicate = repeats.firstOrNull()
     }
     com.harsh.desicrics.designsystem.component.DesiSheet(stringResource(Res.string.new_match_add_player), close) {
         val labels = listOf(Res.string.home_search, Res.string.setup_phone, Res.string.setup_guest)
@@ -526,8 +538,9 @@ private fun LineupPlayerSheet(side: TeamSide, players: List<SquadPlayer>, action
         Text(stringResource(listOf(Res.string.setup_mode_search_hint, Res.string.setup_mode_phone_hint, Res.string.setup_mode_guest_hint)[mode]), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         DesiTextField(
             query,
-            { query = it.take(if (mode == 2) 600 else 60) },
+            { query = it.take(if (mode == 2) 600 else 60); duplicate = null },
             stringResource(Res.string.team_add_placeholder_name),
+            error = duplicate?.takeIf { mode == 2 }?.let { stringResource(Res.string.new_match_already_in_lineup, it) },
             leadingIcon = if (mode == 0) DesiIcons.Search else DesiIcons.Person,
             // Enter adds the guest and leaves the keyboard up for the next name.
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = if (mode == 2) ImeAction.Done else ImeAction.Next),

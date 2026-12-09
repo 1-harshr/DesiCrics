@@ -250,6 +250,7 @@
     <string name="new_match_start">Start match</string>
     <string name="new_match_error_team_name_missing">Give both teams a name.</string>
     <string name="new_match_error_same_team_names">The teams need different names.</string>
+    <string name="new_match_already_in_lineup">%1$s is already in the lineup.</string>
     <string name="new_match_error_team_name_too_long">Team names can be at most 60 characters.</string>
     <string name="new_match_error_too_few_players">Each team needs at least 2 players.</string>
     <string name="new_match_error_too_many_players">A team can have at most 20 players.</string>
@@ -906,6 +907,7 @@
     <string name="fixture_to_play">To play</string>
     <string name="fixture_when">%1$s</string>
     <string name="fixture_not_scheduled">Time to be set</string>
+    <string name="fixture_starting_now">Starting now</string>
     <string name="fixture_start">Start match</string>
     <string name="fixture_start_hint">Pick both squads and do the toss. You'll score it.</string>
     <string name="fixture_reschedule">Set the time</string>

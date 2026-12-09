@@ -99,6 +99,18 @@ class NewMatchViewModel(
 
     fun setTeamName(side: TeamSide, name: String) = updateSide(side) { it.copy(name = name) }
 
+    /**
+     * Whether [side]'s step can move on. A name the other side already has (ignoring case and spaces) is
+     * stopped here with the same error the server gives, so the next step doesn't show "A vs A".
+     */
+    fun canContinue(side: TeamSide): Boolean {
+        val form = _state.value
+        val other = form.name(side.other).trim()
+        if (other.isEmpty() || !form.name(side).trim().equals(other, ignoreCase = true)) return true
+        _state.update { it.copy(error = NewMatchError.Invalid(MatchSetupError.SAME_TEAM_NAMES)) }
+        return false
+    }
+
     /** Adds a guest by name; blank names and repeats within the team are ignored. */
     fun addPlayer(side: TeamSide, name: String) {
         val trimmed = name.trim()
