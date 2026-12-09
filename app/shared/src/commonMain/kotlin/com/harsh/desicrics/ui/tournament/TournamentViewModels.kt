@@ -35,6 +35,8 @@ data class TournamentsUiState(
     /** Tournaments taking entries in [city], leaving out the user's own. */
     val open: List<TournamentSummary> = emptyList(),
     val loadFailed: Boolean = false,
+    /** A pull to refresh is on its way. */
+    val refreshing: Boolean = false,
     val saving: Boolean = false,
     val createFailed: Boolean = false,
 )
@@ -53,8 +55,24 @@ class TournamentsViewModel(city: String, private val repository: TournamentRepos
         _state.update { it.copy(loading = true, loadFailed = false) }
         viewModelScope.launch {
             attempt { repository.mine() }.fold(
-                onSuccess = { list -> _state.update { it.copy(loading = false, tournaments = list) } },
+                onSuccess = { list -> _state.update { it.copy(loading = false, tournaments = list, loadFailed = false) } },
                 onFailure = { _state.update { it.copy(loading = false, loadFailed = true) } },
+            )
+        }
+        loadOpen()
+    }
+
+    /**
+     * Reloads the lists without clearing what's on screen: on a pull ([pulled] shows the spinner), on coming
+     * back to the tab, and after creating a tournament.
+     */
+    fun refresh(pulled: Boolean = false) {
+        if (pulled) _state.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            attempt { repository.mine() }.fold(
+                onSuccess = { list -> _state.update { it.copy(loading = false, tournaments = list, loadFailed = false, refreshing = false) } },
+                // A list already on screen stays; with nothing to show, the error does.
+                onFailure = { _state.update { it.copy(loading = false, refreshing = false, loadFailed = it.tournaments.isEmpty()) } },
             )
         }
         loadOpen()
@@ -84,7 +102,11 @@ class TournamentsViewModel(city: String, private val repository: TournamentRepos
         viewModelScope.launch {
             val result = attempt { repository.create(request) }
             _state.update { it.copy(saving = false, createFailed = result.isFailure) }
-            result.getOrNull()?.let { onCreated(it.tournament.id) }
+            result.getOrNull()?.let {
+                // The new tournament is waiting in the list when the user comes back from it.
+                refresh()
+                onCreated(it.tournament.id)
+            }
         }
     }
 

@@ -1,6 +1,8 @@
 package com.harsh.desicrics.ui.text
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringArrayResource
+import kotlinx.datetime.number
 import com.harsh.desicrics.util.nowMillis
 import com.harsh.desicrics.resources.*
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
 import kotlinx.datetime.format.char
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -51,9 +54,22 @@ fun pickerMoment(epochMillis: Long): PickerMoment {
     return PickerMoment(day, local.hour, local.minute)
 }
 
+/** "19 Nov, 9:37" in the phone's time zone, for a moment read alongside "12 min ago". */
+@OptIn(ExperimentalTime::class)
+@Composable
+fun dayMonthAndTime(epochMillis: Long): String {
+    val local = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return stringResource(
+        Res.string.time_day_month_time,
+        local.day,
+        stringArrayResource(Res.array.poster_months)[local.month.number - 1],
+        "${local.hour}:${local.minute.toString().padStart(2, '0')}",
+    )
+}
+
 /**
  * When something happened, the way people say it: "Just now", "12 min ago", "3 h ago", "Yesterday", and the
- * day and time beyond that. [now] is passed in so tests and previews stay stable.
+ * day and time beyond that ("19 Nov, 9:37"). [now] is passed in so tests and previews stay stable.
  */
 @Composable
 fun relativeTime(epochMillis: Long, now: Long = nowMillis()): String {
@@ -63,7 +79,7 @@ fun relativeTime(epochMillis: Long, now: Long = nowMillis()): String {
         minutes < 60 -> pluralStringResource(Res.plurals.time_minutes_ago, minutes.toInt(), minutes.toInt())
         minutes < 24 * 60 -> pluralStringResource(Res.plurals.time_hours_ago, (minutes / 60).toInt(), (minutes / 60).toInt())
         minutes < 48 * 60 -> stringResource(Res.string.time_yesterday)
-        else -> formatDayAndTime(epochMillis)
+        else -> dayMonthAndTime(epochMillis)
     }
 }
 
@@ -78,5 +94,19 @@ fun dayLabel(epochMillis: Long, now: Long = nowMillis()): String {
         0L -> stringResource(Res.string.time_today)
         1L -> stringResource(Res.string.time_yesterday)
         else -> formatDayAndTime(epochMillis).substringBefore(' ')
+    }
+}
+
+/** A day written out so it can't be misread: "5 Dec", with the year when it isn't this year ("5 Dec 2027"). */
+@OptIn(ExperimentalTime::class)
+@Composable
+fun dateLabel(epochMillis: Long, now: Long = nowMillis()): String {
+    val zone = TimeZone.currentSystemDefault()
+    val day = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).date
+    val month = stringArrayResource(Res.array.poster_months)[day.month.number - 1]
+    return if (day.year == Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).year) {
+        stringResource(Res.string.date_day_month, day.day, month)
+    } else {
+        stringResource(Res.string.date_day_month_year, day.day, month, day.year)
     }
 }

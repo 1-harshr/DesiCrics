@@ -67,10 +67,12 @@ fun TeamsScreen(
     onBack: () -> Unit,
     /** From a join link: open the join sheet with this code filled in. */
     joinCode: String? = null,
+    /** From an empty teams list elsewhere: open the new team sheet straight away. */
+    create: Boolean = false,
     viewModel: TeamsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var sheet by rememberSaveable { mutableStateOf(if (joinCode != null) JOIN else null) }
+    var sheet by rememberSaveable { mutableStateOf(if (joinCode != null) JOIN else if (create) CREATE else null) }
     // Coming back from a team the user left or renamed.
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()

@@ -117,6 +117,48 @@ fun TonalButton(
     }
 }
 
+/**
+ * The main action of a confirmation that can't be undone or loses something: delete, leave, sign out.
+ * Filled in the danger red (`colors.event.wicket`) so it never reads as the normal next step. Pair it
+ * with a [GhostButton] Cancel.
+ */
+@Composable
+fun DestructiveButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    leadingIcon: DrawableResource? = null,
+) {
+    val colors = DesiTheme.colors
+    val danger = colors.event.wicket
+    val onDanger = colors.event.onEvent
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = modifier.heightIn(min = DesiTheme.size.button),
+        shape = DesiTheme.shapes.medium,
+        contentPadding = ButtonPadding,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = danger,
+            contentColor = onDanger,
+            disabledContainerColor = danger.copy(alpha = if (loading) 1f else 0.32f),
+            disabledContentColor = onDanger.copy(alpha = if (loading) 1f else 0.85f),
+        ),
+    ) {
+        if (loading) {
+            BallSpinner(size = 20.dp, color = onDanger, seamColor = danger)
+        } else {
+            if (leadingIcon != null) {
+                Icon(painterResource(leadingIcon), contentDescription = null, modifier = Modifier.size(DesiTheme.size.iconSmall))
+                Spacer(Modifier.width(DesiTheme.space.s2))
+            }
+            Text(text, style = DesiTheme.type.button)
+        }
+    }
+}
+
 /** Secondary actions next to or below a [PrimaryButton]. */
 @Composable
 fun GhostButton(

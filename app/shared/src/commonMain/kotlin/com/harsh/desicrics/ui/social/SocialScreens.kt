@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.social
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.text.relativeTime
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -28,6 +29,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +93,10 @@ fun SearchScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val space = DesiTheme.space
     val results = state.results
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Ready to type on opening; not again on coming back from a result.
+    var focused by rememberSaveable { mutableStateOf(false) }
     DesiScaffold(title = stringResource(Res.string.search_title), onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -91,10 +104,18 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(space.s3),
         ) {
             item {
+                LaunchedEffect(Unit) {
+                    if (!focused) {
+                        focus.requestFocus()
+                        keyboard?.show()
+                        focused = true
+                    }
+                }
                 DesiTextField(
                     value = state.query,
                     onValueChange = viewModel::search,
                     label = stringResource(Res.string.search_hint),
+                    modifier = Modifier.focusRequester(focus),
                     leadingIcon = DesiIcons.Search,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),
                 )
@@ -301,6 +322,7 @@ fun PlayerContent(
         }
         return
     }
+    LightStatusBarIcons()
     HeroScaffold(
         title = page.player.name,
         onBack = onBack,

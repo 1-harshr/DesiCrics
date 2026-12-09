@@ -22,6 +22,9 @@ class MatchRepository(private val api: DesiCricsApi, private val analytics: Anal
     /** The home feed, refreshed every so often. */
     fun observeFeed(): Flow<Result<TodayFeed>> = poll(FEED_INTERVAL) { api.feed() }
 
+    /** The home feed right now, for a pull to refresh. */
+    suspend fun feed(): Result<TodayFeed> = fetch { api.feed() }
+
     /**
      * The match as it changes: every ball arrives over the live WebSocket within a second or so. If the
      * socket can't connect or drops, one poll keeps the screen current and the socket is retried after a

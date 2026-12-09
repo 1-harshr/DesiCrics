@@ -1,6 +1,7 @@
 package com.harsh.desicrics.scoring
 
 import com.harsh.desicrics.model.Delivery
+import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.InningsScore
@@ -42,6 +43,15 @@ fun MatchState.bowlerRuleBreak(bowlerId: String): RuleBreak? {
     }
 }
 
+/**
+ * The rule a [kind] dismissal on the next ball would break, if any, so the wicket sheet can hide or flag it:
+ * on a free hit the batter can only be out the ways a no-ball allows. [RuleMode.OFF] rules never show up here.
+ */
+fun MatchState.dismissalRuleBreak(kind: DismissalKind): RuleBreak? =
+    RuleBreak(DeliveryError.NOT_OUT_ON_FREE_HIT, match.rules.freeHitMode).takeIf {
+        it.mode != RuleMode.OFF && current.isFreeHit && !kind.possibleOn(ExtraType.NO_BALL)
+    }
+
 /** Every rule [delivery] breaks that the match hasn't switched off. */
 private fun MatchState.ruleBreaks(delivery: Delivery): List<RuleBreak> {
     val rules = match.rules
@@ -54,10 +64,7 @@ private fun MatchState.ruleBreaks(delivery: Delivery): List<RuleBreak> {
             innings.batters.any { it.player.id in crease && it.runs >= rules.retireAtRuns && it.retiredAtWickets == null }
         },
         bowlerRuleBreak(delivery.bowlerId),
-        RuleBreak(DeliveryError.NOT_OUT_ON_FREE_HIT, rules.freeHitMode).takeIf {
-            val kind = delivery.wicket?.kind
-            innings.isFreeHit && kind != null && !kind.possibleOn(ExtraType.NO_BALL)
-        },
+        delivery.wicket?.kind?.let { dismissalRuleBreak(it) },
     ).filter { it.mode != RuleMode.OFF }
 }
 

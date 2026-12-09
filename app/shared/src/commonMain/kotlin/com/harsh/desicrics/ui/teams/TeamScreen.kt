@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.teams
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -74,6 +75,7 @@ import com.harsh.desicrics.designsystem.component.DesiScaffold
 import com.harsh.desicrics.designsystem.component.DesiSheet
 import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.FullScreenLoading
+import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.PlayerRow
 import com.harsh.desicrics.designsystem.component.PrimaryButton
@@ -279,10 +281,19 @@ fun TeamContent(
         stringResource(Res.string.team_leave_hand_over).takeIf { state.mustHandOver },
     ) {
         if (!state.mustHandOver) {
-            GhostButton(stringResource(Res.string.team_leave), { leaveTapped = true; onLeave() }, enabled = !state.saving, leadingIcon = DesiIcons.Logout)
             if (leaveTapped && state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.teams_action_failed))
+            DestructiveButton(
+                stringResource(Res.string.team_leave),
+                { leaveTapped = true; onLeave() },
+                Modifier.fillMaxWidth(),
+                loading = leaveTapped && state.saving,
+                enabled = !state.saving,
+                leadingIcon = DesiIcons.Logout,
+            )
         }
+        GhostButton(stringResource(Res.string.common_cancel), { confirmLeave = false; leaveTapped = false }, Modifier.fillMaxWidth())
     }
+    if (team != null) LightStatusBarIcons()
     when {
         team == null -> DesiScaffold(title = stringResource(Res.string.teams_title), onBack = onBack) { padding ->
             if (state.loading) FullScreenLoading(Modifier.padding(padding))

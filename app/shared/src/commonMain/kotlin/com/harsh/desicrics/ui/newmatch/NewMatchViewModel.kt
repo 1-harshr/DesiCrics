@@ -99,6 +99,18 @@ class NewMatchViewModel(
 
     fun setTeamName(side: TeamSide, name: String) = updateSide(side) { it.copy(name = name) }
 
+    /**
+     * Whether [side]'s step can move on. A name the other side already has (ignoring case and spaces) is
+     * stopped here with the same error the server gives, so the next step doesn't show "A vs A".
+     */
+    fun canContinue(side: TeamSide): Boolean {
+        val form = _state.value
+        val other = form.name(side.other).trim()
+        if (other.isEmpty() || !form.name(side).trim().equals(other, ignoreCase = true)) return true
+        _state.update { it.copy(error = NewMatchError.Invalid(MatchSetupError.SAME_TEAM_NAMES)) }
+        return false
+    }
+
     /** Adds a guest by name; blank names and repeats within the team are ignored. */
     fun addPlayer(side: TeamSide, name: String) {
         val trimmed = name.trim()
@@ -198,11 +210,16 @@ class NewMatchViewModel(
     /** Back to typed-in names, keeping the players as guests. */
     fun clearTeam(side: TeamSide) = updateSide(side) { it.copy(teamId = null, joinCode = null, inviteLink = null) }
 
-    fun create(onCreated: (matchId: String) -> Unit) {
+    /**
+     * Saves the match. By default it waits as scheduled, with lineups and the toss settled when play starts;
+     * with [startNow] (Simple mode, whose form already has the toss) it starts straight away, so the
+     * creator can score it at once.
+     */
+    fun create(onCreated: (matchId: String) -> Unit, startNow: Boolean = false) {
         val form = _state.value
         if (form.saving) return
         val request = CreateMatchRequest(
-            pending = true, scheduledAt = form.scheduledAt, venue = form.venue,
+            pending = !startNow, scheduledAt = form.scheduledAt, venue = form.venue,
             teamA = form.teamA.toRequest(),
             teamB = form.teamB.toRequest(),
             oversPerInnings = form.overs,

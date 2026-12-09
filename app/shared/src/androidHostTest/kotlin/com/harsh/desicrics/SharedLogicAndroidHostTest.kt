@@ -18,10 +18,13 @@ import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.components.publicCodeIn
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.ui.match.stillValid
+import com.harsh.desicrics.ui.text.thisOver
+import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.ui.newmatch.NewMatchFormState
 import com.harsh.desicrics.ui.newmatch.SideForm
 import com.harsh.desicrics.ui.teams.refusal
 import com.harsh.desicrics.ui.text.PickerMoment
+import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.pickerMoment
 import io.ktor.http.HttpStatusCode
@@ -101,5 +104,30 @@ class SharedLogicAndroidHostTest {
         assertEquals("b2", Selection(bowlerId = "b2").stillValid(afterUndo, ballAdded = false, undone = second).bowlerId)
         val bowling = ScoringEngine.compute(match, listOf(first)).current
         assertNull(Selection().stillValid(bowling, ballAdded = false, undone = second).bowlerId)
+    }
+
+    @Test
+    fun aFinishedOverClearsFromTheStripOnceTheNextBowlerIsPicked() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val over = (0 until 6).map { Delivery(it, 1, if (it % 2 == 0) "a0" else "a1", if (it % 2 == 0) "a1" else "a0", "b0", runsOffBat = 1) }
+        val done = ScoringEngine.compute(match, over).current
+        // Until the next bowler is picked, the strip still shows the over just bowled.
+        assertEquals(6, done.thisOver(null).size)
+        assertEquals(emptyList(), done.thisOver("b1"))
+        // A wide to start the next over is that over's first ball.
+        val wide = Delivery(6, 1, "a0", "a1", "b1", extra = ExtraType.WIDE, extraRuns = 1)
+        assertEquals(listOf(wide), ScoringEngine.compute(match, over + wide).current.thisOver("b1"))
+    }
+
+    @Test
+    fun mobileNumbersReadTheSameHoweverTheyWereSaved() {
+        assertEquals("+91 98765 43210", displayPhone("+919876543210", "+91"))
+        assertEquals("+91 98765 43210", displayPhone("9876543210", "+91"))
+        assertEquals("+91 98765 43210", displayPhone("+91 98765 43210", "+91"))
+        // A number from elsewhere, or one that isn't a mobile, stays as it was saved.
+        assertEquals("+447700900123", displayPhone("+447700900123", "+91"))
+        assertEquals("12345", displayPhone("12345", "+91"))
     }
 }

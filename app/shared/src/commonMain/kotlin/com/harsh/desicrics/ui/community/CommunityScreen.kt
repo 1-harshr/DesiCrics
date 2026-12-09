@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -53,6 +54,7 @@ import com.harsh.desicrics.designsystem.component.DesiScaffold
 import com.harsh.desicrics.designsystem.component.DesiSheet
 import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.GhostButton
+import com.harsh.desicrics.designsystem.component.PhoneNumberField
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.SegmentedControl
 import com.harsh.desicrics.designsystem.theme.DesiTheme
@@ -65,6 +67,9 @@ import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.pickerMoment
+import com.harsh.desicrics.util.nowMillis
+import com.harsh.desicrics.api.isIndianPhoneNumber
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -129,7 +134,9 @@ fun CommunityScreen(
                     val mine = state.myPosts.map { it.id }.toSet()
                     val others = state.posts.filter { it.author.profileId != myId && it.id !in mine }
                     if (!state.loading && state.city.isNotBlank() && others.isEmpty()) {
-                        EmptyState(DesiIcons.Search, stringResource(Res.string.looking_for_empty))
+                        // Your own posts are left out above, so once you've posted, say no one else has.
+                        val empty = if (mine.isEmpty()) stringResource(Res.string.looking_for_empty) else stringResource(Res.string.looking_for_empty_others, state.city.trim())
+                        EmptyState(DesiIcons.Search, empty)
                     }
                     others.forEach { post ->
                         PostCard(post) {
@@ -302,7 +309,13 @@ private fun PostSheet(
     var kind by rememberSaveable { mutableStateOf(LookingForKind.OPPONENT) }
     var note by rememberSaveable { mutableStateOf("") }
     var team by remember { mutableStateOf<TeamSummary?>(null) }
-    val date = rememberDatePickerState()
+    // Past days are greyed out: the lists start at today, so nobody would see a post for one.
+    val today = remember { pickerMoment(nowMillis()).dayUtcMillis }
+    val date = rememberDatePickerState(selectableDates = remember(today) {
+        object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= today
+        }
+    })
     DesiSheet(stringResource(Res.string.looking_for_post_title), onDismiss) {
         ChoiceChips(LookingForKind.entries, selected = kind, label = { stringResource(it.label) }, onSelect = { kind = it })
         if (teams.isNotEmpty()) {
@@ -350,19 +363,36 @@ private fun RespondSheet(post: LookingForPost, saving: Boolean, failed: Boolean,
 @Composable
 private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, String, String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
+    // Digits only, without the country code, as on the profile.
     var phone by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
+    var checked by rememberSaveable { mutableStateOf(false) }
+    val prefix = stringResource(Res.string.common_phone_prefix)
+    val number = if (phone.isEmpty()) "" else prefix + phone
+    val phoneValid = number.isEmpty() || isIndianPhoneNumber(number)
     DesiSheet(stringResource(Res.string.directory_add), onDismiss) {
         DesiTextField(value = name, onValueChange = { name = it.take(100) }, label = stringResource(Res.string.directory_name))
-        DesiTextField(
+        PhoneNumberField(
             value = phone,
-            onValueChange = { new -> phone = new.filter { it.isDigit() || it == '+' || it == ' ' }.take(16) },
+            onValueChange = { phone = it },
             label = stringResource(Res.string.directory_phone),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            countryCode = prefix,
+            countryLabel = stringResource(Res.string.common_phone_country),
+            placeholder = stringResource(Res.string.common_phone_placeholder),
+            error = stringResource(Res.string.directory_phone_invalid).takeIf { checked && !phoneValid },
         )
         DesiTextField(value = notes, onValueChange = { notes = it.take(500) }, label = stringResource(Res.string.directory_notes), singleLine = false)
         if (failed) ErrorBanner(stringResource(Res.string.community_action_failed))
-        PrimaryButton(stringResource(Res.string.directory_save), onClick = { onAdd(name, phone, notes) }, enabled = name.isNotBlank(), loading = saving, modifier = Modifier.fillMaxWidth())
+        PrimaryButton(
+            stringResource(Res.string.directory_save),
+            onClick = {
+                checked = true
+                if (phoneValid) onAdd(name, number, notes)
+            },
+            enabled = name.isNotBlank(),
+            loading = saving,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

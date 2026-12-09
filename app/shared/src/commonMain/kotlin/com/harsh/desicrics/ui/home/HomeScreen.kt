@@ -32,6 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Badge
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
@@ -108,7 +110,7 @@ fun HomeScreen(
     var takingOver by rememberSaveable { mutableStateOf(false) }
     HomeContent(state, playerName, viewModel.currentUid, onNewMatch, onOpenMatch, onProfile, onTakeOver = { takingOver = true }, onTeams = onTeams,
         onSearch = onSearch, onNotifications = onNotifications, onTournaments = onTournaments,
-        onLeaderboards = onLeaderboards, onCommunity = onCommunity, playerPhoto = playerPhoto)
+        onLeaderboards = onLeaderboards, onCommunity = onCommunity, playerPhoto = playerPhoto, onRefresh = viewModel::refresh)
     if (takingOver) {
         TakeOverSheet(
             state = takeOver,
@@ -153,6 +155,7 @@ private fun TakeOverSheet(state: TakeOverState, onSubmit: (String) -> Unit, onDi
  * Home without its ViewModel, so previews and tests can render any state: a greeting with search and the
  * inbox, the "start a match" card, then the Today feed: the user's own match, live, upcoming and recent.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
     state: HomeUiState,
@@ -169,36 +172,44 @@ fun HomeContent(
     onLeaderboards: () -> Unit = {},
     onCommunity: () -> Unit = {},
     playerPhoto: String? = null,
+    onRefresh: () -> Unit = {},
 ) {
     val space = DesiTheme.space
     val feed = state.feed
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(DesiTheme.colors.bg),
-        contentPadding = PaddingValues(start = space.screen, end = space.screen, bottom = space.s8 + LocalNavBarClearance.current),
-        verticalArrangement = Arrangement.spacedBy(space.s4),
+    // A pull fetches the feed now; if that fails the offline banner below says so.
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize().background(DesiTheme.colors.bg),
     ) {
-        item { Greeting(playerName, playerPhoto, feed.unreadNotifications, onProfile, onSearch, onNotifications) }
-        item { StartMatchCard(onNewMatch) }
-        if (state.loadFailed) {
-            item { ErrorBanner(stringResource(Res.string.home_error_body), title = stringResource(Res.string.home_error_title), icon = DesiIcons.CloudOff, warning = true) }
-        }
-        when {
-            state.loading -> item {
-                Box(Modifier.fillMaxWidth().padding(space.s8), contentAlignment = Alignment.Center) {
-                    BallSpinner()
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = space.screen, end = space.screen, bottom = space.s8 + LocalNavBarClearance.current),
+            verticalArrangement = Arrangement.spacedBy(space.s4),
+        ) {
+            item { Greeting(playerName, playerPhoto, feed.unreadNotifications, onProfile, onSearch, onNotifications) }
+            item { StartMatchCard(onNewMatch) }
+            if (state.loadFailed) {
+                item { ErrorBanner(stringResource(Res.string.home_error_body), title = stringResource(Res.string.home_error_title), icon = DesiIcons.CloudOff, warning = true) }
+            }
+            when {
+                state.loading -> item {
+                    Box(Modifier.fillMaxWidth().padding(space.s8), contentAlignment = Alignment.Center) {
+                        BallSpinner()
+                    }
+                }
+                feed.mine.isEmpty() -> item { EmptyMatches() }
+            }
+            feedSection(Res.string.home_section_mine, feed.mine, currentUid, onOpenMatch, first = true)
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
+                    ActionTile(DesiIcons.Shield, stringResource(Res.string.teams_title), onTeams, Modifier.weight(1f))
+                    ActionTile(DesiIcons.Swap, stringResource(Res.string.home_take_over), onTakeOver, Modifier.weight(1f))
                 }
             }
-            feed.mine.isEmpty() -> item { EmptyMatches() }
+            item { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
         }
-        feedSection(Res.string.home_section_mine, feed.mine, currentUid, onOpenMatch, first = true)
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
-                ActionTile(DesiIcons.Shield, stringResource(Res.string.teams_title), onTeams, Modifier.weight(1f))
-                ActionTile(DesiIcons.Swap, stringResource(Res.string.home_take_over), onTakeOver, Modifier.weight(1f))
-            }
-        }
-        item { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
     }
 }
 
@@ -336,7 +347,12 @@ internal fun HomeMatchCard(match: Match, isMine: Boolean, onClick: () -> Unit) {
                 else -> LiveBadge()
             }
         },
-        meta = if (isMine) stringResource(Res.string.home_meta_scoring, overs) else overs,
+        meta = when {
+            !isMine -> overs
+            // Once it's over, the scoring is in the past.
+            match.status == MatchStatus.COMPLETED -> stringResource(Res.string.home_meta_scored, overs)
+            else -> stringResource(Res.string.home_meta_scoring, overs)
+        },
         footer = matchStatusText(match),
         result = match.result?.let { CardResult(resultText(match, it), neutral = it.winner == null, icon = resultIcon(it)) },
         onClick = onClick,

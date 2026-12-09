@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.tournament
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -322,6 +323,7 @@ internal fun TournamentContent(
         return
     }
     val t = details.tournament
+    LightStatusBarIcons()
     HeroScaffold(
         title = t.name,
         onBack = onBack,

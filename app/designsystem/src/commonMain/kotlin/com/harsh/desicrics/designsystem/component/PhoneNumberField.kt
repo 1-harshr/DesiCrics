@@ -126,13 +126,17 @@ fun PhoneNumberField(
     }
 }
 
-/** Shows "9876543210" as "98765 43210", the way Indian mobile numbers are read out. */
-private object GroupedDigits : VisualTransformation {
-    private const val GROUP = 5
+private const val GROUP = 5
 
+/** "9876543210" as "98765 43210", the way Indian mobile numbers are read out. */
+fun groupMobileDigits(digits: String): String =
+    if (digits.length > GROUP) digits.substring(0, GROUP) + " " + digits.substring(GROUP) else digits
+
+/** Shows the digits grouped as they're typed, with [groupMobileDigits]. */
+private object GroupedDigits : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
-        val grouped = if (raw.length > GROUP) raw.substring(0, GROUP) + " " + raw.substring(GROUP) else raw
+        val grouped = groupMobileDigits(raw)
         val mapping = object : OffsetMapping {
             override fun originalToTransformed(offset: Int) = if (offset > GROUP) offset + 1 else offset
             override fun transformedToOriginal(offset: Int) = if (offset > GROUP) offset - 1 else offset.coerceAtMost(raw.length)

@@ -48,6 +48,8 @@ class CommunityService(
 
     suspend fun post(user: FirebasePrincipal, request: LookingForRequest): LookingForPost {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it) }
+        // Nobody would ever see it: the lists start at today.
+        if (request.date < today()) throw ApiException(HttpStatusCode.BadRequest, "Pick today or a later day")
         requireProfile(user)
         request.teamId?.let { teamId ->
             val team = teams.get(teamId) ?: throw ApiException(HttpStatusCode.NotFound, "Team not found")
@@ -61,8 +63,16 @@ class CommunityService(
     /** Open posts in a city, from the start of today on (yesterday's are history). */
     suspend fun open(city: String, kind: LookingForKind?): List<LookingForPost> {
         if (city.isBlank()) return emptyList()
-        val today = clock() - clock() % DAY
-        return views(community.openPosts(Cities.India.canonical(city), kind, today), withResponses = false)
+        return views(community.openPosts(Cities.India.canonical(city), kind, today()), withResponses = false)
+    }
+
+    /**
+     * The start of today wherever the poster is. The app sends a day as midnight in the phone's time zone,
+     * which is up to 14 hours before UTC midnight, so the cut-off allows for the earliest zone.
+     */
+    private fun today(): Long {
+        val now = clock()
+        return now - now % DAY - EARLIEST_ZONE
     }
 
     /** Posts the caller runs: their own, and their teams' when they're an admin, with the replies. */
@@ -207,5 +217,6 @@ class CommunityService(
 
     private companion object {
         const val DAY = 24 * 60 * 60 * 1000L
+        const val EARLIEST_ZONE = 14 * 60 * 60 * 1000L
     }
 }

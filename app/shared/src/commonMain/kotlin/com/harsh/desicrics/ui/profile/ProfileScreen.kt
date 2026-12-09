@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.profile
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -35,6 +36,7 @@ import com.harsh.desicrics.designsystem.component.DesiCard
 import com.harsh.desicrics.designsystem.component.DesiScaffold
 import com.harsh.desicrics.designsystem.component.DesiSheet
 import com.harsh.desicrics.designsystem.component.DesiTextField
+import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.SegmentedControl
@@ -47,6 +49,7 @@ import com.harsh.desicrics.data.ThemePreference
 import com.harsh.desicrics.data.AppMode
 import com.harsh.desicrics.data.ModePreference
 import com.harsh.desicrics.shell.AppModeSheet
+import com.harsh.desicrics.shell.SignOutSheet
 import com.harsh.desicrics.shell.label
 import com.harsh.desicrics.model.BattingStyle
 import com.harsh.desicrics.model.BowlingStyle
@@ -58,6 +61,7 @@ import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.home.HomeMatchCard
 import com.harsh.desicrics.ui.stats.CareerSection
 import com.harsh.desicrics.ui.teams.TeamList
+import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.icon
 import com.harsh.desicrics.designsystem.component.EmptyState
 import com.harsh.desicrics.designsystem.component.HeroChip
@@ -79,7 +83,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 private enum class ProfileTab { ABOUT, STATS, MATCHES, TEAMS }
 
-private enum class SettingsSheet { THEME, MODE, CLAIM, SUPPORT, DELETE }
+private enum class SettingsSheet { THEME, MODE, CLAIM, SUPPORT, SIGN_OUT, DELETE }
 
 @Composable
 fun ProfileScreen(
@@ -90,6 +94,8 @@ fun ProfileScreen(
     onOpenMatch: (String) -> Unit = {},
     onOpenTeam: (String) -> Unit = {},
     onCompare: () -> Unit = {},
+    onNewTeam: () -> Unit = {},
+    onJoinTeam: () -> Unit = {},
     viewModel: ProfileViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -114,6 +120,8 @@ fun ProfileScreen(
         onBack = onBack,
         onOpenMatch = onOpenMatch,
         onOpenTeam = onOpenTeam,
+        onNewTeam = onNewTeam,
+        onJoinTeam = onJoinTeam,
         onClaimSuggested = viewModel::claim,
         // Each sheet starts clean, not with the outcome of an earlier claim or message.
         onSettings = {
@@ -130,6 +138,7 @@ fun ProfileScreen(
         SettingsSheet.MODE -> AppModeSheet(mode, onSelect = { close(); modes.select(it) }, onDismiss = close)
         SettingsSheet.CLAIM -> ClaimSheet(state, onClaim = viewModel::claimByCode, onDismiss = close)
         SettingsSheet.SUPPORT -> SupportSheet(state, onSend = { category, message -> viewModel.contactSupport(category, message) }, onDismiss = close)
+        SettingsSheet.SIGN_OUT -> SignOutSheet(onSignOut = { close(); onSignOut() }, onDismiss = close)
         SettingsSheet.DELETE -> DeleteAccountSheet(state, onDelete = { viewModel.deleteAccount(onSignOut) }, onDismiss = close)
     }
 }
@@ -148,12 +157,15 @@ private fun ProfileContent(
     stats: @Composable () -> Unit = {},
     onRetry: () -> Unit = {},
     mode: AppMode = AppMode.FULL,
+    onNewTeam: () -> Unit = {},
+    onJoinTeam: () -> Unit = {},
 ) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
     var tab by rememberSaveable { mutableStateOf(ProfileTab.ABOUT) }
     // The suggestion last tapped, so only its card shows the claim going through or failing.
     var claiming by remember { mutableStateOf<String?>(null) }
+    LightStatusBarIcons()
     HeroScaffold(
         title = profile.name,
         onBack = null,
@@ -203,7 +215,16 @@ private fun ProfileContent(
                     matches.forEach { HomeMatchCard(it, isMine = it.scorerUid == profile.uid, onClick = { onOpenMatch(it.id) }) }
                 }
             }
-            ProfileTab.TEAMS -> ListTab(state.teams, Res.string.teams_empty, state.loadFailed, DesiIcons.Shield, onRetry) { teams ->
+            ProfileTab.TEAMS -> ListTab(
+                state.teams, Res.string.teams_empty, state.loadFailed, DesiIcons.Shield, onRetry,
+                emptyAction = {
+                    // Somewhere to go from "make one, or join with a code".
+                    Column(verticalArrangement = Arrangement.spacedBy(space.s2)) {
+                        PrimaryButton(stringResource(Res.string.teams_create), onNewTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.GroupAdd)
+                        GhostButton(stringResource(Res.string.teams_join), onJoinTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.QrCode)
+                    }
+                },
+            ) { teams ->
                 TeamList(teams, onOpenTeam)
             }
         }
@@ -225,7 +246,7 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
     Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
         SectionHeader(stringResource(Res.string.profile_section_details), icon = DesiIcons.Person, action = stringResource(Res.string.profile_edit_short), onAction = onEdit)
         ListCard {
-            ListRow(profile.phone.ifBlank { empty }, subtitle = stringResource(Res.string.profile_mobile), leading = { IconTile(DesiIcons.Phone) })
+            ListRow(if (profile.phone.isBlank()) empty else displayPhone(profile.phone, stringResource(Res.string.common_phone_prefix)), subtitle = stringResource(Res.string.profile_mobile), leading = { IconTile(DesiIcons.Phone) })
             ListRow(profile.email ?: empty, subtitle = stringResource(Res.string.profile_email), leading = { IconTile(DesiIcons.Mail) }, divider = true)
             ListRow(stringResource(profile.battingStyle.label), subtitle = stringResource(Res.string.profile_batting), leading = { IconTile(DesiIcons.Bat) }, divider = true)
             if (profile.bowlingStyle != BowlingStyle.NONE) {
@@ -251,7 +272,7 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
             )
             ListRow(stringResource(Res.string.profile_claim), leading = { IconTile(DesiIcons.Badge) }, divider = true, onClick = { onSettings(SettingsSheet.CLAIM) })
             ListRow(stringResource(Res.string.profile_support), leading = { IconTile(DesiIcons.Support) }, divider = true, onClick = { onSettings(SettingsSheet.SUPPORT) })
-            ListRow(stringResource(Res.string.profile_sign_out), leading = { IconTile(DesiIcons.Logout) }, divider = true, onClick = onSignOut)
+            ListRow(stringResource(Res.string.profile_sign_out), leading = { IconTile(DesiIcons.Logout) }, divider = true, onClick = { onSettings(SettingsSheet.SIGN_OUT) })
             ListRow(
                 stringResource(Res.string.profile_delete),
                 leading = { IconTile(DesiIcons.Delete, tint = colors.event.wicket, container = colors.event.wicket.copy(alpha = 0.12f)) },
@@ -265,11 +286,19 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
 
 /** A list that's still loading (null), empty, or ready. */
 @Composable
-private fun <T> ColumnScope.ListTab(items: List<T>?, empty: StringResource, failed: Boolean, icon: DrawableResource, onRetry: () -> Unit, content: @Composable ColumnScope.(List<T>) -> Unit) {
+private fun <T> ColumnScope.ListTab(
+    items: List<T>?,
+    empty: StringResource,
+    failed: Boolean,
+    icon: DrawableResource,
+    onRetry: () -> Unit,
+    emptyAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.(List<T>) -> Unit,
+) {
     when {
         items == null && failed -> ErrorState(stringResource(Res.string.error_list_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true)
         items == null -> Unit
-        items.isEmpty() -> EmptyState(icon, stringResource(empty))
+        items.isEmpty() -> EmptyState(icon, stringResource(empty), action = emptyAction)
         else -> content(items)
     }
 }
@@ -358,7 +387,7 @@ private fun DeleteAccountSheet(state: ProfileUiState, onDelete: () -> Unit, onDi
         if (state.result == SettingsResult.DELETE_FAILED) {
             ErrorBanner(stringResource(Res.string.profile_delete_failed))
         }
-        PrimaryButton(stringResource(Res.string.profile_delete_confirm), onClick = onDelete, loading = state.saving, modifier = Modifier.fillMaxWidth())
+        DestructiveButton(stringResource(Res.string.profile_delete_confirm), onClick = onDelete, loading = state.saving, modifier = Modifier.fillMaxWidth())
         GhostButton(stringResource(Res.string.common_cancel), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }

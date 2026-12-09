@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.Delivery
+import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.designsystem.component.Ball
 import com.harsh.desicrics.designsystem.component.BallKind
 import com.harsh.desicrics.model.ExtraType
@@ -238,10 +239,16 @@ private fun ScoringTextPreview() = DesiTheme(darkTheme = false) {
     }
 }
 
-/** How a ball looks in the over strip: "4", "W", "2wd", "nb", "1lb", "•". */
+/** How a ball looks in the over strip: "4", "W", "1W" (a run out after a run), "2wd", "nb", "1lb", "•". */
 @Composable
 fun ballFor(delivery: Delivery): Ball {
-    if (delivery.wicket != null) return Ball(stringResource(Res.string.scoring_ball_wicket), BallKind.Wicket)
+    if (delivery.wicket != null) {
+        val runs = delivery.runsRun
+        return Ball(
+            if (runs > 0) stringResource(Res.string.scoring_ball_wicket_with_runs, runs) else stringResource(Res.string.scoring_ball_wicket),
+            BallKind.Wicket,
+        )
+    }
     val extra = delivery.extra ?: return when (delivery.runsOffBat) {
         0 -> Ball("•", BallKind.Dot)
         4 -> Ball("4", BallKind.Four)
@@ -259,4 +266,14 @@ fun ballFor(delivery: Delivery): Ball {
     val label = if (runs <= delivery.extraPenalty && delivery.isWideOrNoBall) shortText
     else stringResource(Res.string.scoring_ball_extra_with_runs, runs, shortText)
     return Ball(label, BallKind.Extra)
+}
+
+/**
+ * The balls of the over being bowled. The engine keeps the over just finished until the next ball; once the
+ * next bowler is picked ([bowlerId]), that's a new over with nothing in it yet.
+ */
+fun InningsState.thisOver(bowlerId: String?): List<Delivery> {
+    val last = currentOver.lastOrNull() ?: return emptyList()
+    val overDone = last.isLegal && legalBalls > 0 && legalBalls % 6 == 0
+    return if (overDone && bowlerId != null) emptyList() else currentOver
 }

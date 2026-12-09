@@ -6,7 +6,10 @@ import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.model.TodayFeed
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.scan
@@ -18,6 +21,8 @@ data class HomeUiState(
     val feed: TodayFeed = TodayFeed(),
     /** The latest refresh failed; the last feed we got stays on screen. */
     val loadFailed: Boolean = false,
+    /** A pull to refresh is on its way. */
+    val refreshing: Boolean = false,
 ) {
     val isEmpty: Boolean get() = feed.mine.isEmpty() && feed.live.isEmpty() && feed.upcoming.isEmpty() && feed.recent.isEmpty()
 }
@@ -56,7 +61,24 @@ class HomeViewModel(
 
     val currentUid: String? = authRepository.currentUser?.uid
 
-    val state: StateFlow<HomeUiState> = matchRepository.observeFeed()
+    /** Feeds fetched by a pull to refresh, between the regular polls. */
+    private val refreshed = MutableSharedFlow<Result<TodayFeed>>()
+    private val refreshing = MutableStateFlow(false)
+
+    /** Fetches the feed now; a failure shows the offline banner straight away. */
+    fun refresh() {
+        if (refreshing.value) return
+        refreshing.value = true
+        viewModelScope.launch {
+            try {
+                refreshed.emit(matchRepository.feed())
+            } finally {
+                refreshing.value = false
+            }
+        }
+    }
+
+    val state: StateFlow<HomeUiState> = merge(matchRepository.observeFeed(), refreshed)
         // Keep showing the last feed we got if a later refresh fails.
         .scan(HomeUiState()) { previous, result ->
             result.fold(
@@ -64,5 +86,6 @@ class HomeViewModel(
                 onFailure = { previous.copy(loading = false, loadFailed = true) },
             )
         }
+        .combine(refreshing) { state, pulling -> state.copy(refreshing = pulling) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 }

@@ -64,7 +64,17 @@ import com.harsh.desicrics.ui.newmatch.ExtraRunQuestions
 import com.harsh.desicrics.ui.newmatch.RulesPreset
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import com.harsh.desicrics.ui.text.dayLabel
+import com.harsh.desicrics.ui.text.dateLabel
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -78,7 +88,20 @@ fun TournamentsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var creating by rememberSaveable { mutableStateOf(false) }
-    TournamentsContent(state, onOpen, onCreate = { creating = true }, onBack, onRetry = viewModel::retry, onCity = viewModel::setCity)
+    // Coming back from a tournament just created, joined or changed.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose {}
+    }
+    TournamentsContent(
+        state,
+        onOpen,
+        onCreate = { creating = true },
+        onBack,
+        onRetry = viewModel::retry,
+        onCity = viewModel::setCity,
+        onRefresh = { viewModel.refresh(pulled = true) },
+    )
     if (creating) {
         CreateTournamentSheet(
             saving = state.saving,
@@ -92,6 +115,7 @@ fun TournamentsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TournamentsContent(
     state: TournamentsUiState,
@@ -100,47 +124,50 @@ fun TournamentsContent(
     onBack: (() -> Unit)?,
     onRetry: () -> Unit = {},
     onCity: (String) -> Unit = {},
+    onRefresh: () -> Unit = {},
 ) {
     val space = DesiTheme.space
     DesiScaffold(title = stringResource(Res.string.tournaments_title), onBack = onBack) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(start = space.screen, top = space.s4, end = space.screen, bottom = space.s4 + LocalNavBarClearance.current),
-            verticalArrangement = Arrangement.spacedBy(space.s3),
-        ) {
-            item { CreateTournamentCard(onCreate) }
-            if (state.loadFailed) {
-                item { ErrorState(stringResource(Res.string.error_tournaments_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true) }
-            } else if (!state.loading && state.tournaments.isEmpty()) {
-                item { EmptyState(DesiIcons.Trophy, stringResource(Res.string.tournaments_empty_title), body = stringResource(Res.string.tournaments_empty)) }
-            }
-            if (state.tournaments.isNotEmpty()) {
-                item { SectionHeader(stringResource(Res.string.tournaments_yours), icon = DesiIcons.Trophy, modifier = Modifier.padding(top = space.s2)) }
-                item {
-                    ListCard {
-                        state.tournaments.forEachIndexed { index, t -> TournamentRow(t, divider = index > 0, onClick = { onOpen(t.id) }) }
+        PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(
+                Modifier.fillMaxSize().imePadding(),
+                contentPadding = PaddingValues(start = space.screen, top = space.s4, end = space.screen, bottom = space.s4 + LocalNavBarClearance.current),
+                verticalArrangement = Arrangement.spacedBy(space.s3),
+            ) {
+                item { CreateTournamentCard(onCreate) }
+                if (state.loadFailed) {
+                    item { ErrorState(stringResource(Res.string.error_tournaments_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true) }
+                } else if (!state.loading && state.tournaments.isEmpty()) {
+                    item { EmptyState(DesiIcons.Trophy, stringResource(Res.string.tournaments_empty_title), body = stringResource(Res.string.tournaments_empty)) }
+                }
+                if (state.tournaments.isNotEmpty()) {
+                    item { SectionHeader(stringResource(Res.string.tournaments_yours), icon = DesiIcons.Trophy, modifier = Modifier.padding(top = space.s2)) }
+                    item {
+                        ListCard {
+                            state.tournaments.forEachIndexed { index, t -> TournamentRow(t, divider = index > 0, onClick = { onOpen(t.id) }) }
+                        }
                     }
                 }
-            }
-            if (!state.loadFailed) {
-                item { SectionHeader(stringResource(Res.string.tournaments_open), icon = DesiIcons.PersonAdd, modifier = Modifier.padding(top = space.s2)) }
-                item {
-                    CityField(
-                        value = state.city,
-                        onValueChange = onCity,
-                        label = stringResource(Res.string.community_city),
-                        leadingIcon = DesiIcons.Location,
-                        supportingText = stringResource(Res.string.tournaments_open_anywhere).takeIf { state.city.isBlank() },
-                    )
-                }
-                // The user's own tournaments are listed above already.
-                val mine = state.tournaments.map { it.id }.toSet()
-                val open = state.open.filter { it.id !in mine }
-                item {
-                    if (open.isEmpty()) {
-                        Text(stringResource(Res.string.tournaments_open_none), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
-                    } else {
-                        ListCard { open.forEachIndexed { index, t -> TournamentRow(t, divider = index > 0, onClick = { onOpen(t.id) }) } }
+                if (!state.loadFailed) {
+                    item { SectionHeader(stringResource(Res.string.tournaments_open), icon = DesiIcons.PersonAdd, modifier = Modifier.padding(top = space.s2)) }
+                    item {
+                        CityField(
+                            value = state.city,
+                            onValueChange = onCity,
+                            label = stringResource(Res.string.community_city),
+                            leadingIcon = DesiIcons.Location,
+                            supportingText = stringResource(Res.string.tournaments_open_anywhere).takeIf { state.city.isBlank() },
+                        )
+                    }
+                    // The user's own tournaments are listed above already.
+                    val mine = state.tournaments.map { it.id }.toSet()
+                    val open = state.open.filter { it.id !in mine }
+                    item {
+                        if (open.isEmpty()) {
+                            Text(stringResource(Res.string.tournaments_open_none), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                        } else {
+                            ListCard { open.forEachIndexed { index, t -> TournamentRow(t, divider = index > 0, onClick = { onOpen(t.id) }) } }
+                        }
                     }
                 }
             }
@@ -178,7 +205,7 @@ private fun TournamentRow(tournament: TournamentSummary, divider: Boolean, onCli
         stringResource(tournament.format.label),
         pluralStringResource(Res.plurals.tournaments_team_count, tournament.teams, tournament.teams),
         tournament.city,
-        tournament.startsAt?.let { stringResource(Res.string.tournaments_starts, dayLabel(it)) }.orEmpty(),
+        tournament.startsAt?.let { stringResource(Res.string.tournaments_starts, dateLabel(it)) }.orEmpty(),
         taking,
     )
     ListRow(
@@ -198,6 +225,11 @@ private fun TournamentRow(tournament: TournamentSummary, divider: Boolean, onCli
 @Composable
 private fun CreateTournamentSheet(saving: Boolean, failed: Boolean, onCreate: (CreateTournamentRequest) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
+    // Set when Create is tapped without a name, which may be scrolled out of sight by then.
+    var nameMissing by rememberSaveable { mutableStateOf(false) }
+    val nameInView = remember { BringIntoViewRequester() }
+    val nameFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     var city by rememberSaveable { mutableStateOf("") }
     var format by rememberSaveable { mutableStateOf(TournamentFormat.KNOCKOUT) }
     var overs by rememberSaveable { mutableStateOf(10) }
@@ -218,8 +250,13 @@ private fun CreateTournamentSheet(saving: Boolean, failed: Boolean, onCreate: (C
     DesiSheet(stringResource(Res.string.tournament_create_title), onDismiss) {
         DesiTextField(
             value = name,
-            onValueChange = { name = it.take(CreateTournamentRequest.MAX_NAME) },
+            onValueChange = {
+                name = it.take(CreateTournamentRequest.MAX_NAME)
+                nameMissing = false
+            },
             label = stringResource(Res.string.tournament_name),
+            modifier = Modifier.bringIntoViewRequester(nameInView).focusRequester(nameFocus),
+            error = stringResource(Res.string.tournament_name_missing).takeIf { nameMissing },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         )
         CityField(value = city, onValueChange = { city = it }, label = stringResource(Res.string.tournament_city))
@@ -265,6 +302,12 @@ private fun CreateTournamentSheet(saving: Boolean, failed: Boolean, onCreate: (C
         PrimaryButton(
             stringResource(Res.string.tournament_create_action),
             onClick = {
+                if (name.isBlank()) {
+                    nameMissing = true
+                    nameFocus.requestFocus()
+                    scope.launch { nameInView.bringIntoView() }
+                    return@PrimaryButton
+                }
                 onCreate(
                     CreateTournamentRequest(
                         name = name.trim(),
@@ -279,7 +322,6 @@ private fun CreateTournamentSheet(saving: Boolean, failed: Boolean, onCreate: (C
                     ),
                 )
             },
-            enabled = name.isNotBlank(),
             loading = saving,
             modifier = Modifier.fillMaxWidth(),
         )

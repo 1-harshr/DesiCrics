@@ -3,7 +3,6 @@ package com.harsh.desicrics.designsystem.component
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
@@ -77,7 +74,8 @@ fun MotifTile(
 }
 
 /**
- * A row of [themes] to pick from, each drawn as a small live preview in its own colours, shapes and art.
+ * [themes] to pick from, [columns] to a row, each drawn as a small live preview in its own colours, shapes
+ * and art. They wrap rather than scroll sideways, so every theme is in sight.
  * [darkTheme] is the mode the previews show, normally the one the app is in.
  */
 @Composable
@@ -86,14 +84,18 @@ fun ThemePicker(
     selected: DesiThemeSpec,
     onSelect: (DesiThemeSpec) -> Unit,
     modifier: Modifier = Modifier,
+    columns: Int = 3,
     darkTheme: Boolean = DesiTheme.colors.isDark,
 ) {
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
-    ) {
-        themes.forEach { spec ->
-            ThemePreviewChip(spec, selected = spec == selected, onClick = { onSelect(spec) }, darkTheme = darkTheme)
+    val space = DesiTheme.space
+    Column(modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(space.s3)) {
+        themes.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
+                row.forEach { spec ->
+                    ThemePreviewChip(spec, selected = spec == selected, onClick = { onSelect(spec) }, Modifier.weight(1f), darkTheme = darkTheme)
+                }
+                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+            }
         }
     }
 }
@@ -111,7 +113,6 @@ fun ThemePreviewChip(
     val outerShapes = DesiTheme.shapes
     Column(
         modifier
-            .width(PreviewWidth)
             .clip(outerShapes.medium)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(DesiTheme.space.s1),
@@ -131,8 +132,6 @@ fun ThemePreviewChip(
         )
     }
 }
-
-private val PreviewWidth = 112.dp
 
 @Composable
 private fun ThemeMiniature(selected: Boolean) {

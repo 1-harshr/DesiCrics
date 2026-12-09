@@ -120,25 +120,35 @@ internal fun InningsScorecard(innings: InningsState, modifier: Modifier = Modifi
 }
 
 /**
- * MVP points for everyone who did something, best first (the formula is [MvpPoints]). Once the match is
- * over, the top player is player of the match.
+ * MVP points for everyone who did something, best first (the formula is [MvpPoints]), each with their team
+ * so two players with the same name can be told apart. Once the match is over, the top player is player
+ * of the match.
  */
 @Composable
 internal fun MatchMvp(state: MatchState) {
     val points = MvpPoints.forMatch(state)
     if (points.isEmpty()) return
-    val players = (state.match.teamA.players + state.match.teamB.players).associateBy { it.id }
+    val match = state.match
+    val teams = listOf(match.teamA, match.teamB).flatMap { team -> team.players.map { it.id to team.name } }.toMap()
+    val players = (match.teamA.players + match.teamB.players).associateBy { it.id }
     val ranked = points.entries.sortedByDescending { it.value }.take(5).mapNotNull { (id, tenths) -> players[id]?.let { it to tenths } }
     DesiCard(Modifier.fillMaxWidth()) {
         SectionHeader(stringResource(Res.string.scorecard_mvp), icon = DesiIcons.Star)
         if (state.isComplete) {
             ranked.firstOrNull()?.let { (best, _) ->
-                Text(stringResource(Res.string.scorecard_player_of_the_match, best.name), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.brand)
+                val namesake = players.values.any { it.id != best.id && it.name == best.name }
+                val name = teams[best.id]?.takeIf { namesake }?.let { stringResource(Res.string.scorecard_player_with_team, best.name, it) } ?: best.name
+                Text(stringResource(Res.string.scorecard_player_of_the_match, name), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.brand)
             }
         }
         ranked.forEach { (player, tenths) ->
-            Row {
-                Text(player.name, style = DesiTheme.type.body, color = DesiTheme.colors.ink, modifier = Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(player.name, style = DesiTheme.type.body, color = DesiTheme.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    teams[player.id]?.let {
+                        Text(it, style = DesiTheme.type.caption, color = DesiTheme.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 Text(mvpText(tenths), style = DesiTheme.type.data, color = DesiTheme.colors.ink)
             }
         }
