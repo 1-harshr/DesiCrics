@@ -29,6 +29,8 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -94,10 +96,16 @@ class CommunityTest {
     }
 
     @Test
-    fun pastPostsDropOffTheList() = apiTest { client ->
+    fun pastDaysAreRejected() = apiTest { client ->
         client.setUpProfile("asha")
-        client.post("/looking-for") { bearerAuth("test-asha"); jsonBody(LookingForRequest(LookingForKind.PLAYER, "Pune", 1_000L)) }
-        assertTrue(client.get("/looking-for?city=Pune") { bearerAuth("test-asha") }.body<List<LookingForPost>>().isEmpty())
+        val india = ZoneId.of("Asia/Kolkata")
+        val day = { offset: Long -> LocalDate.now(india).plusDays(offset).atStartOfDay(india).toInstant().toEpochMilli() }
+        val past = client.post("/looking-for") { bearerAuth("test-asha"); jsonBody(LookingForRequest(LookingForKind.PLAYER, "Pune", day(-2))) }
+        assertEquals(HttpStatusCode.BadRequest, past.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/looking-for") { bearerAuth("test-asha"); jsonBody(LookingForRequest(LookingForKind.PLAYER, "Pune", 1_000L)) }.status)
+        // Today, as the app sends it (midnight in the phone's time zone, hours before UTC midnight), is listed.
+        val today = client.post("/looking-for") { bearerAuth("test-asha"); jsonBody(LookingForRequest(LookingForKind.PLAYER, "Pune", day(0))) }.body<LookingForPost>()
+        assertEquals(listOf(today.id), client.get("/looking-for?city=Pune") { bearerAuth("test-asha") }.body<List<LookingForPost>>().map { it.id })
     }
 
     @Test
@@ -109,6 +117,10 @@ class CommunityTest {
             jsonBody(DirectoryRequest(DirectoryKind.GROUND, "Oval Maidan", "Mumbai", notes = "Book at the gate"))
         }.body<DirectoryEntry>()
         client.post("/directory") { bearerAuth("test-dev"); jsonBody(DirectoryRequest(DirectoryKind.UMPIRE, "Ravi", "Mumbai", "9876543210")) }
+        val shortNumber = client.post("/directory") { bearerAuth("test-dev"); jsonBody(DirectoryRequest(DirectoryKind.SCORER, "QA", "Mumbai", "12")) }
+        assertEquals(HttpStatusCode.BadRequest, shortNumber.status)
+        assertTrue("10-digit" in shortNumber.bodyAsText())
+        assertEquals(HttpStatusCode.BadRequest, client.post("/directory") { bearerAuth("test-dev"); jsonBody(DirectoryRequest(DirectoryKind.SCORER, "QA", "Mumbai", "129876512345")) }.status)
         assertEquals(2, client.get("/directory?city=mumbai") { bearerAuth("test-dev") }.body<List<DirectoryEntry>>().size)
         assertEquals(listOf("Oval Maidan"), client.get("/directory?city=mumbai&kind=ground") { bearerAuth("test-dev") }.body<List<DirectoryEntry>>().map { it.name })
         assertEquals(HttpStatusCode.Forbidden, client.delete("/directory/${ground.id}") { bearerAuth("test-dev") }.status)

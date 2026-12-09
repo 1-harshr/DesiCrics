@@ -1039,6 +1039,7 @@
     <string name="looking_for_myself">Just me</string>
     <string name="looking_for_send">Post</string>
     <string name="looking_for_empty">Nothing posted for this city yet. Be the first.</string>
+    <string name="looking_for_empty_others">No one else has posted in %1$s yet.</string>
     <string name="looking_for_by">%1$s · %2$s · %3$s</string>
     <plurals name="looking_for_responses">
         <item quantity="one">%1$d reply</item>
@@ -1065,6 +1066,7 @@
     <string name="directory_add">Add to the directory</string>
     <string name="directory_name">Name</string>
     <string name="directory_phone">Contact number (optional)</string>
+    <string name="directory_phone_invalid">Enter a 10-digit mobile number</string>
     <string name="directory_notes">Notes (optional)</string>
     <string name="directory_save">Add</string>
     <string name="directory_empty">Nothing listed in this city yet.</string>

@@ -52,8 +52,23 @@ data class DirectoryRequest(val kind: DirectoryKind, val name: String, val city:
     fun validate(): String? = when {
         name.isBlank() || name.length > 100 -> "Give it a name"
         city.isBlank() || city.length > 100 -> "Say which city"
-        phone.isNotBlank() && phone.count { it.isDigit() } !in 10..13 -> "Please enter a valid mobile number"
+        phone.isNotBlank() && !isIndianPhoneNumber(phone) -> "Enter a 10-digit mobile number"
         notes.length > LookingForRequest.MAX_NOTE -> "Those notes are too long"
         else -> null
+    }
+}
+
+/**
+ * A 10-digit Indian number, as typed or with the country code: "9876543210", "+91 98765 43210", "09876543210".
+ * Checked on the device for instant feedback and again on the server.
+ */
+fun isIndianPhoneNumber(phone: String): Boolean {
+    if (!phone.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }) return false
+    val digits = phone.filter { it.isDigit() }
+    return when (digits.length) {
+        10 -> true
+        11 -> digits.startsWith("0")
+        12 -> digits.startsWith("91")
+        else -> false
     }
 }
