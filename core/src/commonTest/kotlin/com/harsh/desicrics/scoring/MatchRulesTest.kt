@@ -238,6 +238,9 @@ class MatchRulesTest {
         ball("a1", "a2", extra = ExtraType.NO_BALL, extraRuns = 1)
         assertTrue(state().current.isFreeHit)
         assertEquals(DeliveryError.NOT_OUT_ON_FREE_HIT, error(delivery("a1", "a2", wicket = Wicket(DismissalKind.BOWLED, "a1"))))
+        // The wicket sheet asks the same rule which dismissals to offer.
+        assertEquals(RuleMode.ENFORCE, state().dismissalRuleBreak(DismissalKind.CAUGHT)?.mode)
+        assertNull(state().dismissalRuleBreak(DismissalKind.RUN_OUT))
 
         ball("a1", "a2", extra = ExtraType.WIDE, extraRuns = 1)
         assertTrue(state().current.isFreeHit)

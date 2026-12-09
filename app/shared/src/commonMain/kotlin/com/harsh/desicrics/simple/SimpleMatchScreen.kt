@@ -98,9 +98,12 @@ import com.harsh.desicrics.resources.simple_this_over
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
 import com.harsh.desicrics.scoring.ScoringEngine
+import com.harsh.desicrics.scoring.dismissalRuleBreak
+import com.harsh.desicrics.model.RuleMode
 import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.MatchViewModel
 import com.harsh.desicrics.ui.match.ScoringError
+import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.text.ballFor
 import com.harsh.desicrics.ui.text.label
@@ -242,7 +245,9 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         if (striker == null) {
             wicket = false
         } else {
-            WicketSheet(striker, batting.firstOrNull { it.id == ui.nonStrikerId }, onOut = { kind, out ->
+            // Ways out an enforced rule rules out (a free hit) aren't offered.
+            val dismissals = SimpleDismissals.filter { state.dismissalRuleBreak(it)?.mode != RuleMode.ENFORCE }
+            WicketSheet(striker, batting.firstOrNull { it.id == ui.nonStrikerId }, dismissals, onOut = { kind, out ->
                 actions.onWicket(kind, out.id)
                 wicket = false
             }, onDismiss = { wicket = false })
@@ -345,10 +350,11 @@ private fun Crease(ui: MatchUiState, innings: InningsState, onPick: (Pick) -> Un
             onPick = { onPick(Pick.BOWLER) }.takeIf { ui.isScorer },
         )
     }
-    if (innings.currentOver.isNotEmpty()) {
+    val thisOver = innings.thisOver(ui.bowlerId)
+    if (thisOver.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
             Text(stringResource(Res.string.simple_this_over).uppercase(), style = DesiTheme.type.label, color = DesiTheme.colors.muted)
-            OverStrip(innings.currentOver.map { ballFor(it) })
+            OverStrip(thisOver.map { ballFor(it) })
         }
     }
 }
@@ -430,12 +436,12 @@ private fun PlayerSheet(pick: Pick, players: List<Player>, onPick: (Player) -> U
 
 /** How they were out, and for a run out, which batter. Runs and fielders are left to Full mode. */
 @Composable
-private fun WicketSheet(striker: Player, nonStriker: Player?, onOut: (DismissalKind, Player) -> Unit, onDismiss: () -> Unit) {
+private fun WicketSheet(striker: Player, nonStriker: Player?, dismissals: List<DismissalKind>, onOut: (DismissalKind, Player) -> Unit, onDismiss: () -> Unit) {
     var kind by remember { mutableStateOf<DismissalKind?>(null) }
     var out by remember { mutableStateOf(striker) }
     DesiSheet(stringResource(Res.string.scoring_wicket_title), onDismiss) {
         Text(stringResource(Res.string.scoring_wicket_how), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.ink)
-        ChoiceChips(SimpleDismissals, kind, label = { stringResource(it.label) }, onSelect = { picked ->
+        ChoiceChips(dismissals, kind, label = { stringResource(it.label) }, onSelect = { picked ->
             kind = picked
             if (picked.strikerOnly) out = striker
         })

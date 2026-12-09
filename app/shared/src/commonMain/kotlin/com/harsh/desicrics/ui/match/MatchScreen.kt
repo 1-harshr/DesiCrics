@@ -1,5 +1,6 @@
 package com.harsh.desicrics.ui.match
 import com.harsh.desicrics.ui.text.ballFor
+import com.harsh.desicrics.ui.text.thisOver
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
@@ -93,6 +94,7 @@ import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.scoring.bowlerRuleBreak
+import com.harsh.desicrics.scoring.dismissalRuleBreak
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.share.ResultShare
 import com.harsh.desicrics.ui.share.ScorecardShare
@@ -464,7 +466,8 @@ private fun ScoringHaptics(ui: MatchUiState) {
 
 /**
  * The green header: teams, then the batting side's score, overs and where the chase stands. [compact] fits
- * it in two rows for while the scorer's pad is up, dropping the live badge and first-innings line.
+ * it in two rows (three in a chase) for while the scorer's pad is up, dropping the live badge and
+ * first-innings line.
  */
 @Composable
 private fun Scoreboard(
@@ -480,13 +483,16 @@ private fun Scoreboard(
     val innings = state.current
     val match = state.match
     val inningsName = stringResource(if (innings.number == 1) Res.string.match_innings_first else Res.string.match_innings_second)
-    val details = buildList {
+    val rate = buildList {
         add(stringResource(Res.string.match_run_rate, innings.runRate.format2()))
         if (innings.isPowerplay) add(stringResource(Res.string.match_powerplay))
         if (innings.isRevised) add(stringResource(Res.string.match_revised))
+    }
+    val chase = buildList {
         innings.target?.let { add(stringResource(Res.string.match_target, it)) }
         innings.runsNeeded?.let { add(pluralStringResource(Res.plurals.match_need, innings.ballsRemaining, it, innings.ballsRemaining)) }
-    }.joinToString(" · ")
+    }
+    val details = (rate + chase).joinToString(" · ")
     if (compact) {
         Column(
             Modifier.fillMaxWidth().background(colors.brandStrong).themeSurface(SurfaceArea.Scoreboard)
@@ -524,13 +530,23 @@ private fun Scoreboard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        listOf(stringResource(Res.string.match_overs_of, innings.oversText, innings.maxBalls / 6), details).joinToString(" · "),
+                        (listOf(stringResource(Res.string.match_overs_of, innings.oversText, innings.maxBalls / 6)) + rate).joinToString(" · "),
                         style = DesiTheme.type.data,
                         color = onGreen,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            // The chase gets its own full-width line, so the run rate can't crowd out what's needed.
+            if (chase.isNotEmpty()) {
+                Text(
+                    chase.joinToString(" · "),
+                    style = DesiTheme.type.data,
+                    color = onGreen,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         return
@@ -652,7 +668,7 @@ private fun CreaseCard(
             )
         }
         HorizontalDivider(color = DesiTheme.colors.line)
-        ThisOver(innings, compact)
+        ThisOver(innings, innings.thisOver(ui.bowlerId), compact)
     }
 }
 
@@ -767,7 +783,7 @@ private fun EmptySlot(text: String, enabled: Boolean, nudges: Int? = null, onCli
 }
 
 @Composable
-private fun ThisOver(innings: InningsState, compact: Boolean) {
+private fun ThisOver(innings: InningsState, balls: List<Delivery>, compact: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
         // The next ball's free hit shows by the over it belongs to. Compact, the strip under the bowler speaks for itself.
         if (!compact || innings.isFreeHit) {
@@ -776,7 +792,7 @@ private fun ThisOver(innings: InningsState, compact: Boolean) {
                 if (innings.isFreeHit) FreeHitTag()
             }
         }
-        if (innings.currentOver.isEmpty()) {
+        if (balls.isEmpty()) {
             // Six empty slots, so the strip has its shape before the first ball.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
                 repeat(6) {
@@ -784,7 +800,7 @@ private fun ThisOver(innings: InningsState, compact: Boolean) {
                 }
             }
         } else {
-            OverStrip(innings.currentOver.map { ballFor(it) })
+            OverStrip(balls.map { ballFor(it) })
         }
     }
 }
@@ -1065,6 +1081,8 @@ private fun ScoringSheets(
                     onClose()
                 },
                 onDismiss = onClose,
+                // Ways out an enforced rule rules out (a free hit) aren't offered; a warned one asks on recording.
+                dismissals = DismissalKind.entries.filter { state.dismissalRuleBreak(it)?.mode != RuleMode.ENFORCE },
             )
         }
     }

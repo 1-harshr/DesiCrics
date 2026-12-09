@@ -185,7 +185,8 @@ internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int) -
 /**
  * How a batter got out: the dismissal, then (for a run out) who and how many runs were completed, then
  * the fielder if the dismissal has one. Only the striker can be out any way but run out. [nonStriker] is
- * null when the last batter is batting alone.
+ * null when the last batter is batting alone. [dismissals] are the ways out the next ball allows, e.g. on a
+ * free hit only those a no-ball does.
  */
 @Composable
 internal fun WicketSheet(
@@ -194,8 +195,9 @@ internal fun WicketSheet(
     fielders: List<Player>,
     onConfirm: (DismissalKind, playerOut: Player, fielder: Player?, runsCompleted: Int) -> Unit,
     onDismiss: () -> Unit,
+    dismissals: List<DismissalKind> = DismissalKind.entries,
 ) {
-    var kind by remember { mutableStateOf(DismissalKind.BOWLED) }
+    var kind by remember { mutableStateOf(dismissals.first()) }
     var out by remember { mutableStateOf(striker) }
     var runs by remember { mutableStateOf(0) }
     var fielder by remember { mutableStateOf<Player?>(null) }
@@ -203,7 +205,7 @@ internal fun WicketSheet(
     DesiSheet(stringResource(Res.string.scoring_wicket_title), onDismiss) {
         SectionHeader(stringResource(Res.string.scoring_wicket_how))
         ChoiceChips(
-            options = DismissalKind.entries,
+            options = dismissals,
             selected = kind,
             label = { stringResource(it.label) },
             onSelect = {
