@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.social
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.text.relativeTime
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -321,6 +322,7 @@ fun PlayerContent(
         }
         return
     }
+    LightStatusBarIcons()
     HeroScaffold(
         title = page.player.name,
         onBack = onBack,

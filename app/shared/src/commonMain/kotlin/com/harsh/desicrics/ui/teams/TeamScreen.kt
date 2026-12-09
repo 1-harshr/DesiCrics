@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.teams
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -292,6 +293,7 @@ fun TeamContent(
         }
         GhostButton(stringResource(Res.string.common_cancel), { confirmLeave = false; leaveTapped = false }, Modifier.fillMaxWidth())
     }
+    if (team != null) LightStatusBarIcons()
     when {
         team == null -> DesiScaffold(title = stringResource(Res.string.teams_title), onBack = onBack) { padding ->
             if (state.loading) FullScreenLoading(Modifier.padding(padding))

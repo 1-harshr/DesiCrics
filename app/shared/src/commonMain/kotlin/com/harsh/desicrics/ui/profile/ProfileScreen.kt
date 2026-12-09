@@ -1,4 +1,5 @@
 package com.harsh.desicrics.ui.profile
+import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -164,6 +165,7 @@ private fun ProfileContent(
     var tab by rememberSaveable { mutableStateOf(ProfileTab.ABOUT) }
     // The suggestion last tapped, so only its card shows the claim going through or failing.
     var claiming by remember { mutableStateOf<String?>(null) }
+    LightStatusBarIcons()
     HeroScaffold(
         title = profile.name,
         onBack = null,

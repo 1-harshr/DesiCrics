@@ -101,8 +101,9 @@ fun CityField(
             if (popular) {
                 Text(stringResource(Res.string.city_popular), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
             }
-            // Fields low on a screen would leave the list under the keyboard.
-            LaunchedEffect(shown) { suggestionsInView.bringIntoView() }
+            // Fields low on a screen would leave the list under the keyboard. Only while typing: the popular
+            // list shows unfocused too, and scrolling to it on arrival would hide the screen's header.
+            LaunchedEffect(shown, focused) { if (focused) suggestionsInView.bringIntoView() }
             CitySuggestions(shown, Modifier.bringIntoViewRequester(suggestionsInView), onPick = {
                 onValueChange(it.name)
                 suggestions = emptyList()

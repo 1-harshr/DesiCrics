@@ -3,7 +3,9 @@ package com.harsh.desicrics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
@@ -72,7 +74,10 @@ class OnboardingCityTest {
             }
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithTextExists("Popular cities") }
-        compose.onNodeWithText("Delhi").performClick()
+        compose.waitForIdle()
+        // The list doesn't scroll the step on arrival: its title stays in view.
+        compose.onNodeWithText("Where do you play?").assertIsDisplayed()
+        compose.onNodeWithText("Delhi").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals("Delhi", form.city)
         assertEquals(false, compose.onAllNodesWithTextExists("Popular cities"))

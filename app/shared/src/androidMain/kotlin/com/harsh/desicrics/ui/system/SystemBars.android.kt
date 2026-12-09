@@ -10,6 +10,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 
+/**
+ * How many composed screens currently want light icons. Screens overlap while navigating (the next one is
+ * composed before the last one leaves), so only the last one out puts the theme's default back.
+ */
+private var lightIconRequests = 0
+
 @Composable
 actual fun LightStatusBarIcons() {
     val view = LocalView.current
@@ -18,9 +24,13 @@ actual fun LightStatusBarIcons() {
     DisposableEffect(view, darkTheme) {
         val window = (view.context as? Activity)?.window ?: return@DisposableEffect onDispose {}
         val controller = WindowCompat.getInsetsController(window, view)
+        lightIconRequests++
         controller.isAppearanceLightStatusBars = false
-        // Back to the theme's default (dark icons on the light theme) when the screen leaves.
-        onDispose { controller.isAppearanceLightStatusBars = !darkTheme }
+        onDispose {
+            lightIconRequests--
+            // Back to the theme's default (dark icons on the light theme) once no dark header is left.
+            if (lightIconRequests == 0) controller.isAppearanceLightStatusBars = !darkTheme
+        }
     }
 }
 
