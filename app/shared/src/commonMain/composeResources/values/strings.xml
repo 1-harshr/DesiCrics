@@ -1340,7 +1340,6 @@
     <string name="notification_entry_promoted">A place opened in %1$s. The organisers will confirm your entry.</string>
 
     <!-- Phase 7 · wagon wheel -->
-    <string name="scoring_field_description">Where the next shot went. Tap a part of the field, then the runs.</string>
 
     <!-- Phase 8 · themes -->
     <string name="profile_theme">Theme</string>

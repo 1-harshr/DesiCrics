@@ -4,16 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.designsystem.theme.DesiTheme
@@ -40,9 +39,8 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
-/** Wagon wheel first: tap where the ball went, then the runs. */
+/** With the wagon wheel on, runs ask where the ball went; the field never sits on the scoring pad. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class WagonWheelScoringTest {
@@ -64,7 +62,6 @@ class WagonWheelScoringTest {
     /** Every ball the screen recorded, as (runs, zone). */
     private val recorded = mutableListOf<Pair<Int, FieldZone?>>()
     private var ui by mutableStateOf(MatchUiState())
-    private var undone = 0
 
     /** One ball in, scored by this phone; each ball the screen records is added, so the screen moves on. */
     private fun score(rules: MatchRules) {
@@ -81,82 +78,70 @@ class WagonWheelScoringTest {
                 ui = uiFor(ui.deliveries + Delivery(ui.nextSeq, 1, ui.strikerId!!, ui.nonStrikerId, "b0", runsOffBat = runs, zone = zone))
             },
             {}, {}, { _, _ -> }, { _, _, _, _ -> },
-            onUndo = { undone++; ui = uiFor(ui.deliveries.dropLast(1)) },
+            onUndo = { ui = uiFor(ui.deliveries.dropLast(1)) },
             {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
         )
         compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
     }
 
-    private val field get() = compose.onNodeWithContentDescription("Where the next shot went", substring = true)
-
-    private fun tapZone(name: String) {
-        val action = field.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == name }
-        compose.runOnIdle { action.action() }
+    /** The field in the "where did it go" sheet: the node offering a custom action per part of the field. */
+    private val sheetField = SemanticsMatcher("offers the field's parts") { node ->
+        node.config.getOrElseNullable(SemanticsActions.CustomActions) { null }?.any { it.label == "Cover" } == true
     }
 
-    private fun armedZone(): String? =
-        field.fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.StateDescription) { null }
+    private fun tapZone(name: String) {
+        val action = compose.onNode(sheetField).fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == name }
+        compose.runOnIdle { action.action() }
+    }
 
     private fun tapKey(label: String) = compose.onAllNodes(hasText(label) and hasClickAction()).onFirst().performClick()
 
     @Test
-    fun anArmedZoneGoesWithTheNextRunsAndThenClears() {
+    fun theFieldIsNotOnTheScoringPad() {
         score(MatchRules.Relaxed)
-        tapZone("Cover")
-        assertEquals("Cover", armedZone())
+        compose.onNode(sheetField).assertDoesNotExist()
+    }
+
+    @Test
+    fun runsAskWhereTheBallWentAndTakeThePickedZone() {
+        score(MatchRules.Relaxed)
         tapKey("4")
+        assertEquals(0, recorded.size)
+        tapZone("Cover")
         assertEquals<List<Pair<Int, FieldZone?>>>(listOf(4 to FieldZone.COVER), recorded)
-        compose.waitForIdle()
-        assertNull(armedZone())
     }
 
     @Test
-    fun tappingTheArmedZoneAgainClearsIt() {
-        score(MatchRules.Relaxed)
-        tapZone("Fine leg")
-        tapZone("Point")
-        assertEquals("Point", armedZone())
-        tapZone("Point")
-        assertNull(armedZone())
-    }
-
-    @Test
-    fun aDotBallTakesNoZoneAndClearsTheArmedOne() {
-        score(MatchRules.Relaxed)
-        tapZone("Long on")
-        tapKey("0")
-        assertEquals<List<Pair<Int, FieldZone?>>>(listOf(0 to null), recorded)
-        compose.waitForIdle()
-        assertNull(armedZone())
-    }
-
-    @Test
-    fun runsWithNoZoneArmedAskWhereAndCanSkip() {
+    fun skipScoresTheRunsWithoutAZone() {
         score(MatchRules.Relaxed)
         tapKey("2")
-        compose.onNodeWithText("Skip").assertExists()
-        assertEquals(0, recorded.size)
         compose.onNodeWithText("Skip").performClick()
         assertEquals<List<Pair<Int, FieldZone?>>>(listOf(2 to null), recorded)
     }
 
     @Test
-    fun undoClearsTheArmedZone() {
+    fun closingTheSheetStillScoresTheRuns() {
         score(MatchRules.Relaxed)
-        tapZone("Mid-wicket")
-        tapKey("Undo")
-        // Undo asks first.
-        compose.onNode(hasText("Undo") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        tapKey("3")
+        // The scrim's own close action: a tap at its centre would land on the field in the sheet.
+        compose.onNodeWithContentDescription("Close sheet").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
-        check(undone == 1)
-        assertNull(armedZone())
+        assertEquals<List<Pair<Int, FieldZone?>>>(listOf(3 to null), recorded)
     }
 
     @Test
-    fun withTheWagonWheelOffThereIsNoFieldAndRunsGoStraightIn() {
+    fun aDotBallGoesStraightIn() {
+        score(MatchRules.Relaxed)
+        tapKey("0")
+        assertEquals<List<Pair<Int, FieldZone?>>>(listOf(0 to null), recorded)
+        compose.onNode(sheetField).assertDoesNotExist()
+    }
+
+    @Test
+    fun withTheWagonWheelOffRunsGoStraightIn() {
         score(MatchRules())
-        field.assertDoesNotExist()
         tapKey("4")
         assertEquals<List<Pair<Int, FieldZone?>>>(listOf(4 to null), recorded)
+        compose.onNode(sheetField).assertDoesNotExist()
     }
 }

@@ -88,6 +88,8 @@ Today the wagon wheel is off unless a match turns it on. When it's on, the score
 - **Budget phones:** the field gets a fixed, small height and the crease card gives way first, as it already does for the compact layout. The run pad keeps its full size.
 - **Voice scoring** keeps working. A spoken "four" uses the armed zone if there is one, and otherwise opens the sheet.
 
+> **Update (Dec 2026):** the field strip above the run pad was removed: it crowded the scoring screen and few scorers use the wagon wheel. Runs now always go runs-first: the zone sheet opens after 1–6 with a Skip, and closing the sheet scores the runs without a zone so no ball is lost (#32). Voice scoring opens the same sheet.
+
 No new data: `Delivery.zone` and `FieldZone` already exist. The rules engine still only accepts a zone on runs off the bat.
 
 **Later (not in 7.1):** where a catch was taken, and a finer field (16 zones or tap anywhere for distance).

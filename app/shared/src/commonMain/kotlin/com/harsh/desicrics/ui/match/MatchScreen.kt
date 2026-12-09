@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -68,7 +67,6 @@ import com.harsh.desicrics.designsystem.component.PadKeyStyle
 import com.harsh.desicrics.designsystem.component.RunPad
 import com.harsh.desicrics.designsystem.component.SectionHeader
 import com.harsh.desicrics.designsystem.component.SegmentedControl
-import com.harsh.desicrics.designsystem.component.WagonWheel
 import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.component.themeSurface
 import com.harsh.desicrics.designsystem.icon.DesiIcons
@@ -265,17 +263,10 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         )
     }
     val crease = tab == MatchTab.LIVE && !state.isComplete
-    // With the wagon wheel on, the scorer taps where the ball went and then the runs. A zone stays armed
-    // until a ball is recorded or undone (either moves nextSeq on), or the same zone is tapped again.
+    // With the wagon wheel on, runs ask where the ball went, with a Skip. Dots, extras and wickets take no zone.
     val wagonWheel = ui.match?.rules?.wagonWheel == true
-    var armed by remember(ui.nextSeq) { mutableStateOf<FieldZone?>(null) }
-    // Dots, extras and wickets take no zone. Runs with none armed ask for one, with a Skip.
     val scoreRuns: (Int) -> Unit = { runs ->
-        when {
-            !wagonWheel || runs == 0 -> actions.onRuns(runs, null)
-            armed != null -> actions.onRuns(runs, armed)
-            else -> sheet = ScoringSheet.Zone(runs)
-        }
+        if (!wagonWheel || runs == 0) actions.onRuns(runs, null) else sheet = ScoringSheet.Zone(runs)
     }
     // Voice scoring. Anything unclear opens a sheet or asks again; nothing ambiguous is recorded straight from speech.
     var misheard by remember { mutableStateOf(false) }
@@ -418,8 +409,6 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     if (ui.isScorer && !state.isComplete && tab == MatchTab.LIVE) {
         ScoringPad(
             ui, actions, askUndo, misheard, scoreRuns, nudged = nudges > 0, onBlockedKey = onBlockedKey, onSheet = { sheet = it },
-            armed = armed,
-            onZone = if (wagonWheel) ({ zone -> armed = zone.takeIf { it != armed } }) else null,
         )
     }
 
@@ -816,8 +805,6 @@ private fun ScoringPad(
     nudged: Boolean,
     onBlockedKey: () -> Unit,
     onSheet: (ScoringSheet) -> Unit,
-    armed: FieldZone? = null,
-    onZone: ((FieldZone) -> Unit)? = null,
 ) {
     val colors = DesiTheme.colors
     val canScore = ui.canScore
@@ -838,18 +825,6 @@ private fun ScoringPad(
             Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(DesiTheme.space.screen),
             verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
         ) {
-            // The field for the wagon wheel: a fixed strip, so on a small phone the crease above gives way
-            // and the keys stay put.
-            if (onZone != null) {
-                WagonWheel(
-                    labels = FieldZone.Clockwise.map { stringResource(it.label) },
-                    modifier = Modifier.height(DesiTheme.size.scoringField),
-                    selected = armed?.let { FieldZone.Clockwise.indexOf(it) },
-                    onSector = { onZone(FieldZone.Clockwise[it]) },
-                    description = stringResource(Res.string.scoring_field_description),
-                    aspectRatio = null,
-                )
-            }
             ui.error?.let { ScoringErrorBanner(it, actions.onDismissError) }
             val hint = when {
                 misheard -> stringResource(Res.string.scoring_voice_unknown)
@@ -1044,7 +1019,11 @@ private fun ScoringSheets(
                 actions.onRuns(sheet.runs, zone)
                 onClose()
             },
-            onDismiss = onClose,
+            // Closing the sheet still scores the runs, just without a zone: the ball must never be lost.
+            onDismiss = {
+                actions.onRuns(sheet.runs, null)
+                onClose()
+            },
         )
         ScoringSheet.ReviseTarget -> ReviseTargetSheet(
             innings = innings,
