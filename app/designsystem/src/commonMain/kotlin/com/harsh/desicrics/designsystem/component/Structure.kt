@@ -29,8 +29,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import com.harsh.desicrics.designsystem.icon.DesiIcons
@@ -105,6 +115,7 @@ fun DesiTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     prefix: String? = null,
     leadingIcon: DrawableResource? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = DesiTheme.colors
     OutlinedTextField(
@@ -115,6 +126,7 @@ fun DesiTextField(
         placeholder = placeholder?.let { { Text(it, color = colors.muted) } },
         prefix = prefix?.let { { Text(it, style = DesiTheme.type.body, color = colors.ink) } },
         leadingIcon = leadingIcon?.let { { Icon(painterResource(it), contentDescription = null, tint = colors.muted) } },
+        trailingIcon = trailing,
         supportingText = (error ?: supportingText)?.let { { Text(it) } },
         isError = error != null,
         singleLine = singleLine,
@@ -136,6 +148,50 @@ fun DesiTextField(
             errorLabelColor = colors.event.wicket,
             errorSupportingTextColor = colors.event.wicket,
         ),
+    )
+}
+
+/**
+ * A [DesiTextField] for passwords: dots by default, with an eye button that shows what was typed.
+ * [showLabel] and [hideLabel] are the button's spoken labels.
+ */
+@Composable
+fun PasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    showLabel: String,
+    hideLabel: String,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    error: String? = null,
+    enabled: Boolean = true,
+    newPassword: Boolean = false,
+    onDone: () -> Unit = {},
+) {
+    var visible by rememberSaveable { mutableStateOf(false) }
+    DesiTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier.semantics {
+            contentType = if (newPassword) ContentType.NewPassword else ContentType.Password
+        },
+        supportingText = supportingText,
+        error = error,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailing = {
+            IconButton(onClick = { visible = !visible }, enabled = enabled) {
+                Icon(
+                    painterResource(if (visible) DesiIcons.VisibilityOff else DesiIcons.Visibility),
+                    contentDescription = if (visible) hideLabel else showLabel,
+                    tint = DesiTheme.colors.muted,
+                )
+            }
+        },
     )
 }
 

@@ -22,6 +22,8 @@ import com.harsh.desicrics.designsystem.resources.ic_badge
 import com.harsh.desicrics.designsystem.resources.ic_delete
 import com.harsh.desicrics.designsystem.resources.ic_support_agent
 import com.harsh.desicrics.designsystem.resources.ic_mail
+import com.harsh.desicrics.designsystem.resources.ic_visibility
+import com.harsh.desicrics.designsystem.resources.ic_visibility_off
 import com.harsh.desicrics.designsystem.resources.ic_call
 import com.harsh.desicrics.designsystem.resources.ic_chevron_right
 import com.harsh.desicrics.designsystem.resources.ic_emoji_events
@@ -131,6 +133,8 @@ object DesiIcons {
     val Logout: DrawableResource = Res.drawable.ic_logout
     val Phone: DrawableResource = Res.drawable.ic_call
     val Mail: DrawableResource = Res.drawable.ic_mail
+    val Visibility: DrawableResource = Res.drawable.ic_visibility
+    val VisibilityOff: DrawableResource = Res.drawable.ic_visibility_off
     val Support: DrawableResource = Res.drawable.ic_support_agent
     val Delete: DrawableResource = Res.drawable.ic_delete
     val Badge: DrawableResource = Res.drawable.ic_badge
