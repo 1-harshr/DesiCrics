@@ -44,6 +44,9 @@ class TeamRepository(private val api: DesiCricsApi, private val config: ApiConfi
 
     suspend fun remove(teamId: String, profileId: String): SavedTeam = api.removeMember(teamId, profileId)
 
+    /** The caller leaves; if nobody else with an account is in the team, the server deletes it. */
+    suspend fun leave(teamId: String, profileId: String) = api.leaveTeam(teamId, profileId)
+
     suspend fun newJoinCode(teamId: String): SavedTeam = api.newJoinCode(teamId)
 
     suspend fun uploadLogo(teamId: String, jpeg: ByteArray): SavedTeam = api.uploadTeamLogo(teamId, jpeg)

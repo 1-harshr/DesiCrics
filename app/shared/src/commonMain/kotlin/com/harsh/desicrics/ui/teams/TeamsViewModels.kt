@@ -185,9 +185,18 @@ data class TeamUiState(
     val myRole: TeamRole? get() = team?.roleOf(myId)
     val isAdmin: Boolean get() = myRole == TeamRole.ADMIN
 
+    private val isOnlyAdmin: Boolean
+        get() = isAdmin && team != null && team.members.count { it.role == TeamRole.ADMIN } == 1
+
+    /** Others who could run the team; placeholders can't sign in, so they don't count. */
+    private val anyoneElse: Boolean
+        get() = team?.members.orEmpty().any { it.player.profileId != myId && !it.player.isPlaceholder }
+
     /** The only admin, with others in the team: the server won't let them leave until someone else is one. */
-    val mustHandOver: Boolean
-        get() = isAdmin && team != null && team.members.size > 1 && team.members.count { it.role == TeamRole.ADMIN } == 1
+    val mustHandOver: Boolean get() = isOnlyAdmin && anyoneElse
+
+    /** Nobody else with an account is in the team, so leaving deletes it (or is refused if it has matches). */
+    val leaveDeletesTeam: Boolean get() = isOnlyAdmin && !anyoneElse
 }
 
 class TeamViewModel(
@@ -290,7 +299,7 @@ class TeamViewModel(
         val me = myId ?: return
         viewModelScope.launch {
             _state.update { it.copy(saving = true, actionFailed = false, actionError = null) }
-            val left = attempt { repository.remove(teamId, me) }
+            val left = attempt { repository.leave(teamId, me) }
             _state.update { it.copy(saving = false, actionFailed = left.isFailure, actionError = left.exceptionOrNull()?.refusal()) }
             if (left.isSuccess) onLeft()
         }

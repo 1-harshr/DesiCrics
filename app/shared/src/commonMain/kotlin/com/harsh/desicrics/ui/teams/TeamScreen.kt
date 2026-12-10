@@ -278,7 +278,11 @@ fun TeamContent(
     if (confirmLeave) DesiSheet(
         stringResource(Res.string.team_confirm_leave, team?.name.orEmpty()),
         { confirmLeave = false; leaveTapped = false },
-        stringResource(Res.string.team_leave_hand_over).takeIf { state.mustHandOver },
+        when {
+            state.mustHandOver -> stringResource(Res.string.team_leave_hand_over)
+            state.leaveDeletesTeam -> stringResource(Res.string.team_leave_deletes)
+            else -> null
+        },
     ) {
         if (!state.mustHandOver) {
             if (leaveTapped && state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.teams_action_failed))

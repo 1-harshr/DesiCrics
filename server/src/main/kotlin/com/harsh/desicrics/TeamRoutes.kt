@@ -37,7 +37,11 @@ fun Route.teamRoutes(teams: TeamService) {
             put("/members/{profileId}") {
                 call.respond(teams.setRole(call.user, call.param("id"), call.param("profileId"), call.receive<SetRoleRequest>().role))
             }
-            delete("/members/{profileId}") { call.respond(teams.removeMember(call.user, call.param("id"), call.param("profileId"))) }
+            delete("/members/{profileId}") {
+                // No content when the last member left and the team went with them.
+                val team = teams.removeMember(call.user, call.param("id"), call.param("profileId"))
+                if (team == null) call.respond(HttpStatusCode.NoContent) else call.respond(team)
+            }
             post("/join-code") { call.respond(teams.newJoinCode(call.user, call.param("id"))) }
             route("/join-requests") {
                 post { call.respond(teams.requestToJoin(call.user, call.param("id"))) }

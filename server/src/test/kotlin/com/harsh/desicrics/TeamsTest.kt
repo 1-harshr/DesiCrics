@@ -255,6 +255,33 @@ class TeamsTest {
     }
 
     @Test
+    fun theOnlyMemberLeavingDeletesTheTeam() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val team = client.createTeam("asha", name = "QA Orphan")
+        // Placeholders can't run the team, so they don't keep it alive.
+        client.post("/teams/${team.id}/members") { bearerAuth("test-asha"); jsonBody(AddMemberRequest(placeholderName = "Zoya")) }
+        client.put("/follows/team/${team.id}") { bearerAuth("test-dev") }
+
+        assertEquals(HttpStatusCode.NoContent, client.delete("/teams/${team.id}/members/asha") { bearerAuth("test-asha") }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/teams/${team.id}") { bearerAuth("test-dev") }.status)
+        assertEquals(emptyList(), client.get("/teams/mine") { bearerAuth("test-asha") }.body<List<TeamSummary>>())
+        assertTrue(client.get("/teams?q=QA%20Orphan") { bearerAuth("test-dev") }.body<List<TeamSummary>>().none { it.id == team.id })
+        assertFalse(team.id in client.get("/follows") { bearerAuth("test-dev") }.bodyAsText())
+    }
+
+    @Test
+    fun aTeamWithMatchesKeepsItsLastAdmin() = apiTest { client ->
+        client.setUpProfile("asha")
+        val team = client.createTeam("asha")
+        client.createMatch("asha", teamA = SquadRequest(team.name, listOf(SquadPlayer("Asha"), SquadPlayer("Bilal")), teamId = team.id))
+
+        val refused = client.delete("/teams/${team.id}/members/asha") { bearerAuth("test-asha") }
+        assertEquals(HttpStatusCode.Conflict, refused.status)
+        assertEquals(TeamRole.ADMIN, client.team("asha", team.id).roleOf("asha"))
+    }
+
+    @Test
     fun deletingAnAccountClearsItButKeepsScorecards() = apiTest { client ->
         client.setUpProfile("asha")
         client.setUpProfile("dev", name = "Dev")
