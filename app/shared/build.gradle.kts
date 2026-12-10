@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,39 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+}
+
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+/*
+ * Signing in with a phone number and a texted code. Off for now, since real SMS in India needs the Firebase
+ * Blaze plan; signin.phone=true in local.properties brings it back, e.g. to use the console's test numbers.
+ */
+val phoneSignIn = localProperties.getProperty("signin.phone")?.toBoolean() ?: false
+
+val generateSignInConfig by tasks.registering {
+    // A local rather than the script's own value, which the configuration cache can't store.
+    val phone = phoneSignIn
+    val outputDir = layout.buildDirectory.dir("generated/signInConfig/kotlin")
+    inputs.property("phoneSignIn", phone)
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().file("com/harsh/desicrics/auth/SignInConfig.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            |package com.harsh.desicrics.auth
+            |
+            |// Generated from local.properties by app/shared/build.gradle.kts; don't edit.
+            |/** Which ways of signing in this build offers besides Google and Apple. */
+            |object SignInConfig {
+            |    const val PHONE = $phone
+            |}
+            |""".trimMargin(),
+        )
+    }
 }
 
 kotlin {
@@ -41,6 +75,9 @@ kotlin {
             implementation(libs.androidx.core.ktx)
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.messaging)
+        }
+        commonMain {
+            kotlin.srcDir(generateSignInConfig)
         }
         commonMain.dependencies {
             api(project(":core"))

@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harsh.desicrics.auth.SignInConfig
 import com.harsh.desicrics.auth.SignInError
 import com.harsh.desicrics.auth.SocialProvider
 import com.harsh.desicrics.auth.rememberPhoneVerifier
@@ -79,6 +80,8 @@ import com.harsh.desicrics.resources.signin_phone_label
 import com.harsh.desicrics.resources.signin_phone_title
 import com.harsh.desicrics.resources.signin_resend_code
 import com.harsh.desicrics.resources.signin_send_code
+import com.harsh.desicrics.resources.signin_social_hint
+import com.harsh.desicrics.resources.signin_social_title
 import com.harsh.desicrics.resources.signin_verify
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.text.label
@@ -105,6 +108,8 @@ fun SignInScreen(viewModel: SignInViewModel = koinViewModel()) {
     SignInContent(
         state = state,
         providers = socialSignIn.providers,
+        // Phone sign-in is off for this release; only a build that turns it on (signin.phone) shows it.
+        phoneEnabled = SignInConfig.PHONE,
         onSendCode = { viewModel.sendPhoneCode(it, verifier) },
         onVerifyCode = viewModel::verifyPhoneCode,
         onChangeNumber = viewModel::changePhoneNumber,
@@ -117,6 +122,7 @@ fun SignInScreen(viewModel: SignInViewModel = koinViewModel()) {
 fun SignInContent(
     state: SignInUiState,
     providers: List<SocialProvider>,
+    phoneEnabled: Boolean,
     onSendCode: (phoneNumber: String) -> Unit,
     onVerifyCode: (code: String) -> Unit,
     onChangeNumber: () -> Unit,
@@ -149,7 +155,9 @@ fun SignInContent(
                     Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s4)) {
                         // Each form shows Feedback(state) right under its main button, where the eye already is.
                         when (current) {
-                            Mode.PHONE -> PhoneForm(state, providers, onSendCode, onSocialSignIn)
+                            Mode.PHONE ->
+                                if (phoneEnabled) PhoneForm(state, providers, onSendCode, onSocialSignIn)
+                                else SocialForm(state, providers, onSocialSignIn)
                             Mode.CODE -> CodeForm(state, onVerifyCode, onChangeNumber, onResend = onSendCode)
                         }
                     }
@@ -295,17 +303,38 @@ private fun PhoneForm(
 
     // Only when there is another way: an empty heading reads as something failed to load.
     if (providers.isNotEmpty()) OtherWays {
-        providers.forEach { provider ->
-            TonalButton(
-                text = stringResource(Res.string.signin_continue_with, provider.displayName),
-                onClick = { onSocialSignIn(provider) },
-                leadingIcon = if (provider == SocialProvider.GOOGLE) DesiIllustrations.GoogleLogo else null,
-                tintLeadingIcon = false,
-                enabled = enabled,
-                loading = state.inProgress?.name == provider.name,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        ProviderButtons(state, providers, onSocialSignIn)
+    }
+}
+
+/** For builds without phone sign-in: Google (and Apple on iOS) lead, right under the hero. */
+@Composable
+private fun SocialForm(
+    state: SignInUiState,
+    providers: List<SocialProvider>,
+    onSocialSignIn: (SocialProvider) -> Unit,
+) {
+    FormTitle(Res.string.signin_social_title, stringResource(Res.string.signin_social_hint))
+    ProviderButtons(state, providers, onSocialSignIn)
+    Feedback(state)
+}
+
+@Composable
+private fun ProviderButtons(
+    state: SignInUiState,
+    providers: List<SocialProvider>,
+    onSocialSignIn: (SocialProvider) -> Unit,
+) {
+    providers.forEach { provider ->
+        TonalButton(
+            text = stringResource(Res.string.signin_continue_with, provider.displayName),
+            onClick = { onSocialSignIn(provider) },
+            leadingIcon = if (provider == SocialProvider.GOOGLE) DesiIllustrations.GoogleLogo else null,
+            tintLeadingIcon = false,
+            enabled = state.inProgress == null,
+            loading = state.inProgress?.name == provider.name,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -390,13 +419,18 @@ private fun LinkButton(text: StringResource, enabled: Boolean, onClick: () -> Un
 private const val PreviewNumber = "+919876543210"
 
 @Composable
-private fun SignInPreview(state: SignInUiState, darkTheme: Boolean = false) = DesiTheme(darkTheme = darkTheme) {
-    SignInContent(state, listOf(SocialProvider.GOOGLE), {}, {}, {}, {})
-}
+private fun SignInPreview(state: SignInUiState, darkTheme: Boolean = false, phoneEnabled: Boolean = true) =
+    DesiTheme(darkTheme = darkTheme) {
+        SignInContent(state, listOf(SocialProvider.GOOGLE), phoneEnabled, {}, {}, {}, {})
+    }
 
 @Preview
 @Composable
 private fun SignInPhonePreview() = SignInPreview(SignInUiState())
+
+@Preview
+@Composable
+private fun SignInSocialOnlyPreview() = SignInPreview(SignInUiState(), phoneEnabled = false)
 
 @Preview
 @Composable
