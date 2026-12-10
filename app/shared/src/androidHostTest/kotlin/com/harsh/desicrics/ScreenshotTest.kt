@@ -416,7 +416,16 @@ class ScreenshotTest {
 
     @Test
     fun auditSignIn() = shoot("audit_sign_in") {
-        com.harsh.desicrics.ui.signin.SignInContent(com.harsh.desicrics.ui.signin.SignInUiState(), emptyList(), {}, {}, {}, {})
+        com.harsh.desicrics.ui.signin.SignInContent(com.harsh.desicrics.ui.signin.SignInUiState(), emptyList(), true, {}, {}, {}, {})
+    }
+
+    @Test
+    fun auditSignInWithoutPhone() = shoot("audit_sign_in_no_phone") {
+        com.harsh.desicrics.ui.signin.SignInContent(
+            com.harsh.desicrics.ui.signin.SignInUiState(),
+            listOf(com.harsh.desicrics.auth.SocialProvider.GOOGLE),
+            false, {}, {}, {}, {},
+        )
     }
 
     // Onboarding: one shot per step, plus a new player with nothing filled in yet.
