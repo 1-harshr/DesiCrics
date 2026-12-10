@@ -105,6 +105,10 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
     val askNotifications = rememberNotificationPermission { viewModel.next() }
     LaunchedEffect(askNotifications == null) { viewModel.setNeedsNotifications(askNotifications != null) }
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
+    // Back past the profile after the app was recreated: the suggestions to follow need loading again.
+    LaunchedEffect(form.loading, state.step) {
+        if (!form.loading && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
+    }
 
     LightStatusBarIcons()
     OnboardingContent(

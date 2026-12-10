@@ -1,5 +1,6 @@
 package com.harsh.desicrics.ui.profile
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.api.ProfileError
@@ -42,6 +43,7 @@ data class ProfileFormState(
 class EditProfileViewModel(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProfileFormState())
@@ -71,10 +73,34 @@ class EditProfileViewModel(
                 // A new profile starts with the sign-in account's photo, e.g. from Google.
                 photoUrl = user.photoUrl,
             )
+            _state.update { it.withDraft() }
         }
     }
 
-    fun update(transform: (ProfileFormState) -> ProfileFormState) = _state.update { transform(it).copy(error = null) }
+    fun update(transform: (ProfileFormState) -> ProfileFormState) = _state.update { transform(it).copy(error = null).also(::keepDraft) }
+
+    /**
+     * What's typed but not saved yet, kept in saved state so it survives the system recreating the screen
+     * or killing the app in the background; onboarding asks for it over three steps before saving.
+     */
+    private fun keepDraft(form: ProfileFormState) {
+        savedState[KEY_NAME] = form.name
+        savedState[KEY_PHONE] = form.phone
+        savedState[KEY_CITY] = form.city
+        savedState[KEY_ROLE] = form.role.name
+        savedState[KEY_BATTING] = form.battingStyle.name
+        savedState[KEY_BOWLING] = form.bowlingStyle.name
+    }
+
+    private fun ProfileFormState.withDraft(): ProfileFormState = copy(
+        name = savedState[KEY_NAME] ?: name,
+        // A number verified by phone sign-in can't be edited, so a draft never replaces it.
+        phone = if (phoneVerified) phone else savedState[KEY_PHONE] ?: phone,
+        city = savedState[KEY_CITY] ?: city,
+        role = savedState.get<String>(KEY_ROLE)?.let { n -> PlayerRole.entries.firstOrNull { it.name == n } } ?: role,
+        battingStyle = savedState.get<String>(KEY_BATTING)?.let { n -> BattingStyle.entries.firstOrNull { it.name == n } } ?: battingStyle,
+        bowlingStyle = savedState.get<String>(KEY_BOWLING)?.let { n -> BowlingStyle.entries.firstOrNull { it.name == n } } ?: bowlingStyle,
+    )
 
     /** Uploads straight away, before the form is saved; needs a profile to attach to, so onboarding asks after saving. */
     fun uploadPhoto(jpeg: ByteArray?) {
@@ -131,3 +157,10 @@ private fun ProfileFormState.toRequest() = UpdateProfileRequest(
     bowlingStyle = bowlingStyle,
     photoUrl = photoUrl,
 )
+
+private const val KEY_NAME = "profile.name"
+private const val KEY_PHONE = "profile.phone"
+private const val KEY_CITY = "profile.city"
+private const val KEY_ROLE = "profile.role"
+private const val KEY_BATTING = "profile.battingStyle"
+private const val KEY_BOWLING = "profile.bowlingStyle"
