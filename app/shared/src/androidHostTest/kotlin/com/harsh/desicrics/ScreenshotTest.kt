@@ -416,7 +416,9 @@ class ScreenshotTest {
 
     @Test
     fun auditSignIn() = shoot("audit_sign_in") {
-        com.harsh.desicrics.ui.signin.SignInContent(com.harsh.desicrics.ui.signin.SignInUiState(), emptyList(), true, {}, {}, {}, {})
+        com.harsh.desicrics.ui.signin.SignInContent(
+            com.harsh.desicrics.ui.signin.SignInUiState(), emptyList(), true, com.harsh.desicrics.ui.signin.SignInActions(),
+        )
     }
 
     @Test
@@ -424,7 +426,28 @@ class ScreenshotTest {
         com.harsh.desicrics.ui.signin.SignInContent(
             com.harsh.desicrics.ui.signin.SignInUiState(),
             listOf(com.harsh.desicrics.auth.SocialProvider.GOOGLE),
-            false, {}, {}, {}, {},
+            false, com.harsh.desicrics.ui.signin.SignInActions(),
+        )
+    }
+
+    @Test
+    fun auditSignInEmail() = shoot("audit_sign_in_email") {
+        com.harsh.desicrics.ui.signin.SignInContent(
+            com.harsh.desicrics.ui.signin.SignInUiState(emailMode = com.harsh.desicrics.ui.signin.EmailMode.SIGN_IN),
+            listOf(com.harsh.desicrics.auth.SocialProvider.GOOGLE),
+            false, com.harsh.desicrics.ui.signin.SignInActions(),
+        )
+    }
+
+    @Test
+    fun auditSignInEmailCreate() = shoot("audit_sign_in_email_create", dark = true) {
+        com.harsh.desicrics.ui.signin.SignInContent(
+            com.harsh.desicrics.ui.signin.SignInUiState(
+                emailMode = com.harsh.desicrics.ui.signin.EmailMode.CREATE,
+                error = com.harsh.desicrics.auth.SignInError.PASSWORD_TOO_SHORT,
+            ),
+            listOf(com.harsh.desicrics.auth.SocialProvider.GOOGLE),
+            false, com.harsh.desicrics.ui.signin.SignInActions(),
         )
     }
 

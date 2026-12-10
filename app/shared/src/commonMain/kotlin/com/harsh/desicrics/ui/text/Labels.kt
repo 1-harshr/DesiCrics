@@ -65,6 +65,10 @@ val SignInError.label: StringResource
         SignInError.CODE_WRONG -> Res.string.signin_error_code_wrong
         SignInError.CODE_EXPIRED -> Res.string.signin_error_code_expired
         SignInError.SMS_QUOTA -> Res.string.signin_error_sms_quota
+        SignInError.EMAIL_INVALID -> Res.string.signin_error_email_invalid
+        SignInError.PASSWORD_TOO_SHORT -> Res.string.signin_error_password_too_short
+        SignInError.WRONG_EMAIL_OR_PASSWORD -> Res.string.signin_error_wrong_email_or_password
+        SignInError.EMAIL_IN_USE -> Res.string.signin_error_email_in_use
         SignInError.UNKNOWN -> Res.string.signin_error_unknown
     }
 

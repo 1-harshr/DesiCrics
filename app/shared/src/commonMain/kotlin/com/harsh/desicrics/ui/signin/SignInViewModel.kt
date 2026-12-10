@@ -15,7 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class SignInMethod { GOOGLE, APPLE, PHONE }
+enum class SignInMethod { GOOGLE, APPLE, PHONE, EMAIL }
+
+/** Whether the email form signs into an existing account or creates one. */
+enum class EmailMode { SIGN_IN, CREATE }
+
+/** Firebase accepts 6; asking for 8 is a little safer and still easy to type on a phone. */
+const val MIN_PASSWORD_LENGTH = 8
 
 sealed interface PhoneStep {
     data object EnterNumber : PhoneStep
@@ -25,6 +31,7 @@ sealed interface PhoneStep {
 /** Non-error feedback shown under the form. */
 sealed interface SignInMessage {
     data class CodeSent(val phoneNumber: String) : SignInMessage
+    data class ResetSent(val email: String) : SignInMessage
 }
 
 data class SignInUiState(
@@ -33,6 +40,8 @@ data class SignInUiState(
     val error: SignInError? = null,
     val message: SignInMessage? = null,
     val phoneStep: PhoneStep = PhoneStep.EnterNumber,
+    /** Null while the email form is closed. */
+    val emailMode: EmailMode? = null,
 )
 
 class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() {
@@ -72,6 +81,34 @@ class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() 
 
     fun changePhoneNumber() = _state.update { it.copy(phoneStep = PhoneStep.EnterNumber, error = null, message = null) }
 
+    fun openEmail() = _state.update { it.copy(emailMode = EmailMode.SIGN_IN, error = null, message = null) }
+
+    fun setEmailMode(mode: EmailMode) = _state.update { it.copy(emailMode = mode, error = null, message = null) }
+
+    fun closeEmail() = _state.update { it.copy(emailMode = null, error = null, message = null) }
+
+    fun submitEmail(rawEmail: String, password: String) {
+        val mode = _state.value.emailMode ?: return
+        val email = normalizeEmail(rawEmail) ?: return showError(SignInError.EMAIL_INVALID)
+        // An existing account may predate the 8-character rule, so only new passwords are checked here.
+        if (mode == EmailMode.CREATE && password.length < MIN_PASSWORD_LENGTH) return showError(SignInError.PASSWORD_TOO_SHORT)
+        if (password.isEmpty()) return
+        launchAuth(SignInMethod.EMAIL) {
+            when (mode) {
+                EmailMode.SIGN_IN -> authRepository.signInWithEmail(email, password)
+                EmailMode.CREATE -> authRepository.signUpWithEmail(email, password)
+            }
+        }
+    }
+
+    fun sendPasswordReset(rawEmail: String) {
+        val email = normalizeEmail(rawEmail) ?: return showError(SignInError.EMAIL_INVALID)
+        launchAuth(SignInMethod.EMAIL) {
+            authRepository.sendPasswordReset(email)
+            _state.update { it.copy(message = SignInMessage.ResetSent(email)) }
+        }
+    }
+
     private fun launchAuth(method: SignInMethod, block: suspend () -> Unit) {
         if (_state.value.inProgress != null) return
         _state.update { it.copy(inProgress = method, error = null, message = null) }
@@ -90,6 +127,9 @@ class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() 
 
     private fun showError(error: SignInError) = _state.update { it.copy(error = error, message = null) }
 
+    /** A light check that catches typos; Firebase has the final say. */
+    private fun normalizeEmail(raw: String): String? = raw.trim().takeIf { EMAIL_PATTERN.matches(it) }
+
     /** Accepts "98765 43210", "+91 98765-43210", etc. Bare 10-digit numbers are treated as Indian. */
     private fun normalizePhoneNumber(raw: String): String? {
         val digits = raw.filter { it.isDigit() }
@@ -100,3 +140,5 @@ class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() 
         }
     }
 }
+
+private val EMAIL_PATTERN = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,16 +47,27 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.harsh.desicrics.auth.SignInConfig
 import com.harsh.desicrics.auth.SignInError
 import com.harsh.desicrics.auth.SocialProvider
 import com.harsh.desicrics.auth.rememberPhoneVerifier
 import com.harsh.desicrics.auth.rememberSocialSignIn
+import com.harsh.desicrics.designsystem.component.DesiTextField
+import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.OtpField
+import com.harsh.desicrics.designsystem.component.PasswordField
 import com.harsh.desicrics.designsystem.component.PhoneNumberField
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.TonalButton
@@ -68,6 +80,23 @@ import com.harsh.desicrics.resources.common_phone_country
 import com.harsh.desicrics.resources.common_phone_placeholder
 import com.harsh.desicrics.resources.common_phone_prefix
 import com.harsh.desicrics.resources.signin_change_number
+import com.harsh.desicrics.resources.signin_back_to_options
+import com.harsh.desicrics.resources.signin_continue_with_email
+import com.harsh.desicrics.resources.signin_email_create_hint
+import com.harsh.desicrics.resources.signin_email_create_submit
+import com.harsh.desicrics.resources.signin_email_create_title
+import com.harsh.desicrics.resources.signin_email_label
+import com.harsh.desicrics.resources.signin_email_placeholder
+import com.harsh.desicrics.resources.signin_email_submit
+import com.harsh.desicrics.resources.signin_email_title
+import com.harsh.desicrics.resources.signin_email_to_create
+import com.harsh.desicrics.resources.signin_email_to_sign_in
+import com.harsh.desicrics.resources.signin_forgot_password
+import com.harsh.desicrics.resources.signin_password_hide
+import com.harsh.desicrics.resources.signin_password_hint
+import com.harsh.desicrics.resources.signin_password_label
+import com.harsh.desicrics.resources.signin_password_show
+import com.harsh.desicrics.resources.signin_reset_sent
 import com.harsh.desicrics.resources.signin_code_hint
 import com.harsh.desicrics.resources.signin_code_sent
 import com.harsh.desicrics.resources.signin_code_title
@@ -90,8 +119,21 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
-/** Which form the sign-in card shows: the mobile number, then the code sent to it. */
-private enum class Mode { PHONE, CODE }
+/** Which form the sign-in card shows: the first choice, the code texted to a number, or email and password. */
+private enum class Mode { START, CODE, EMAIL }
+
+/** Everything the sign-in screen can ask for, so previews and tests can pass only what they need. */
+class SignInActions(
+    val onSendCode: (phoneNumber: String) -> Unit = {},
+    val onVerifyCode: (code: String) -> Unit = {},
+    val onChangeNumber: () -> Unit = {},
+    val onSocialSignIn: (SocialProvider) -> Unit = {},
+    val onOpenEmail: () -> Unit = {},
+    val onEmailModeChange: (EmailMode) -> Unit = {},
+    val onSubmitEmail: (email: String, password: String) -> Unit = { _, _ -> },
+    val onResetPassword: (email: String) -> Unit = {},
+    val onCloseEmail: () -> Unit = {},
+)
 
 /** How far the card overlaps the green header, so its rounded corners sit on the header. */
 private val CardOverlap = 28.dp
@@ -105,15 +147,28 @@ fun SignInScreen(viewModel: SignInViewModel = koinViewModel()) {
     val verifier = rememberPhoneVerifier()
 
     LightStatusBarIcons()
+    // Back from the code or email form returns to the first choice rather than leaving the app.
+    NavigationBackHandler(
+        rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = state.emailMode != null || state.phoneStep is PhoneStep.EnterCode,
+        onBackCompleted = { if (state.emailMode != null) viewModel.closeEmail() else viewModel.changePhoneNumber() },
+    )
     SignInContent(
         state = state,
         providers = socialSignIn.providers,
         // Phone sign-in is off for this release; only a build that turns it on (signin.phone) shows it.
         phoneEnabled = SignInConfig.PHONE,
-        onSendCode = { viewModel.sendPhoneCode(it, verifier) },
-        onVerifyCode = viewModel::verifyPhoneCode,
-        onChangeNumber = viewModel::changePhoneNumber,
-        onSocialSignIn = { viewModel.signIn(it, socialSignIn) },
+        actions = SignInActions(
+            onSendCode = { viewModel.sendPhoneCode(it, verifier) },
+            onVerifyCode = viewModel::verifyPhoneCode,
+            onChangeNumber = viewModel::changePhoneNumber,
+            onSocialSignIn = { viewModel.signIn(it, socialSignIn) },
+            onOpenEmail = viewModel::openEmail,
+            onEmailModeChange = viewModel::setEmailMode,
+            onSubmitEmail = viewModel::submitEmail,
+            onResetPassword = viewModel::sendPasswordReset,
+            onCloseEmail = viewModel::closeEmail,
+        ),
     )
 }
 
@@ -123,12 +178,13 @@ fun SignInContent(
     state: SignInUiState,
     providers: List<SocialProvider>,
     phoneEnabled: Boolean,
-    onSendCode: (phoneNumber: String) -> Unit,
-    onVerifyCode: (code: String) -> Unit,
-    onChangeNumber: () -> Unit,
-    onSocialSignIn: (SocialProvider) -> Unit,
+    actions: SignInActions,
 ) {
-    val mode = if (state.phoneStep is PhoneStep.EnterCode) Mode.CODE else Mode.PHONE
+    val mode = when {
+        state.emailMode != null -> Mode.EMAIL
+        state.phoneStep is PhoneStep.EnterCode -> Mode.CODE
+        else -> Mode.START
+    }
     val colors = DesiTheme.colors
     val quick = DesiTheme.motion.QUICK_MS
     val base = DesiTheme.motion.BASE_MS
@@ -155,10 +211,11 @@ fun SignInContent(
                     Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s4)) {
                         // Each form shows Feedback(state) right under its main button, where the eye already is.
                         when (current) {
-                            Mode.PHONE ->
-                                if (phoneEnabled) PhoneForm(state, providers, onSendCode, onSocialSignIn)
-                                else SocialForm(state, providers, onSocialSignIn)
-                            Mode.CODE -> CodeForm(state, onVerifyCode, onChangeNumber, onResend = onSendCode)
+                            Mode.START ->
+                                if (phoneEnabled) PhoneForm(state, providers, actions)
+                                else SocialForm(state, providers, actions)
+                            Mode.CODE -> CodeForm(state, actions.onVerifyCode, actions.onChangeNumber, onResend = actions.onSendCode)
+                            Mode.EMAIL -> EmailForm(state, actions)
                         }
                     }
                 }
@@ -266,17 +323,12 @@ private fun FormTitle(title: StringResource, hint: String? = null) {
 }
 
 @Composable
-private fun PhoneForm(
-    state: SignInUiState,
-    providers: List<SocialProvider>,
-    onSendCode: (String) -> Unit,
-    onSocialSignIn: (SocialProvider) -> Unit,
-) {
+private fun PhoneForm(state: SignInUiState, providers: List<SocialProvider>, actions: SignInActions) {
     val enabled = state.inProgress == null
     val prefix = stringResource(Res.string.common_phone_prefix)
     var digits by rememberSaveable { mutableStateOf("") }
     val complete = digits.length == PHONE_DIGITS
-    val send = { if (complete) onSendCode("$prefix$digits") }
+    val send = { if (complete) actions.onSendCode("$prefix$digits") }
 
     FormTitle(Res.string.signin_phone_title, stringResource(Res.string.signin_phone_hint))
     PhoneNumberField(
@@ -301,22 +353,86 @@ private fun PhoneForm(
     )
     Feedback(state)
 
-    // Only when there is another way: an empty heading reads as something failed to load.
-    if (providers.isNotEmpty()) OtherWays {
-        ProviderButtons(state, providers, onSocialSignIn)
+    OtherWays {
+        ProviderButtons(state, providers, actions.onSocialSignIn)
+        EmailButton(state, actions.onOpenEmail)
     }
 }
 
-/** For builds without phone sign-in: Google (and Apple on iOS) lead, right under the hero. */
+/** For builds without phone sign-in: Google (and Apple on iOS) lead, right under the hero, then email. */
 @Composable
-private fun SocialForm(
-    state: SignInUiState,
-    providers: List<SocialProvider>,
-    onSocialSignIn: (SocialProvider) -> Unit,
-) {
+private fun SocialForm(state: SignInUiState, providers: List<SocialProvider>, actions: SignInActions) {
     FormTitle(Res.string.signin_social_title, stringResource(Res.string.signin_social_hint))
-    ProviderButtons(state, providers, onSocialSignIn)
+    ProviderButtons(state, providers, actions.onSocialSignIn)
+    EmailButton(state, actions.onOpenEmail)
     Feedback(state)
+}
+
+@Composable
+private fun EmailButton(state: SignInUiState, onClick: () -> Unit) {
+    GhostButton(
+        text = stringResource(Res.string.signin_continue_with_email),
+        onClick = onClick,
+        leadingIcon = DesiIcons.Mail,
+        enabled = state.inProgress == null,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Email and password, for signing in or creating an account; the email stays typed when switching. */
+@Composable
+private fun EmailForm(state: SignInUiState, actions: SignInActions) {
+    val mode = state.emailMode ?: return
+    val creating = mode == EmailMode.CREATE
+    val enabled = state.inProgress == null
+    var email by rememberSaveable { mutableStateOf("") }
+    // Not saveable: a password has no place in saved instance state.
+    var password by remember { mutableStateOf("") }
+    val canSubmit = email.isNotBlank() && password.isNotEmpty()
+    val submit = { if (canSubmit) actions.onSubmitEmail(email, password) }
+    val fieldError = { error: SignInError -> state.error?.takeIf { it == error }?.let { it.label } }
+
+    if (creating) FormTitle(Res.string.signin_email_create_title, stringResource(Res.string.signin_email_create_hint))
+    else FormTitle(Res.string.signin_email_title)
+    DesiTextField(
+        value = email,
+        onValueChange = { email = it },
+        label = stringResource(Res.string.signin_email_label),
+        placeholder = stringResource(Res.string.signin_email_placeholder),
+        leadingIcon = DesiIcons.Mail,
+        enabled = enabled,
+        error = fieldError(SignInError.EMAIL_INVALID)?.let { stringResource(it) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+        modifier = Modifier.semantics { contentType = ContentType.EmailAddress },
+    )
+    PasswordField(
+        value = password,
+        onValueChange = { password = it },
+        label = stringResource(Res.string.signin_password_label),
+        showLabel = stringResource(Res.string.signin_password_show),
+        hideLabel = stringResource(Res.string.signin_password_hide),
+        supportingText = if (creating) stringResource(Res.string.signin_password_hint) else null,
+        error = fieldError(SignInError.PASSWORD_TOO_SHORT)?.let { stringResource(it) },
+        enabled = enabled,
+        newPassword = creating,
+        onDone = submit,
+    )
+    PrimaryButton(
+        text = stringResource(if (creating) Res.string.signin_email_create_submit else Res.string.signin_email_submit),
+        onClick = submit,
+        loading = state.inProgress == SignInMethod.EMAIL,
+        enabled = enabled && canSubmit,
+        trailingIcon = DesiIcons.Forward,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Feedback(state)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!creating) LinkButton(Res.string.signin_forgot_password, enabled) { actions.onResetPassword(email) }
+        LinkButton(if (creating) Res.string.signin_email_to_sign_in else Res.string.signin_email_to_create, enabled) {
+            actions.onEmailModeChange(if (creating) EmailMode.SIGN_IN else EmailMode.CREATE)
+        }
+        LinkButton(Res.string.signin_back_to_options, enabled, actions.onCloseEmail)
+    }
 }
 
 @Composable
@@ -396,12 +512,13 @@ private fun CodeForm(
 @Composable
 private fun Feedback(state: SignInUiState) {
     val colors = DesiTheme.colors
-    state.error?.takeIf { it != SignInError.PHONE_INVALID }?.let {
+    state.error?.takeIf { !it.isFieldError }?.let {
         ErrorBanner(stringResource(it.label))
     }
     state.message?.let { message ->
         val text = when (message) {
             is SignInMessage.CodeSent -> stringResource(Res.string.signin_code_sent, message.phoneNumber)
+            is SignInMessage.ResetSent -> stringResource(Res.string.signin_reset_sent, message.email)
         }
         Text(text, style = DesiTheme.type.body, color = colors.brand)
     }
@@ -421,7 +538,7 @@ private const val PreviewNumber = "+919876543210"
 @Composable
 private fun SignInPreview(state: SignInUiState, darkTheme: Boolean = false, phoneEnabled: Boolean = true) =
     DesiTheme(darkTheme = darkTheme) {
-        SignInContent(state, listOf(SocialProvider.GOOGLE), phoneEnabled, {}, {}, {}, {})
+        SignInContent(state, listOf(SocialProvider.GOOGLE), phoneEnabled, SignInActions())
     }
 
 @Preview
@@ -431,6 +548,18 @@ private fun SignInPhonePreview() = SignInPreview(SignInUiState())
 @Preview
 @Composable
 private fun SignInSocialOnlyPreview() = SignInPreview(SignInUiState(), phoneEnabled = false)
+
+@Preview
+@Composable
+private fun SignInEmailPreview() = SignInPreview(SignInUiState(emailMode = EmailMode.SIGN_IN), phoneEnabled = false)
+
+@Preview
+@Composable
+private fun SignInEmailCreatePreview() = SignInPreview(
+    SignInUiState(emailMode = EmailMode.CREATE, error = SignInError.EMAIL_IN_USE),
+    darkTheme = true,
+    phoneEnabled = false,
+)
 
 @Preview
 @Composable
