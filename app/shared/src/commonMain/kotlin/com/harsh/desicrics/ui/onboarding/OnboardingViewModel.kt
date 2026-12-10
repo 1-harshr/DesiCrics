@@ -1,5 +1,6 @@
 package com.harsh.desicrics.ui.onboarding
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.data.CommunityRepository
@@ -15,6 +16,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -76,12 +79,27 @@ class OnboardingViewModel(
     private val teams: TeamRepository,
     private val social: SocialRepository,
     private val community: CommunityRepository,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(OnboardingUiState())
+    // Where they'd got to comes back after the system recreates the screen or kills the app in the
+    // background (a photo picker, a rotation on some phones); otherwise onboarding starts over at step 1.
+    private val _state = MutableStateFlow(
+        OnboardingUiState(
+            step = savedState.get<String>(KEY_STEP)?.let { name -> OnboardingStep.entries.firstOrNull { it.name == name } }
+                ?: OnboardingStep.ABOUT,
+            teamName = savedState[KEY_TEAM_NAME],
+        ),
+    )
     val state: StateFlow<OnboardingUiState> = _state
 
     init {
+        viewModelScope.launch {
+            _state.map { it.step to it.teamName }.distinctUntilChanged().collect { (step, teamName) ->
+                savedState[KEY_STEP] = step.name
+                savedState[KEY_TEAM_NAME] = teamName
+            }
+        }
         // Only needs the verified number on the sign-in, not a profile, so it can load straight away.
         viewModelScope.launch {
             val found = runCatching { teams.claimable() }.getOrDefault(emptyList())
@@ -211,3 +229,6 @@ class OnboardingViewModel(
         const val SEARCH_DELAY_MS = 300L
     }
 }
+
+private const val KEY_STEP = "onboarding.step"
+private const val KEY_TEAM_NAME = "onboarding.teamName"
