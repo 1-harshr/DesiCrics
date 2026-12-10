@@ -76,7 +76,10 @@ data class Notification(
 /** The home screen: the caller's own live match first, then live, upcoming and recent, followed ones first. */
 @Serializable
 data class TodayFeed(
+    /** The caller's own unfinished matches. */
     val mine: List<Match> = emptyList(),
+    /** The caller's own latest finished matches, newest first, so Home still shows a match they just finished. */
+    val myRecent: List<Match> = emptyList(),
     val live: List<Match> = emptyList(),
     val upcoming: List<Match> = emptyList(),
     val recent: List<Match> = emptyList(),

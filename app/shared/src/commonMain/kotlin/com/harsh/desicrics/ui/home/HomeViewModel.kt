@@ -24,7 +24,7 @@ data class HomeUiState(
     /** A pull to refresh is on its way. */
     val refreshing: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = feed.mine.isEmpty() && feed.live.isEmpty() && feed.upcoming.isEmpty() && feed.recent.isEmpty()
+    val isEmpty: Boolean get() = feed.mine.isEmpty() && feed.myRecent.isEmpty() && feed.live.isEmpty() && feed.upcoming.isEmpty() && feed.recent.isEmpty()
 }
 
 /** Taking over scoring from another phone with its handover code. */

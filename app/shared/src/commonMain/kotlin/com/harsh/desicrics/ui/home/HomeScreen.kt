@@ -199,9 +199,11 @@ fun HomeContent(
                         BallSpinner()
                     }
                 }
-                feed.mine.isEmpty() -> item { EmptyMatches() }
+                // A match you just finished counts: it shows under your recent ones instead (#27).
+                feed.mine.isEmpty() && feed.myRecent.isEmpty() -> item { EmptyMatches() }
             }
             feedSection(Res.string.home_section_mine, feed.mine, currentUid, onOpenMatch, first = true)
+            feedSection(Res.string.home_section_my_recent, feed.myRecent, currentUid, onOpenMatch, first = feed.mine.isEmpty())
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
                     ActionTile(DesiIcons.Shield, stringResource(Res.string.teams_title), onTeams, Modifier.weight(1f))

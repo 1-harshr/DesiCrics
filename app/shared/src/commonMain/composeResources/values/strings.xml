@@ -720,6 +720,7 @@
 
     <!-- Today feed, search, notifications, following -->
     <string name="home_section_mine">Your match</string>
+    <string name="home_section_my_recent">Your recent matches</string>
     <string name="home_section_upcoming">Upcoming</string>
     <string name="home_search">Search</string>
     <plurals name="home_notifications">
