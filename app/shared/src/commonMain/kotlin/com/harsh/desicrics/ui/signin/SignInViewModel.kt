@@ -31,7 +31,6 @@ sealed interface PhoneStep {
 /** Non-error feedback shown under the form. */
 sealed interface SignInMessage {
     data class CodeSent(val phoneNumber: String) : SignInMessage
-    data class ResetSent(val email: String) : SignInMessage
 }
 
 data class SignInUiState(
@@ -42,7 +41,13 @@ data class SignInUiState(
     val phoneStep: PhoneStep = PhoneStep.EnterNumber,
     /** Null while the email form is closed. */
     val emailMode: EmailMode? = null,
-)
+    /** Kept here rather than in the screen, so rotating the phone keeps what was typed (#69). */
+    val email: String = "",
+    val password: String = "",
+) {
+    // A password never goes into logs or crash reports by way of this state.
+    override fun toString() = "SignInUiState(inProgress=$inProgress, error=$error, emailMode=$emailMode)"
+}
 
 class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
@@ -85,11 +90,19 @@ class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() 
 
     fun setEmailMode(mode: EmailMode) = _state.update { it.copy(emailMode = mode, error = null, message = null) }
 
-    fun closeEmail() = _state.update { it.copy(emailMode = null, error = null, message = null) }
+    /** Back to the first choice; the typed email stays for next time, the password doesn't. */
+    fun closeEmail() = _state.update { it.copy(emailMode = null, password = "", error = null, message = null) }
 
-    fun submitEmail(rawEmail: String, password: String) {
-        val mode = _state.value.emailMode ?: return
-        val email = normalizeEmail(rawEmail) ?: return showError(SignInError.EMAIL_INVALID)
+    fun updateEmail(email: String) = _state.update { it.copy(email = email, error = it.error?.takeUnless { e -> e == SignInError.EMAIL_INVALID }) }
+
+    fun updatePassword(password: String) =
+        _state.update { it.copy(password = password, error = it.error?.takeUnless { e -> e == SignInError.PASSWORD_TOO_SHORT }) }
+
+    fun submitEmail() {
+        val current = _state.value
+        val mode = current.emailMode ?: return
+        val password = current.password
+        val email = normalizeEmail(current.email) ?: return showError(SignInError.EMAIL_INVALID)
         // An existing account may predate the 8-character rule, so only new passwords are checked here.
         if (mode == EmailMode.CREATE && password.length < MIN_PASSWORD_LENGTH) return showError(SignInError.PASSWORD_TOO_SHORT)
         if (password.isEmpty()) return
@@ -98,14 +111,6 @@ class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() 
                 EmailMode.SIGN_IN -> authRepository.signInWithEmail(email, password)
                 EmailMode.CREATE -> authRepository.signUpWithEmail(email, password)
             }
-        }
-    }
-
-    fun sendPasswordReset(rawEmail: String) {
-        val email = normalizeEmail(rawEmail) ?: return showError(SignInError.EMAIL_INVALID)
-        launchAuth(SignInMethod.EMAIL) {
-            authRepository.sendPasswordReset(email)
-            _state.update { it.copy(message = SignInMessage.ResetSent(email)) }
         }
     }
 

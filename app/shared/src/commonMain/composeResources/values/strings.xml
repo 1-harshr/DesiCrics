@@ -28,6 +28,7 @@
     <string name="signin_social_hint">Your teams, matches and stats stay with your account.</string>
     <string name="signin_continue_with_email">Continue with email</string>
     <string name="signin_email_title">Sign in with email</string>
+    <string name="signin_email_hint">Use the email and password you signed up with.</string>
     <string name="signin_email_create_title">Create your account</string>
     <string name="signin_email_create_hint">You'll add your name and photo next.</string>
     <string name="signin_email_label">Email</string>
@@ -38,11 +39,8 @@
     <string name="signin_password_hide">Hide password</string>
     <string name="signin_email_submit">Sign in</string>
     <string name="signin_email_create_submit">Create account</string>
-    <string name="signin_forgot_password">Forgot password?</string>
-    <string name="signin_email_to_create">New here? Create an account</string>
-    <string name="signin_email_to_sign_in">Have an account? Sign in</string>
-    <string name="signin_back_to_options">Other ways to sign in</string>
-    <string name="signin_reset_sent">If there's an account for %1$s, a reset link is on its way.</string>
+    <string name="signin_email_new_here">New here?</string>
+    <string name="signin_email_have_account">Have an account?</string>
     <string name="signin_other_ways">Other ways to sign in</string>
     <string name="signin_continue_with">Continue with %1$s</string>
     <string name="signin_code_title">Enter the code</string>

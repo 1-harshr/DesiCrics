@@ -46,9 +46,6 @@ class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider {
         return checkNotNull(auth.createUserWithEmailAndPassword(email, password).user) { "Sign-up returned no user" }.toAuthUser()
     }
 
-    /** With email enumeration protection on, Firebase reports success whether or not the account exists. */
-    suspend fun sendPasswordReset(email: String) = auth.sendPasswordResetEmail(email)
-
     /** Builds the credential for an SMS code sent by [com.harsh.desicrics.auth.PhoneVerifier]. */
     fun phoneCredential(verificationId: String, code: String): AuthCredential =
         PhoneAuthProvider(auth).credential(verificationId, code)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
@@ -64,6 +67,8 @@ import com.harsh.desicrics.auth.SignInError
 import com.harsh.desicrics.auth.SocialProvider
 import com.harsh.desicrics.auth.rememberPhoneVerifier
 import com.harsh.desicrics.auth.rememberSocialSignIn
+import com.harsh.desicrics.designsystem.component.BrandHeader
+import com.harsh.desicrics.designsystem.component.BrandStatusBar
 import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.OtpField
@@ -80,23 +85,21 @@ import com.harsh.desicrics.resources.common_phone_country
 import com.harsh.desicrics.resources.common_phone_placeholder
 import com.harsh.desicrics.resources.common_phone_prefix
 import com.harsh.desicrics.resources.signin_change_number
-import com.harsh.desicrics.resources.signin_back_to_options
 import com.harsh.desicrics.resources.signin_continue_with_email
 import com.harsh.desicrics.resources.signin_email_create_hint
+import com.harsh.desicrics.resources.signin_email_have_account
+import com.harsh.desicrics.resources.signin_email_hint
+import com.harsh.desicrics.resources.signin_email_new_here
 import com.harsh.desicrics.resources.signin_email_create_submit
 import com.harsh.desicrics.resources.signin_email_create_title
 import com.harsh.desicrics.resources.signin_email_label
 import com.harsh.desicrics.resources.signin_email_placeholder
 import com.harsh.desicrics.resources.signin_email_submit
 import com.harsh.desicrics.resources.signin_email_title
-import com.harsh.desicrics.resources.signin_email_to_create
-import com.harsh.desicrics.resources.signin_email_to_sign_in
-import com.harsh.desicrics.resources.signin_forgot_password
 import com.harsh.desicrics.resources.signin_password_hide
 import com.harsh.desicrics.resources.signin_password_hint
 import com.harsh.desicrics.resources.signin_password_label
 import com.harsh.desicrics.resources.signin_password_show
-import com.harsh.desicrics.resources.signin_reset_sent
 import com.harsh.desicrics.resources.signin_code_hint
 import com.harsh.desicrics.resources.signin_code_sent
 import com.harsh.desicrics.resources.signin_code_title
@@ -130,13 +133,13 @@ class SignInActions(
     val onSocialSignIn: (SocialProvider) -> Unit = {},
     val onOpenEmail: () -> Unit = {},
     val onEmailModeChange: (EmailMode) -> Unit = {},
-    val onSubmitEmail: (email: String, password: String) -> Unit = { _, _ -> },
-    val onResetPassword: (email: String) -> Unit = {},
+    val onEmailChange: (String) -> Unit = {},
+    val onPasswordChange: (String) -> Unit = {},
+    val onSubmitEmail: () -> Unit = {},
     val onCloseEmail: () -> Unit = {},
 )
 
-/** How far the card overlaps the green header, so its rounded corners sit on the header. */
-private val CardOverlap = 28.dp
+/** The card's rounded top, drawn over the green so the two read as one sheet. */
 private val CardShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val PHONE_DIGITS = 10
 
@@ -165,8 +168,9 @@ fun SignInScreen(viewModel: SignInViewModel = koinViewModel()) {
             onSocialSignIn = { viewModel.signIn(it, socialSignIn) },
             onOpenEmail = viewModel::openEmail,
             onEmailModeChange = viewModel::setEmailMode,
+            onEmailChange = viewModel::updateEmail,
+            onPasswordChange = viewModel::updatePassword,
             onSubmitEmail = viewModel::submitEmail,
-            onResetPassword = viewModel::sendPasswordReset,
             onCloseEmail = viewModel::closeEmail,
         ),
     )
@@ -185,38 +189,56 @@ fun SignInContent(
         state.phoneStep is PhoneStep.EnterCode -> Mode.CODE
         else -> Mode.START
     }
-    val colors = DesiTheme.colors
     val quick = DesiTheme.motion.QUICK_MS
     val base = DesiTheme.motion.BASE_MS
 
-    Box(Modifier.fillMaxSize().background(colors.surface)) {
-        Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
-            Hero()
-            Column(
-                Modifier
-                    .offset(y = -CardOverlap)
-                    .clip(CardShape)
-                    .background(colors.surface)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = DesiTheme.space.s6, vertical = DesiTheme.space.s8),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                AnimatedContent(
-                    targetState = mode,
-                    transitionSpec = { fadeIn(tween(base)) togetherWith fadeOut(tween(quick)) },
-                    label = "sign-in form",
-                    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-                ) { current ->
-                    Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s4)) {
-                        // Each form shows Feedback(state) right under its main button, where the eye already is.
-                        when (current) {
-                            Mode.START ->
-                                if (phoneEnabled) PhoneForm(state, providers, actions)
-                                else SocialForm(state, providers, actions)
-                            Mode.CODE -> CodeForm(state, actions.onVerifyCode, actions.onChangeNumber, onResend = actions.onSendCode)
-                            Mode.EMAIL -> EmailForm(state, actions)
-                        }
+    // Email is a step of its own, like a pushed screen; the first choice and the code share the hero.
+    AnimatedContent(
+        targetState = mode == Mode.EMAIL,
+        transitionSpec = { fadeIn(tween(base)) togetherWith fadeOut(tween(quick)) },
+        label = "sign-in step",
+    ) { email ->
+        if (email) EmailStep(state, actions)
+        else HeroAndCard(mode, state, providers, phoneEnabled, actions)
+    }
+}
+
+/**
+ * The hero takes whatever height the card doesn't need, so the card sits at the bottom with no blank band
+ * under it; when the screen is short (landscape, or the keyboard is up) the hero scrolls instead (#69).
+ */
+@Composable
+private fun HeroAndCard(mode: Mode, state: SignInUiState, providers: List<SocialProvider>, phoneEnabled: Boolean, actions: SignInActions) {
+    val colors = DesiTheme.colors
+    val quick = DesiTheme.motion.QUICK_MS
+    val base = DesiTheme.motion.BASE_MS
+    Column(Modifier.fillMaxSize().background(colors.brandStrong).imePadding()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val room = maxHeight
+            Column(Modifier.verticalScroll(rememberScrollState())) { Hero(minHeight = room) }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(colors.surface)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = DesiTheme.space.s6, vertical = DesiTheme.space.s8),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = { fadeIn(tween(base)) togetherWith fadeOut(tween(quick)) },
+                label = "sign-in form",
+                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            ) { current ->
+                Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s4)) {
+                    // Each form shows Feedback(state) right under its main button, where the eye already is.
+                    when (current) {
+                        Mode.CODE -> CodeForm(state, actions.onVerifyCode, actions.onChangeNumber, onResend = actions.onSendCode)
+                        else ->
+                            if (phoneEnabled) PhoneForm(state, providers, actions)
+                            else SocialForm(state, providers, actions)
                     }
                 }
             }
@@ -229,7 +251,7 @@ fun SignInContent(
  * edge above the crease, and delivered in from the left on first show. Name, headline and pitch below.
  */
 @Composable
-private fun Hero() {
+private fun Hero(minHeight: Dp) {
     val colors = DesiTheme.colors
     val crease = colors.onBrandStrong.copy(alpha = 0.28f)
     val stripe = colors.onBrandStrong.copy(alpha = 0.045f)
@@ -252,12 +274,16 @@ private fun Hero() {
                 drawRect(stripe, topLeft = Offset(size.width - stripWidth, 0f), size = Size(stripWidth, size.height))
             },
     ) {
+        // Art at the top, words at the bottom just above the card, however tall the hero ends up.
         Column(
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = minHeight)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = DesiTheme.space.s4, bottom = CardOverlap + DesiTheme.space.s8),
+                .padding(top = DesiTheme.space.s4, bottom = DesiTheme.space.s8),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            Column {
             Text(
                 stringResource(Res.string.app_name).uppercase(),
                 style = DesiTheme.type.label,
@@ -292,6 +318,7 @@ private fun Hero() {
                             alpha = travel.value
                         },
                 )
+            }
             }
             Column(
                 Modifier.padding(horizontal = DesiTheme.space.s6),
@@ -379,59 +406,87 @@ private fun EmailButton(state: SignInUiState, onClick: () -> Unit) {
     )
 }
 
-/** Email and password, for signing in or creating an account; the email stays typed when switching. */
+/**
+ * Email and password, to sign in or to make an account, as its own step: a green header with back, the
+ * fields, then the button and the switch between the two pinned above the keyboard, so nothing needs
+ * scrolling to reach (#69). What's typed lives in the ViewModel, so it survives rotation.
+ */
 @Composable
-private fun EmailForm(state: SignInUiState, actions: SignInActions) {
+private fun EmailStep(state: SignInUiState, actions: SignInActions) {
     val mode = state.emailMode ?: return
     val creating = mode == EmailMode.CREATE
     val enabled = state.inProgress == null
-    var email by rememberSaveable { mutableStateOf("") }
-    // Not saveable: a password has no place in saved instance state.
-    var password by remember { mutableStateOf("") }
-    val canSubmit = email.isNotBlank() && password.isNotEmpty()
-    val submit = { if (canSubmit) actions.onSubmitEmail(email, password) }
+    val colors = DesiTheme.colors
+    val canSubmit = state.email.isNotBlank() && state.password.isNotEmpty()
+    val submit = { if (canSubmit) actions.onSubmitEmail() }
     val fieldError = { error: SignInError -> state.error?.takeIf { it == error }?.let { it.label } }
 
-    if (creating) FormTitle(Res.string.signin_email_create_title, stringResource(Res.string.signin_email_create_hint))
-    else FormTitle(Res.string.signin_email_title)
-    DesiTextField(
-        value = email,
-        onValueChange = { email = it },
-        label = stringResource(Res.string.signin_email_label),
-        placeholder = stringResource(Res.string.signin_email_placeholder),
-        leadingIcon = DesiIcons.Mail,
-        enabled = enabled,
-        error = fieldError(SignInError.EMAIL_INVALID)?.let { stringResource(it) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-        modifier = Modifier.semantics { contentType = ContentType.EmailAddress },
-    )
-    PasswordField(
-        value = password,
-        onValueChange = { password = it },
-        label = stringResource(Res.string.signin_password_label),
-        showLabel = stringResource(Res.string.signin_password_show),
-        hideLabel = stringResource(Res.string.signin_password_hide),
-        supportingText = if (creating) stringResource(Res.string.signin_password_hint) else null,
-        error = fieldError(SignInError.PASSWORD_TOO_SHORT)?.let { stringResource(it) },
-        enabled = enabled,
-        newPassword = creating,
-        onDone = submit,
-    )
-    PrimaryButton(
-        text = stringResource(if (creating) Res.string.signin_email_create_submit else Res.string.signin_email_submit),
-        onClick = submit,
-        loading = state.inProgress == SignInMethod.EMAIL,
-        enabled = enabled && canSubmit,
-        trailingIcon = DesiIcons.Forward,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Feedback(state)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!creating) LinkButton(Res.string.signin_forgot_password, enabled) { actions.onResetPassword(email) }
-        LinkButton(if (creating) Res.string.signin_email_to_sign_in else Res.string.signin_email_to_create, enabled) {
-            actions.onEmailModeChange(if (creating) EmailMode.SIGN_IN else EmailMode.CREATE)
+    Column(Modifier.fillMaxSize().background(colors.surface).imePadding()) {
+        BrandStatusBar()
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            BrandHeader(
+                title = stringResource(if (creating) Res.string.signin_email_create_title else Res.string.signin_email_title),
+                subtitle = stringResource(if (creating) Res.string.signin_email_create_hint else Res.string.signin_email_hint),
+                onBack = actions.onCloseEmail,
+            )
+            Column(
+                Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(DesiTheme.space.screen),
+                verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s4),
+            ) {
+                DesiTextField(
+                    value = state.email,
+                    onValueChange = actions.onEmailChange,
+                    label = stringResource(Res.string.signin_email_label),
+                    placeholder = stringResource(Res.string.signin_email_placeholder),
+                    leadingIcon = DesiIcons.Mail,
+                    enabled = enabled,
+                    error = fieldError(SignInError.EMAIL_INVALID)?.let { stringResource(it) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                    modifier = Modifier.semantics { contentType = ContentType.EmailAddress },
+                )
+                PasswordField(
+                    value = state.password,
+                    onValueChange = actions.onPasswordChange,
+                    label = stringResource(Res.string.signin_password_label),
+                    showLabel = stringResource(Res.string.signin_password_show),
+                    hideLabel = stringResource(Res.string.signin_password_hide),
+                    supportingText = if (creating) stringResource(Res.string.signin_password_hint) else null,
+                    error = fieldError(SignInError.PASSWORD_TOO_SHORT)?.let { stringResource(it) },
+                    enabled = enabled,
+                    newPassword = creating,
+                    onDone = submit,
+                )
+                Feedback(state)
+            }
         }
-        LinkButton(Res.string.signin_back_to_options, enabled, actions.onCloseEmail)
+        Column(
+            Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = DesiTheme.space.screen)
+                .padding(top = DesiTheme.space.s3, bottom = DesiTheme.space.s2),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PrimaryButton(
+                text = stringResource(if (creating) Res.string.signin_email_create_submit else Res.string.signin_email_submit),
+                onClick = submit,
+                loading = state.inProgress == SignInMethod.EMAIL,
+                enabled = enabled && canSubmit,
+                trailingIcon = DesiIcons.Forward,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(if (creating) Res.string.signin_email_have_account else Res.string.signin_email_new_here),
+                    style = DesiTheme.type.body,
+                    color = colors.muted,
+                )
+                LinkButton(if (creating) Res.string.signin_email_submit else Res.string.signin_email_create_submit, enabled) {
+                    actions.onEmailModeChange(if (creating) EmailMode.SIGN_IN else EmailMode.CREATE)
+                }
+            }
+        }
     }
 }
 
@@ -518,7 +573,6 @@ private fun Feedback(state: SignInUiState) {
     state.message?.let { message ->
         val text = when (message) {
             is SignInMessage.CodeSent -> stringResource(Res.string.signin_code_sent, message.phoneNumber)
-            is SignInMessage.ResetSent -> stringResource(Res.string.signin_reset_sent, message.email)
         }
         Text(text, style = DesiTheme.type.body, color = colors.brand)
     }
@@ -551,7 +605,8 @@ private fun SignInSocialOnlyPreview() = SignInPreview(SignInUiState(), phoneEnab
 
 @Preview
 @Composable
-private fun SignInEmailPreview() = SignInPreview(SignInUiState(emailMode = EmailMode.SIGN_IN), phoneEnabled = false)
+private fun SignInEmailPreview() =
+    SignInPreview(SignInUiState(emailMode = EmailMode.SIGN_IN, email = "rohan@example.com"), phoneEnabled = false)
 
 @Preview
 @Composable
