@@ -66,7 +66,13 @@ class SimpleModeScreenshotTest {
 
     @Test
     fun home() = shoot("home") {
-        SimpleHomeContent(HomeUiState(loading = false, feed = TodayFeed(mine = SimplePreviewMatches + finished)), profile.name, null, {}, {}, {}, {}, {})
+        SimpleHomeContent(HomeUiState(loading = false, feed = TodayFeed(mine = SimplePreviewMatches, myRecent = listOf(finished))), profile.name, null, {}, {}, {}, {}, {})
+    }
+
+    /** Right after scoring a match to its result: it's listed, with no "No matches yet" (#27). */
+    @Test
+    fun homeJustFinished() = shoot("home_just_finished") {
+        SimpleHomeContent(HomeUiState(loading = false, feed = TodayFeed(myRecent = listOf(finished))), profile.name, null, {}, {}, {}, {}, {})
     }
 
     @Test

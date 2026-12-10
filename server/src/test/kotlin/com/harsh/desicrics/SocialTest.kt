@@ -13,6 +13,7 @@ import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.PlayerPage
 import com.harsh.desicrics.model.SavedTeam
 import com.harsh.desicrics.model.SearchResults
+import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.TodayFeed
 import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.model.DismissalKind
@@ -109,6 +110,24 @@ class SocialTest {
         assertEquals(listOf("Andheri Strikers"), results.teams.map { it.name })
         assertEquals(listOf(mine.id), results.matches.map { it.id })
         assertEquals(listOf("asha"), client.get("/search?q=asha") { bearerAuth("test-dev") }.body<SearchResults>().players.map { it.profileId })
+    }
+
+    @Test
+    fun aMatchYouJustFinishedStaysOnYourHome() = apiTest { client ->
+        client.setUpProfile("asha")
+        val match = client.createMatch("asha").match
+        val (a1, a2) = match.teamA.players
+        val (b1, b2) = match.teamB.players
+        // One over for Strikers, then Royals (two players) are all out to the first ball.
+        repeat(6) { seq -> client.record("asha", match.id, Delivery(seq, 1, a1.id, a2.id, b1.id, runsOffBat = if (seq == 0) 4 else 0)) }
+        client.record("asha", match.id, Delivery(6, 2, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id)))
+
+        val feed = client.get("/feed") { bearerAuth("test-asha") }.body<TodayFeed>()
+        assertEquals(emptyList(), feed.mine)
+        assertEquals(listOf(match.id), feed.myRecent.map { it.id })
+        assertEquals(MatchStatus.COMPLETED, feed.myRecent.single().status)
+        // Someone else's feed doesn't count it as theirs.
+        assertEquals(emptyList(), client.get("/feed") { bearerAuth("test-dev") }.body<TodayFeed>().myRecent)
     }
 
     @Test

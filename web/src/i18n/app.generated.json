@@ -574,6 +574,7 @@
   "profile_delete_failed": "Couldn't delete your account. Check your connection and try again.",
   "common_cancel": "Cancel",
   "home_section_mine": "Your match",
+  "home_section_my_recent": "Your recent matches",
   "home_section_upcoming": "Upcoming",
   "home_search": "Search",
   "search_title": "Search",

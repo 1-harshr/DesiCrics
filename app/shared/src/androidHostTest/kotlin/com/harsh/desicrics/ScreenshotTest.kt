@@ -184,6 +184,14 @@ class ScreenshotTest {
         HomeContent(HomeUiState(loading = false, feed = TodayFeed(mine = listOf(live), recent = listOf(done), unreadNotifications = 2)), "Rohan Iyer", "me", {}, {}, {})
     }
 
+    /** Right after scoring a match to its result: it's listed, with no "No matches yet" (#27). */
+    @Test
+    fun homeJustFinished() = shoot("home_just_finished") {
+        val done = match(balls).match!!.copy(status = MatchStatus.COMPLETED, result = com.harsh.desicrics.model.MatchResult(TeamSide.A, 12, com.harsh.desicrics.model.MarginUnit.RUNS),
+            innings = listOf(InningsScore(TeamSide.A, 64, 3, 30), InningsScore(TeamSide.B, 52, 4, 30)))
+        HomeContent(HomeUiState(loading = false, feed = TodayFeed(myRecent = listOf(done))), "Rohan Iyer", "me", {}, {}, {})
+    }
+
     @Test
     fun matchCardsDark() = shoot("match_cards_dark", dark = true) {
         val live = match(balls).match!!.copy(

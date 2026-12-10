@@ -37,9 +37,11 @@ class SocialService(
         fun Match.followed() = teamA.teamId in teamIds || teamB.teamId in teamIds || squads[id].orEmpty().any { it in playerIds }
         fun List<Match>.followedFirst() = sortedByDescending { it.followed() }
 
-        val mine = matches.forPlayer(user.uid, FEED_SIZE).filter { it.status != MatchStatus.COMPLETED }
+        val own = matches.forPlayer(user.uid, FEED_SIZE)
+        val mine = own.filter { it.status != MatchStatus.COMPLETED }
         return TodayFeed(
             mine = mine,
+            myRecent = own.filter { it.status == MatchStatus.COMPLETED }.take(MY_RECENT_SIZE),
             live = all.filter { it.status == MatchStatus.IN_PROGRESS && it !in mine }.followedFirst(),
             upcoming = all.filter { it.status == MatchStatus.SCHEDULED }.sortedBy { it.scheduledAt ?: Long.MAX_VALUE }.followedFirst(),
             recent = all.filter { it.status == MatchStatus.COMPLETED }.followedFirst().take(RECENT_SIZE),
@@ -145,6 +147,7 @@ class SocialService(
     private companion object {
         const val FEED_SIZE = 100
         const val RECENT_SIZE = 30
+        const val MY_RECENT_SIZE = 3
         const val SEARCH_SIZE = 20
     }
 }

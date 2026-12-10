@@ -60,6 +60,7 @@ import com.harsh.desicrics.resources.Res
 import com.harsh.desicrics.resources.app_name
 import com.harsh.desicrics.resources.home_empty_body
 import com.harsh.desicrics.resources.home_empty_title
+import com.harsh.desicrics.resources.home_section_my_recent
 import com.harsh.desicrics.resources.home_error_body
 import com.harsh.desicrics.resources.home_error_title
 import com.harsh.desicrics.resources.home_greeting
@@ -142,6 +143,7 @@ internal fun SimpleHomeContent(
 ) {
     val space = DesiTheme.space
     val matches = state.feed.mine
+    val recent = state.feed.myRecent
     LazyColumn(
         Modifier.fillMaxSize().background(DesiTheme.colors.bg),
         contentPadding = PaddingValues(start = space.screen, end = space.screen, bottom = space.s8 + LocalNavBarClearance.current),
@@ -156,12 +158,15 @@ internal fun SimpleHomeContent(
             state.loading -> item {
                 Box(Modifier.fillMaxWidth().padding(space.s8), contentAlignment = Alignment.Center) { BallSpinner() }
             }
-            matches.isEmpty() && !state.loadFailed -> item {
+            matches.isEmpty() && recent.isEmpty() && !state.loadFailed -> item {
                 EmptyState(DesiIcons.Cricket, stringResource(Res.string.home_empty_title), body = stringResource(Res.string.home_empty_body))
             }
             matches.isNotEmpty() -> item { SectionHeader(stringResource(Res.string.simple_your_matches)) }
         }
         items(matches, key = { it.id }) { SimpleMatchCard(it, onClick = { onOpenMatch(it.id) }) }
+        // A match you just finished stays here, under its own heading (#27).
+        if (recent.isNotEmpty()) item(key = "recent-header") { SectionHeader(stringResource(Res.string.home_section_my_recent)) }
+        items(recent, key = { "recent-${it.id}" }) { SimpleMatchCard(it, onClick = { onOpenMatch(it.id) }) }
         item {
             GhostButton(stringResource(Res.string.home_take_over), onClick = onTakeOver, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Swap)
         }
