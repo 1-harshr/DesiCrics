@@ -167,6 +167,12 @@ interface TeamStore {
 
     suspend fun removeMember(teamId: String, profileId: String)
 
+    /**
+     * Deletes the team with its members, join requests, follows and notifications, unless a match,
+     * tournament or looking-for post still names it. False if it's in use and was kept.
+     */
+    suspend fun deleteIfUnused(teamId: String): Boolean
+
     suspend fun byJoinCode(code: String): String?
 
     /** False if [code] is taken. */

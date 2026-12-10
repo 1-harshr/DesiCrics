@@ -181,6 +181,11 @@ class DesiCricsApi(
     suspend fun removeMember(teamId: String, profileId: String): SavedTeam =
         call { delete("$baseUrl/teams/$teamId/members/$profileId", it) }.body()
 
+    /** Leaving answers with the team, or with no content when the caller was its last member and it's gone. */
+    suspend fun leaveTeam(teamId: String, profileId: String) {
+        call { delete("$baseUrl/teams/$teamId/members/$profileId", it) }
+    }
+
     suspend fun newJoinCode(teamId: String): SavedTeam = call { post("$baseUrl/teams/$teamId/join-code", it) }.body()
 
     suspend fun joinTeam(code: String): SavedTeam = call { post("$baseUrl/teams/join/$code", it) }.body()

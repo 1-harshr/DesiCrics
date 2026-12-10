@@ -3,6 +3,14 @@ package com.harsh.desicrics.store
 import com.harsh.desicrics.api.SupportRequest
 import com.harsh.desicrics.db.AuctionEventsTable
 import com.harsh.desicrics.db.AuctionPlayersTable
+import com.harsh.desicrics.db.FollowsTable
+import com.harsh.desicrics.db.LookingForPostsTable
+import com.harsh.desicrics.db.MatchesTable
+import com.harsh.desicrics.db.NotificationsTable
+import com.harsh.desicrics.db.TournamentPlayersTable
+import com.harsh.desicrics.db.TournamentSquadChangesTable
+import com.harsh.desicrics.db.TournamentSquadOffersTable
+import com.harsh.desicrics.db.TournamentTeamsTable
 import com.harsh.desicrics.db.MatchPlayersTable
 import com.harsh.desicrics.db.PlayerMatchLinesTable
 import com.harsh.desicrics.db.PlayersTable
@@ -12,6 +20,7 @@ import com.harsh.desicrics.db.TeamMembersTable
 import com.harsh.desicrics.db.TeamsTable
 import com.harsh.desicrics.db.UsersTable
 import com.harsh.desicrics.db.query
+import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.SavedTeam
 import com.harsh.desicrics.model.TeamMember
@@ -333,6 +342,21 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
 
     override suspend fun removeMember(teamId: String, profileId: String) {
         db.query { TeamMembersTable.deleteWhere { (TeamMembersTable.teamId eq teamId) and (TeamMembersTable.playerId eq profileId) } }
+    }
+
+    override suspend fun deleteIfUnused(teamId: String): Boolean = db.query {
+        val inUse = MatchesTable.select(MatchesTable.id).where { (MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId) }.limit(1).any() ||
+            TournamentTeamsTable.selectAll().where { TournamentTeamsTable.teamId eq teamId }.limit(1).any() ||
+            TournamentPlayersTable.selectAll().where { TournamentPlayersTable.teamId eq teamId }.limit(1).any() ||
+            TournamentSquadOffersTable.selectAll().where { TournamentSquadOffersTable.teamId eq teamId }.limit(1).any() ||
+            TournamentSquadChangesTable.selectAll().where { TournamentSquadChangesTable.teamId eq teamId }.limit(1).any() ||
+            LookingForPostsTable.selectAll().where { LookingForPostsTable.teamId eq teamId }.limit(1).any()
+        if (inUse) return@query false
+        FollowsTable.deleteWhere { (FollowsTable.targetType eq FollowType.TEAM) and (FollowsTable.targetId eq teamId) }
+        NotificationsTable.deleteWhere { NotificationsTable.teamId eq teamId }
+        // Members and join requests go with it (ON DELETE CASCADE).
+        TeamsTable.deleteWhere { TeamsTable.id eq teamId }
+        true
     }
 
     override suspend fun byJoinCode(code: String): String? = db.query {

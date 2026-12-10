@@ -961,6 +961,7 @@
   "team_settings_admins_only": "Only the team's admins can change its name and logo.",
   "team_confirm_leave": "Leave {{1}}?",
   "team_confirm_remove": "Remove {{1}} from {{2}}?",
+  "team_leave_deletes": "You're the only one in this team, so leaving deletes it for everyone.",
   "team_leave_hand_over": "You're the team's only admin. Make someone else an admin first: tap them under Players, then Make admin.",
   "back_to_table": "Back to standings",
   "toss_first": "{{1}} will bat first",

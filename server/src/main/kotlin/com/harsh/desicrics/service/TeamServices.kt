@@ -168,14 +168,25 @@ class TeamService(
         return get(user, teamId)
     }
 
-    /** Admins remove anyone; members can remove themselves (leave). */
-    suspend fun removeMember(user: FirebasePrincipal, teamId: String, profileId: String): SavedTeam {
+    /**
+     * Admins remove anyone; members can remove themselves (leave). The last admin hands over first. If
+     * nobody else with an account is left, leaving deletes the team, or is refused if the team has history,
+     * so no team is ever left without an admin. Null when the team was deleted.
+     */
+    suspend fun removeMember(user: FirebasePrincipal, teamId: String, profileId: String): SavedTeam? {
         val team = teams.get(teamId) ?: throw ApiException(HttpStatusCode.NotFound, "Team not found")
         val leaving = profileId == user.uid
         if (!leaving && team.roleOf(user.uid) != TeamRole.ADMIN) throw ApiException(HttpStatusCode.Forbidden, "Only team admins can do that")
         if (team.roleOf(profileId) == null) throw ApiException(HttpStatusCode.NotFound, "They're not in the team")
-        if (team.isLastAdmin(profileId) && team.members.size > 1) {
-            throw ApiException(HttpStatusCode.Conflict, "Make someone else an admin first")
+        if (team.isLastAdmin(profileId)) {
+            // Placeholders can't sign in, so they can't run the team.
+            val anyoneElse = team.members.any { it.player.profileId != profileId && !it.player.isPlaceholder }
+            if (anyoneElse) throw ApiException(HttpStatusCode.Conflict, "Make someone else an admin first")
+            if (teams.deleteIfUnused(teamId)) return null
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                "This team has matches or tournaments, so it needs an admin. Invite someone and make them an admin first",
+            )
         }
         teams.removeMember(teamId, profileId)
         return get(user, teamId)
