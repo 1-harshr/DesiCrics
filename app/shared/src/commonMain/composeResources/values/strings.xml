@@ -1586,6 +1586,9 @@
     <string name="auction_player_retain_price">Retention price</string>
     <string name="auction_player_save">Save</string>
     <string name="auction_player_remove">Take out of the pool</string>
+    <string name="auction_player_remove_title">Take %1$s out of the pool?</string>
+    <string name="auction_player_remove_body">Their base price, category and retention go with them. You can add them again later.</string>
+    <string name="auction_player_remove_confirm">Take out</string>
     <string name="auction_round_unsold">Unsold round</string>
     <string name="auction_up_now">Up now</string>
     <string name="auction_current_bid">Current bid</string>
