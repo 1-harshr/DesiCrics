@@ -37,6 +37,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.harsh.desicrics.ui.components.jsonSaver
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.harsh.desicrics.api.SquadPlayer
@@ -74,14 +78,15 @@ internal fun FixturePending(
     if (ending) EndMatchSheet(match, beforeStart = true, onEnd = { e, w, r -> ending = false; onEnd(e, w, r) }, onDismiss = { ending = false })
     val space = DesiTheme.space
     val colors = DesiTheme.colors
-    var squads by remember { mutableStateOf(if (match.fixture == null) TeamSide.entries.associateWith { side ->
+    // Saved, so the squads and toss an organiser picked survive rotation.
+    var squads by rememberSaveable(stateSaver = jsonSaver(MapSerializer(TeamSide.serializer(), SquadRequest.serializer()))) { mutableStateOf(if (match.fixture == null) TeamSide.entries.associateWith { side ->
         val t = match.team(side)
         SquadRequest(t.name, t.players.map { SquadPlayer(it.name, it.profileId) }, t.teamId,
             t.players.indexOfFirst { it.id == t.captainId }.takeIf { it >= 0 }, t.players.indexOfFirst { it.id == t.keeperId }.takeIf { it >= 0 })
     } else emptyMap()) }
-    var picking by remember { mutableStateOf<TeamSide?>(null) }
-    var tossWinner by remember { mutableStateOf(TeamSide.A) }
-    var tossDecision by remember { mutableStateOf(TossDecision.BAT) }
+    var picking by rememberSaveable { mutableStateOf<TeamSide?>(null) }
+    var tossWinner by rememberSaveable { mutableStateOf(TeamSide.A) }
+    var tossDecision by rememberSaveable { mutableStateOf(TossDecision.BAT) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         MatchupHero(
@@ -174,8 +179,8 @@ internal fun FixturePending(
         val team = if (side == TeamSide.A) setup?.teamA else setup?.teamB
         if (team == null || match.fixture == null) {
             val current = squads[side] ?: SquadRequest(match.team(side).name, emptyList(), match.team(side).teamId)
-            var players by remember(side) { mutableStateOf(current.players) }
-            var name by remember { mutableStateOf("") }
+            var players by rememberSaveable(side, stateSaver = jsonSaver(ListSerializer(SquadPlayer.serializer()))) { mutableStateOf(current.players) }
+            var name by rememberSaveable { mutableStateOf("") }
             DesiSheet(current.name, { picking = null }, stringResource(Res.string.fixture_squad_hint)) {
                 if (players.isNotEmpty()) ListCard {
                     players.forEachIndexed { i, player ->
