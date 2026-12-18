@@ -1048,6 +1048,7 @@
     <string name="community_city_hint">Set your city on your profile to fill this in.</string>
     <string name="community_load_failed">Couldn't load this. Check your connection.</string>
     <string name="community_action_failed">That didn't work. Check the details and your connection.</string>
+    <string name="community_call">Call %1$s</string>
     <string name="community_list_action_failed">That didn't go through. Check your connection and try again.</string>
     <string name="looking_for_opponent">An opponent</string>
     <string name="looking_for_player">A player</string>
@@ -1074,6 +1075,9 @@
     <string name="looking_for_message">Message</string>
     <string name="looking_for_phone">Your mobile, so they can call you</string>
     <string name="looking_for_respond_send">Send reply</string>
+    <string name="looking_for_respond_need_message">Write a message to send your reply.</string>
+    <string name="looking_for_respond_need_phone">Add your 10-digit mobile number so they can call you.</string>
+    <string name="looking_for_reply_line">%1$s · %2$s: %3$s</string>
     <string name="looking_for_responded">Sent. They'll call you if it works out.</string>
     <string name="looking_for_mine">Your posts</string>
     <string name="looking_for_close">Close</string>
@@ -1087,6 +1091,10 @@
     <string name="directory_umpire">Umpires</string>
     <string name="directory_scorer">Scorers</string>
     <string name="directory_add">Add to the directory</string>
+    <string name="directory_kind">What are you adding?</string>
+    <string name="directory_kind_ground">Ground</string>
+    <string name="directory_kind_umpire">Umpire</string>
+    <string name="directory_kind_scorer">Scorer</string>
     <string name="directory_name">Name</string>
     <string name="directory_phone">Contact number (optional)</string>
     <string name="directory_phone_invalid">Enter a 10-digit mobile number</string>

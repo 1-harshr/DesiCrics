@@ -45,8 +45,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harsh.desicrics.designsystem.component.ChoiceChips
 import com.harsh.desicrics.designsystem.component.DesiCard
@@ -65,6 +66,7 @@ import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.teams.TeamRow
+import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.formatDayAndTime
 import com.harsh.desicrics.ui.text.pickerMoment
@@ -89,6 +91,8 @@ fun CommunityScreen(
     onOpenPlayer: (String) -> Unit,
     onOpenTeam: (String) -> Unit,
     onBack: () -> Unit,
+    /** The user's mobile from their profile, to fill in a reply. */
+    myPhone: String = "",
     viewModel: CommunityViewModel = koinViewModel { parametersOf(city) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -96,6 +100,8 @@ fun CommunityScreen(
     var expanded by remember { mutableStateOf(setOf<String>()) }
     val space = DesiTheme.space
     val colors = DesiTheme.colors
+    val prefix = stringResource(Res.string.common_phone_prefix)
+    val dial = rememberDialer()
     val close = {
         sheet = null
         viewModel.clearError()
@@ -161,7 +167,15 @@ fun CommunityScreen(
                             }
                             // The replies, with numbers to call: only whoever runs the post ever sees these.
                             if (open) post.responses.forEach { reply ->
-                                Text("${reply.from.name} · ${reply.phone}: ${reply.message}", style = DesiTheme.type.body, color = colors.ink, modifier = Modifier.padding(start = space.s4))
+                                Row(Modifier.padding(start = space.s4), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        stringResource(Res.string.looking_for_reply_line, reply.from.name, displayPhone(reply.phone, prefix), reply.message),
+                                        style = DesiTheme.type.body,
+                                        color = colors.ink,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    CallButton(reply.from.name, reply.phone, dial)
+                                }
                             }
                         }
                     }
@@ -196,14 +210,19 @@ fun CommunityScreen(
                         state.directory.forEachIndexed { index, entry ->
                             ListRow(
                                 title = entry.name,
-                                subtitle = listOf(entry.phone, entry.notes).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
+                                subtitle = listOf(displayPhone(entry.phone, prefix), entry.notes).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
                                 leading = { IconTile(entry.kind.icon) },
-                                trailing = if (entry.addedBy == myId) ({
-                                    androidx.compose.material3.IconButton(onClick = { viewModel.removeEntry(entry.id) }) {
-                                        Icon(painterResource(DesiIcons.Delete), stringResource(Res.string.directory_remove), tint = colors.muted)
+                                trailing = if (entry.phone.isNotBlank() || entry.addedBy == myId) ({
+                                    if (entry.phone.isNotBlank()) CallButton(entry.name, entry.phone, dial)
+                                    if (entry.addedBy == myId) {
+                                        androidx.compose.material3.IconButton(onClick = { viewModel.removeEntry(entry.id) }) {
+                                            Icon(painterResource(DesiIcons.Delete), stringResource(Res.string.directory_remove), tint = colors.muted)
+                                        }
                                     }
                                 }) else null,
                                 divider = index > 0,
+                                // Calling is what the directory is for: the whole row dials.
+                                onClick = if (entry.phone.isNotBlank()) ({ dial(entry.phone) }) else null,
                             )
                         }
                     }
@@ -217,11 +236,11 @@ fun CommunityScreen(
         CommunitySheet.Post -> PostSheet(state.adminTeams, state.saving, state.actionFailed, onPost = { kind, date, note, team ->
             viewModel.post(kind, date, note, team, onDone = close)
         }, onDismiss = close)
-        is CommunitySheet.Respond -> RespondSheet(current.post, state.saving, state.actionFailed, onSend = { message, phone ->
+        is CommunitySheet.Respond -> RespondSheet(current.post, myPhone, state.saving, state.actionFailed, onSend = { message, phone ->
             viewModel.respond(current.post.id, message, phone, onDone = close)
         }, onDismiss = close)
-        CommunitySheet.AddEntry -> AddEntrySheet(state.saving, state.actionFailed, onAdd = { name, phone, notes ->
-            viewModel.addEntry(name, phone, notes, onDone = close)
+        CommunitySheet.AddEntry -> AddEntrySheet(state.directoryKind, state.saving, state.actionFailed, onAdd = { kind, name, phone, notes ->
+            viewModel.addEntry(kind, name, phone, notes, onDone = close)
         }, onDismiss = close)
     }
 }
@@ -260,6 +279,22 @@ private fun PostCard(
             }
         }
         Box(Modifier.align(Alignment.End)) { action() }
+    }
+}
+
+/** Opens the phone's dialer with a number filled in. Nothing happens on a device that can't call. */
+@Composable
+private fun rememberDialer(): (String) -> Unit {
+    val uris = LocalUriHandler.current
+    return remember(uris) {
+        { phone -> runCatching { uris.openUri("tel:" + phone.filter { it.isDigit() || it == '+' }) } }
+    }
+}
+
+@Composable
+private fun CallButton(name: String, phone: String, dial: (String) -> Unit) {
+    androidx.compose.material3.IconButton(onClick = { dial(phone) }) {
+        Icon(painterResource(DesiIcons.Phone), stringResource(Res.string.community_call, name), tint = DesiTheme.colors.brand)
     }
 }
 
@@ -338,30 +373,52 @@ private fun PostSheet(
 }
 
 @Composable
-private fun RespondSheet(post: LookingForPost, saving: Boolean, failed: Boolean, onSend: (String, String) -> Unit, onDismiss: () -> Unit) {
+private fun RespondSheet(post: LookingForPost, myPhone: String, saving: Boolean, failed: Boolean, onSend: (String, String) -> Unit, onDismiss: () -> Unit) {
+    val prefix = stringResource(Res.string.common_phone_prefix)
     var message by rememberSaveable { mutableStateOf("") }
-    var phone by rememberSaveable { mutableStateOf("") }
+    // Digits only, without the country code, as on the profile; their profile's number to start with.
+    var phone by rememberSaveable { mutableStateOf(myPhone.trim().removePrefix(prefix).filter { it.isDigit() }.take(MOBILE_DIGITS)) }
+    val phoneOk = isIndianPhoneNumber(phone)
     DesiSheet(stringResource(Res.string.looking_for_respond_title, post.team?.name ?: post.author.name), onDismiss) {
         DesiTextField(value = message, onValueChange = { message = it.take(500) }, label = stringResource(Res.string.looking_for_message), singleLine = false)
-        DesiTextField(
+        PhoneNumberField(
             value = phone,
-            onValueChange = { new -> phone = new.filter { it.isDigit() || it == '+' || it == ' ' }.take(16) },
+            onValueChange = { phone = it },
             label = stringResource(Res.string.looking_for_phone),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            countryCode = prefix,
+            countryLabel = stringResource(Res.string.common_phone_country),
+            placeholder = stringResource(Res.string.common_phone_placeholder),
         )
         if (failed) ErrorBanner(stringResource(Res.string.community_action_failed))
         PrimaryButton(
             stringResource(Res.string.looking_for_respond_send),
-            onClick = { onSend(message, phone) },
-            enabled = message.isNotBlank() && phone.count { it.isDigit() } >= 10,
+            onClick = { onSend(message, prefix + phone) },
+            enabled = message.isNotBlank() && phoneOk,
             loading = saving,
             modifier = Modifier.fillMaxWidth(),
         )
+        // Say what's missing rather than leave a grey button.
+        val missing = when {
+            message.isBlank() -> Res.string.looking_for_respond_need_message
+            !phoneOk -> Res.string.looking_for_respond_need_phone
+            else -> null
+        }
+        if (missing != null) Text(stringResource(missing), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
     }
 }
 
+private const val MOBILE_DIGITS = 10
+
 @Composable
-private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, String, String) -> Unit, onDismiss: () -> Unit) {
+private fun AddEntrySheet(
+    initialKind: DirectoryKind,
+    saving: Boolean,
+    failed: Boolean,
+    onAdd: (DirectoryKind, String, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Asked, not taken from the tab behind the sheet, so an umpire added from Grounds isn't filed as a ground.
+    var kind by rememberSaveable { mutableStateOf(initialKind) }
     var name by rememberSaveable { mutableStateOf("") }
     // Digits only, without the country code, as on the profile.
     var phone by rememberSaveable { mutableStateOf("") }
@@ -371,7 +428,14 @@ private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, Stri
     val number = if (phone.isEmpty()) "" else prefix + phone
     val phoneValid = number.isEmpty() || isIndianPhoneNumber(number)
     DesiSheet(stringResource(Res.string.directory_add), onDismiss) {
-        DesiTextField(value = name, onValueChange = { name = it.take(100) }, label = stringResource(Res.string.directory_name))
+        SectionHeader(stringResource(Res.string.directory_kind))
+        ChoiceChips(DirectoryKind.entries, selected = kind, label = { stringResource(it.singular) }, onSelect = { kind = it })
+        DesiTextField(
+            value = name,
+            onValueChange = { name = it.take(100) },
+            label = stringResource(Res.string.directory_name),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+        )
         PhoneNumberField(
             value = phone,
             onValueChange = { phone = it },
@@ -387,7 +451,7 @@ private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, Stri
             stringResource(Res.string.directory_save),
             onClick = {
                 checked = true
-                if (phoneValid) onAdd(name, number, notes)
+                if (phoneValid) onAdd(kind, name, number, notes)
             },
             enabled = name.isNotBlank(),
             loading = saving,
@@ -410,6 +474,14 @@ private val LookingForKind.label: StringResource
         LookingForKind.GROUND -> Res.string.looking_for_ground
         LookingForKind.UMPIRE -> Res.string.looking_for_umpire
         LookingForKind.SCORER -> Res.string.looking_for_scorer
+    }
+
+/** One of a kind, for the add sheet: "Ground" where the tab says "Grounds". */
+private val DirectoryKind.singular: StringResource
+    get() = when (this) {
+        DirectoryKind.GROUND -> Res.string.directory_kind_ground
+        DirectoryKind.UMPIRE -> Res.string.directory_kind_umpire
+        DirectoryKind.SCORER -> Res.string.directory_kind_scorer
     }
 
 private val DirectoryKind.label: StringResource

@@ -63,7 +63,9 @@ data class CompareUiState(
     val query: String = "",
     val results: List<PlayerSummary> = emptyList(),
     val filter: StatsFilter = StatsFilter(),
+    /** Always for [other] and [filter]: cleared when either changes, so one player's numbers never show under another's name. */
     val stats: Pair<CareerStats, CareerStats>? = null,
+    val loading: Boolean = false,
     val failed: Boolean = false,
 )
 
@@ -76,6 +78,7 @@ class CompareViewModel(
     private val _state = MutableStateFlow(CompareUiState())
     val state: StateFlow<CompareUiState> = _state
     private var searchJob: Job? = null
+    private var loadJob: Job? = null
 
     fun search(query: String) {
         _state.update { it.copy(query = query) }
@@ -92,25 +95,29 @@ class CompareViewModel(
     }
 
     fun pick(other: PlayerSummary) {
-        _state.update { it.copy(other = other, query = "", results = emptyList()) }
+        searchJob?.cancel()
+        _state.update { it.copy(other = other, query = "", results = emptyList(), stats = null) }
         load()
     }
 
     fun setFilter(filter: StatsFilter) {
-        _state.update { it.copy(filter = filter) }
+        _state.update { it.copy(filter = filter, stats = null) }
         load()
     }
 
     /** Loads again after a failure. */
     fun retry() = load()
 
+    /** Only the latest request counts: an earlier one still in flight is cancelled, so answers can't land out of order. */
     private fun load() {
+        loadJob?.cancel()
         val other = _state.value.other ?: return
         val filter = _state.value.filter
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(loading = true, failed = false) }
             attempt { stats.compare(profileId, other.profileId, filter.season, filter.format) }.fold(
-                onSuccess = { pair -> _state.update { it.copy(stats = pair, failed = false) } },
-                onFailure = { _state.update { it.copy(failed = true) } },
+                onSuccess = { pair -> _state.update { it.copy(stats = pair, loading = false) } },
+                onFailure = { _state.update { it.copy(loading = false, failed = true) } },
             )
         }
     }
