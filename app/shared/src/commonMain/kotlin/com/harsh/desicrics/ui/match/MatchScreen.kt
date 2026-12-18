@@ -148,6 +148,7 @@ fun MatchScreen(
             onUndo = viewModel::undo,
             onDismissError = viewModel::dismissError,
             onRetry = viewModel::retry,
+            onRetryFixtureSetup = viewModel::retryFixtureSetup,
             onEndMatch = { ending, winner, reason, beforeStart ->
                 if (beforeStart) viewModel.endBeforeStart(ending, winner, reason) else viewModel.endMatch(ending, winner, reason)
             },
@@ -197,6 +198,8 @@ class MatchActions(
     val onRetry: () -> Unit = {},
     /** Opens the tournament a fixture belongs to. */
     val onOpenTournament: (tournamentId: String) -> Unit = {},
+    /** Loads a scheduled fixture's tournament and teams again after they failed. */
+    val onRetryFixtureSetup: () -> Unit = {},
 )
 
 private enum class MatchTab { LIVE, SCORECARD, OVERS }
@@ -256,7 +259,14 @@ fun MatchContent(ui: MatchUiState, actions: MatchActions) {
             ui.loading -> FullScreenLoading()
             ui.notFound || state == null -> MatchMissing(ui.notFound, actions)
             state.match.status == MatchStatus.SCHEDULED ->
-                FixturePending(state.match, ui.fixture, actions.onStartFixture, actions.onBack, onEnd = { ending, winner, reason -> actions.onEndMatch(ending, winner, reason, true) })
+                FixturePending(
+                    state.match,
+                    ui.fixture,
+                    actions.onStartFixture,
+                    actions.onBack,
+                    onEnd = { ending, winner, reason -> actions.onEndMatch(ending, winner, reason, true) },
+                    onRetrySetup = actions.onRetryFixtureSetup,
+                )
             // A walkover or call-off: no ball was bowled, so there's no scorecard to show.
             ui.events.any { it is MatchEvent.EndMatch && it.beforeStart } && state.result != null ->
                 EndedBeforePlay(state.match, state.result!!, ui.canUndo, onUndo = actions.onUndo, onBack = actions.onBack, error = ui.error, onDismissError = actions.onDismissError)

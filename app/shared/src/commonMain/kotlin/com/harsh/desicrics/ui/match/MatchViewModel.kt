@@ -29,6 +29,8 @@ import com.harsh.desicrics.model.TeamRole
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Tournament
+import com.harsh.desicrics.ui.teams.attempt
+import kotlinx.coroutines.Job
 import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.scoring.DeliveryError
 import com.harsh.desicrics.scoring.InningsState
@@ -104,7 +106,34 @@ data class FixtureSetup(
     val teamB: SavedTeam?,
     val starting: Boolean = false,
     val failed: Boolean = false,
+    /** The tournament, or a team the caller needs to start it, didn't load. */
+    val loadFailed: Boolean = false,
+    /** Still loading, the first time or after [loadFailed]. */
+    val loading: Boolean = false,
 )
+
+/**
+ * Loads what starting a scheduled [match] needs. A tournament that doesn't load leaves the caller's part
+ * unknown, and a team that doesn't load leaves an organiser unable to pick its squad: either is a failure
+ * worth retrying, rather than quietly turning the organiser into a viewer.
+ */
+internal suspend fun fixtureSetup(
+    match: Match,
+    uid: String?,
+    tournament: suspend (id: String) -> Tournament,
+    team: suspend (id: String) -> SavedTeam,
+): FixtureSetup {
+    val tournamentId = match.fixture?.tournamentId
+    var failed = false
+    val loaded = tournamentId?.let { id -> attempt { tournament(id) }.onFailure { failed = true }.getOrNull() }
+    val organiser = if (tournamentId == null) match.createdBy == uid else loaded?.isOrganiser(uid) == true
+    var teamFailed = false
+    suspend fun load(id: String?) = id?.let { attempt { team(it).inSquad(loaded) }.onFailure { teamFailed = true }.getOrNull() }
+    val teamA = load(match.teamA.teamId)
+    val teamB = load(match.teamB.teamId)
+    // A friendly match starts from its own lineups, so only a fixture needs its teams.
+    return FixtureSetup(organiser, teamA, teamB, loadFailed = failed || (organiser && tournamentId != null && teamFailed))
+}
 
 /** A ball that breaks match rules set to warn, waiting for the scorer to record it anyway or drop it. */
 data class PendingBall(val delivery: Delivery, val warnings: List<DeliveryError>)
@@ -391,34 +420,22 @@ class MatchViewModel(
         }
     }
 
-    /** Loads what starting a scheduled fixture needs, once. */
+    private var fixtureJob: Job? = null
+
+    /** Loads what starting a scheduled fixture needs, once; after a failure, again with each snapshot or a Retry. */
     private fun loadFixtureSetup(match: Match) {
-        val tournamentId = match.fixture?.tournamentId
-        if (_state.value.fixture != null) return
-        _state.update { it.copy(fixture = FixtureSetup(canStart = false, teamA = null, teamB = null)) }
-        viewModelScope.launch {
-            val tournament = tournamentId?.let {
-                try {
-                    tournaments.details(it).tournament
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-            }
-            val organiser = if (tournamentId == null) match.createdBy == uid else tournament?.isOrganiser(uid) == true
-            suspend fun team(id: String?) = id?.let {
-                try {
-                    teams.team(it).inSquad(tournament)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-            }
-            val setup = FixtureSetup(organiser, team(match.teamA.teamId), team(match.teamB.teamId))
+        val current = _state.value.fixture
+        if ((current != null && !current.loadFailed) || fixtureJob?.isActive == true) return
+        _state.update { it.copy(fixture = (it.fixture ?: FixtureSetup(canStart = false, teamA = null, teamB = null)).copy(loading = true)) }
+        fixtureJob = viewModelScope.launch {
+            val setup = fixtureSetup(match, uid, { tournaments.details(it).tournament }, { teams.team(it) })
             _state.update { it.copy(fixture = setup) }
         }
+    }
+
+    /** Tries loading the fixture's setup again after it failed. */
+    fun retryFixtureSetup() {
+        _state.value.match?.takeIf { it.status == MatchStatus.SCHEDULED }?.let(::loadFixtureSetup)
     }
 
     /** Starts the fixture with these squads and toss; the caller becomes its scorer. */
