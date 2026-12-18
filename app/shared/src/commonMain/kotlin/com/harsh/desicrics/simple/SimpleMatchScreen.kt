@@ -333,7 +333,8 @@ private fun Crease(ui: MatchUiState, innings: InningsState, onPick: (Pick) -> Un
             if (pick == Pick.NON_STRIKER && id == null && ui.battingAlone) return@forEach
             val card = batter(id)
             Slot(
-                name = card?.player?.name,
+                // A batter just picked has no card until they face a ball, but is in already.
+                name = card?.player?.name ?: innings.battingTeam.players.firstOrNull { it.id == id }?.name,
                 role = batting,
                 figures = card?.let { stringResource(Res.string.simple_batter_figures, it.runs, it.balls) },
                 onStrike = pick == Pick.STRIKER,
