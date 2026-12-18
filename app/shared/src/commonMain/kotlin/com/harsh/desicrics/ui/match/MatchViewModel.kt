@@ -455,15 +455,22 @@ class MatchViewModel(
         }
     }
 
-    private fun MatchUiState.withSnapshot(details: MatchDetails) = copy(
-        loading = false,
-        match = details.match,
-        confirmedAt = nowMillis(),
-        reconciling = false,
-        deliveries = details.deliveries,
-        events = details.events,
-        state = ScoringEngine.compute(details.match, details.deliveries, details.events),
-        // Nobody scores a fixture until it's started with squads and a toss.
-        isScorer = details.match.scorerUid == uid && details.match.status != MatchStatus.SCHEDULED,
-    )
+    private fun MatchUiState.withSnapshot(details: MatchDetails) = withSnapshot(details, uid)
 }
+
+/**
+ * The state with the server's latest [details], as seen by [uid]. A match that failed to load has now
+ * loaded, so that error goes; others, about a ball, stay until dismissed.
+ */
+internal fun MatchUiState.withSnapshot(details: MatchDetails, uid: String?) = copy(
+    loading = false,
+    match = details.match,
+    confirmedAt = nowMillis(),
+    reconciling = false,
+    deliveries = details.deliveries,
+    events = details.events,
+    state = ScoringEngine.compute(details.match, details.deliveries, details.events),
+    // Nobody scores a fixture until it's started with squads and a toss.
+    isScorer = details.match.scorerUid == uid && details.match.status != MatchStatus.SCHEDULED,
+    error = error.takeUnless { it == ScoringError.LoadFailed },
+)
