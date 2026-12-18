@@ -25,7 +25,7 @@ export function TeamPage() {
         <ErrorState
           missing={missing}
           title={s(missing ? "web_team_missing_title" : "error_team_title")}
-          body={s(missing ? "web_not_found_body" : "error_connection_body")}
+          body={s(missing ? "web_not_found_body" : "web_error_connection_body")}
           onRetry={missing ? undefined : () => void query.refetch()}
         />
       </Page>

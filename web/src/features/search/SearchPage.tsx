@@ -47,7 +47,7 @@ export function SearchPage() {
       ) : query.isPending ? (
         <Loading />
       ) : !results ? (
-        <ErrorState compact title={s("error_list_title")} body={s("error_connection_body")} onRetry={() => void query.refetch()} />
+        <ErrorState compact title={s("error_list_title")} body={s("web_error_connection_body")} onRetry={() => void query.refetch()} />
       ) : teams.length + players.length + matches.length + tournaments.length === 0 ? (
         <EmptyState icon="search_off" title={s("search_empty")} />
       ) : (
