@@ -15,6 +15,7 @@ import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.LookingForKind
 import com.harsh.desicrics.model.Notification
+import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.OrganiserRole
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.PlayerMatchLine
@@ -163,6 +164,12 @@ interface TeamStore {
     /** False if they were already a member. */
     suspend fun addMember(teamId: String, profileId: String, role: TeamRole, at: Long): Boolean
 
+    /**
+     * Whether the team already has an unclaimed placeholder for this person: one with the same phone
+     * number, or, when [phone] is blank, one with the same name (any case) and no number.
+     */
+    suspend fun hasPlaceholder(teamId: String, name: String, phone: String): Boolean
+
     suspend fun setRole(teamId: String, profileId: String, role: TeamRole)
 
     suspend fun removeMember(teamId: String, profileId: String)
@@ -185,6 +192,9 @@ interface TeamStore {
 
     /** Teams [profileId] belongs to, for removing them when the account is deleted. */
     suspend fun teamIdsOf(profileId: String): List<String>
+
+    /** Teams [profileId] has asked to join and is still waiting on, by name. */
+    suspend fun requestedBy(profileId: String): List<TeamSummary>
 
     /** False if they'd already asked. */
     suspend fun addJoinRequest(teamId: String, profileId: String, at: Long): Boolean
@@ -213,6 +223,8 @@ interface SocialStore {
 
     suspend fun addNotifications(notifications: Map<String, Notification>)
     suspend fun notifications(uid: String, limit: Int): List<Notification>
+    /** Those of [uids] who were sent a [kind] notice about [playerName] and [teamId] at or after [since]. */
+    suspend fun toldAboutTeam(uids: Collection<String>, kind: NotificationKind, teamId: String, playerName: String, since: Long): Set<String>
     suspend fun unreadCount(uid: String): Int
     suspend fun markAllRead(uid: String, at: Long)
 

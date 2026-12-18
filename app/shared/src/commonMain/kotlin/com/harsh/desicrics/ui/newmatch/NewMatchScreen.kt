@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -154,6 +155,13 @@ fun NewMatchScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingFor by rememberSaveable { mutableStateOf<TeamSide?>(null) }
+    // Opens the match once it's saved, even if the screen was recreated while it saved.
+    LaunchedEffect(state.created) {
+        state.created?.let { matchId ->
+            viewModel.createdOpened()
+            onCreated(matchId)
+        }
+    }
     LightStatusBarIcons()
     NewMatchContent(
         state = state,
@@ -164,7 +172,7 @@ fun NewMatchScreen(
             onAddPlayer = viewModel::addPlayer,
             onRemovePlayer = viewModel::removePlayer,
             onUpdate = viewModel::update,
-            onStart = { viewModel.create(onCreated) },
+            onStart = { viewModel.create() },
             onBack = onBack,
             onUseTeam = { side ->
                 viewModel.loadMyTeams()

@@ -23,6 +23,9 @@ class TeamRepository(private val api: DesiCricsApi, private val config: ApiConfi
 
     suspend fun myTeams(): List<TeamSummary> = api.myTeams()
 
+    /** Teams the user has asked to join and is waiting on. */
+    suspend fun requestedTeams(): List<TeamSummary> = api.requestedTeams()
+
     suspend fun browse(query: String, offset: Int): List<TeamSummary> = api.browseTeams(query.trim(), offset)
 
     /** The team with this 8-digit public code, or null if none has it. */

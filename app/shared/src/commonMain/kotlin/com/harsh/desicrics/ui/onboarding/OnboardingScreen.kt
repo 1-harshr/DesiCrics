@@ -110,6 +110,14 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
         if (!form.loading && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
     }
 
+    // The profile is saved: on to the optional steps, even if the app was recreated while it saved.
+    LaunchedEffect(form.saved) {
+        if (form.saved) {
+            profile.savedHandled()
+            viewModel.loadSuggestions(form.city)
+            viewModel.next()
+        }
+    }
     LightStatusBarIcons()
     OnboardingContent(
         form = form,
@@ -120,10 +128,7 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
             onContinue = {
                 when (state.step) {
                     OnboardingStep.ABOUT, OnboardingStep.CITY -> if (profile.check()) viewModel.next()
-                    OnboardingStep.GAME -> profile.save {
-                        viewModel.loadSuggestions(profile.state.value.city)
-                        viewModel.next()
-                    }
+                    OnboardingStep.GAME -> profile.save()
                     OnboardingStep.NOTIFY -> askNotifications?.invoke() ?: viewModel.next()
                     else -> viewModel.next()
                 }

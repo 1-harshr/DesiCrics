@@ -161,9 +161,54 @@ class TeamsTest {
         client.setUpProfile("dev", name = "Dev")
         val team = client.createTeam("asha")
         client.post("/teams/${team.id}/join-requests") { bearerAuth("test-dev") }
+        // While they wait, the team is listed as one they've asked to join.
+        val waiting = client.get("/teams/requested") { bearerAuth("test-dev") }.body<List<TeamSummary>>()
+        assertEquals(listOf(team.id to 1), waiting.map { it.id to it.memberCount })
+        assertNull(waiting.single().myRole)
         val cancelled = client.delete("/teams/${team.id}/join-requests") { bearerAuth("test-dev") }.body<SavedTeam>()
         assertFalse(cancelled.requested)
         assertTrue(client.team("asha", team.id).joinRequests.isEmpty())
+        assertTrue(client.get("/teams/requested") { bearerAuth("test-dev") }.body<List<TeamSummary>>().isEmpty())
+    }
+
+    @Test
+    fun aRequestClearsHoweverThePlayerGetsIn() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        client.setUpProfile("kabir", name = "Kabir")
+        val team = client.createTeam("asha")
+        val requests = "/teams/${team.id}/join-requests"
+        client.post(requests) { bearerAuth("test-dev") }
+        client.post(requests) { bearerAuth("test-kabir") }
+
+        // An admin adds Dev from search.
+        val added = client.post("/teams/${team.id}/members") { bearerAuth("test-asha"); jsonBody(AddMemberRequest(profileId = "dev")) }.body<SavedTeam>()
+        assertEquals(listOf("kabir"), added.joinRequests.map { it.profileId })
+
+        // Kabir claims the placeholder an admin made for him.
+        val code = client.post("/teams/${team.id}/members") {
+            bearerAuth("test-asha")
+            jsonBody(AddMemberRequest(placeholderName = "Kabir"))
+        }.body<SavedTeam>().members.single { it.player.isPlaceholder }.claimCode!!
+        client.post("/players/claim") { bearerAuth("test-kabir"); jsonBody(ClaimRequest(code = code)) }
+        val after = client.team("asha", team.id)
+        assertTrue(after.joinRequests.isEmpty())
+        assertEquals(TeamRole.MEMBER, after.roleOf("kabir"))
+    }
+
+    @Test
+    fun askingAgainAfterTakingItBackDoesntTellTheAdminsTwice() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val team = client.createTeam("asha")
+        val requests = "/teams/${team.id}/join-requests"
+        client.post(requests) { bearerAuth("test-dev") }
+        client.delete(requests) { bearerAuth("test-dev") }
+        val again = client.post(requests) { bearerAuth("test-dev") }.body<SavedTeam>()
+        assertTrue(again.requested)
+        assertEquals(listOf("dev"), client.team("asha", team.id).joinRequests.map { it.profileId })
+        val inbox = client.get("/notifications") { bearerAuth("test-asha") }.body<List<Notification>>()
+        assertEquals(1, inbox.count { it.kind == NotificationKind.TEAM_JOIN_REQUEST })
     }
 
     @Test
@@ -189,6 +234,26 @@ class TeamsTest {
         assertTrue(client.get("/players/search?q=kab") { bearerAuth("test-asha") }.body<List<PlayerSummary>>().isEmpty())
         val again = client.post("/teams/${team.id}/members") { bearerAuth("test-asha"); jsonBody(AddMemberRequest(profileId = "dev")) }
         assertEquals(HttpStatusCode.Conflict, again.status)
+    }
+
+    @Test
+    fun theSameNewPlayerIsntAddedTwice() = apiTest { client ->
+        client.setUpProfile("asha")
+        val team = client.createTeam("asha")
+        suspend fun add(name: String, phone: String? = null) = client.post("/teams/${team.id}/members") {
+            bearerAuth("test-asha")
+            jsonBody(AddMemberRequest(placeholderName = name, placeholderPhone = phone))
+        }
+        assertEquals(HttpStatusCode.OK, add("Kedar Shah", "98765 43210").status)
+        // The same number, however it's written, is the same person.
+        assertEquals(HttpStatusCode.Conflict, add("Kedar Shah", "+91 9876543210").status)
+        assertEquals(HttpStatusCode.Conflict, add("Kedar", "09876543210").status)
+        // Without a number, the same name is.
+        assertEquals(HttpStatusCode.OK, add("Bilal").status)
+        assertEquals(HttpStatusCode.Conflict, add("bilal ").status)
+        // A different number is someone else.
+        assertEquals(HttpStatusCode.OK, add("Kedar Shah", "9876500000").status)
+        assertEquals(listOf("asha", "Kedar Shah", "Bilal", "Kedar Shah"), client.team("asha", team.id).members.map { if (it.player.isPlaceholder) it.player.name else it.player.profileId })
     }
 
     @Test

@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,11 +75,18 @@ fun EditProfileScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickPhoto = rememberImagePicker(viewModel::uploadPhoto)
     LightStatusBarIcons()
+    // Leaves once saved, even if the screen was recreated while saving.
+    LaunchedEffect(state.saved) {
+        if (state.saved) {
+            viewModel.savedHandled()
+            onDone()
+        }
+    }
     EditProfileContent(
         state = state,
         isOnboarding = isOnboarding,
         onUpdate = viewModel::update,
-        onSave = { viewModel.save(onDone) },
+        onSave = viewModel::save,
         onBack = onBack,
         // A photo needs a profile to belong to, so it waits until after onboarding.
         onChangePhoto = if (isOnboarding) null else pickPhoto,

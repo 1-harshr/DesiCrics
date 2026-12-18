@@ -93,20 +93,28 @@ fun TeamsScreen(
         sheet = null
         viewModel.clearErrors()
     }
+    // Opens the team once it's made or found, even if the screen was recreated while that happened.
+    LaunchedEffect(state.opened) {
+        state.opened?.let { teamId ->
+            viewModel.teamOpened()
+            close()
+            onOpenTeam(teamId)
+        }
+    }
     when (sheet) {
         CREATE -> TeamDetailsSheet(
             title = stringResource(Res.string.teams_create_title),
             action = stringResource(Res.string.teams_create_action),
             saving = state.saving,
             failed = state.actionFailed,
-            onSave = { name, city -> viewModel.create(name, city) { close(); onOpenTeam(it) } },
+            onSave = viewModel::create,
             onDismiss = close,
         )
         JOIN -> JoinTeamSheet(
             initialCode = joinCode.orEmpty(),
             saving = state.saving,
             failed = state.joinFailed,
-            onJoin = { code -> viewModel.join(code) { close(); onOpenTeam(it) } },
+            onJoin = viewModel::join,
             onDismiss = close,
         )
     }
@@ -130,6 +138,7 @@ fun TeamsContent(
     val space = DesiTheme.space
     val searching = state.query.isNotBlank()
     val mine = state.mine
+    val waiting = state.waiting
     val others = state.others
     DesiScaffold(title = stringResource(Res.string.teams_title), onBack = onBack) { padding ->
         LazyColumn(
@@ -155,12 +164,16 @@ fun TeamsContent(
             if (state.loadFailed) {
                 item { ErrorState(stringResource(Res.string.error_teams_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true) }
             }
-            if (!searching && !state.loading && state.teams.isEmpty() && !state.loadFailed) {
+            if (!searching && !state.loading && state.teams.isEmpty() && state.requested.isEmpty() && !state.loadFailed) {
                 item { EmptyState(DesiIcons.Shield, stringResource(Res.string.teams_empty_title), body = stringResource(Res.string.teams_empty)) }
             }
             if (mine.isNotEmpty()) {
                 item { SectionHeader(stringResource(Res.string.teams_yours), icon = DesiIcons.Shield, modifier = Modifier.padding(top = space.s2)) }
                 item { TeamList(mine, onOpenTeam) }
+            }
+            if (waiting.isNotEmpty()) {
+                item { SectionHeader(stringResource(Res.string.teams_waiting), icon = DesiIcons.Clock, modifier = Modifier.padding(top = space.s2)) }
+                item { TeamList(waiting, onOpenTeam, requested = true) }
             }
             if (others.isNotEmpty()) {
                 item { SectionHeader(stringResource(Res.string.teams_others), icon = DesiIcons.Teams, modifier = Modifier.padding(top = space.s2)) }
@@ -179,7 +192,7 @@ fun TeamsContent(
                 state.browsing -> item {
                     Box(Modifier.fillMaxWidth().padding(vertical = space.s4), contentAlignment = Alignment.Center) { BallSpinner(size = 28.dp) }
                 }
-                searching && mine.isEmpty() && others.isEmpty() -> item {
+                searching && mine.isEmpty() && waiting.isEmpty() && others.isEmpty() -> item {
                     EmptyState(DesiIcons.Search, stringResource(Res.string.teams_no_match))
                 }
             }
@@ -187,16 +200,16 @@ fun TeamsContent(
     }
 }
 
-/** Teams on one card, a row each. */
+/** Teams on one card, a row each; [requested] marks them as ones the user is waiting to join. */
 @Composable
-internal fun TeamList(teams: List<TeamSummary>, onOpenTeam: (String) -> Unit) {
+internal fun TeamList(teams: List<TeamSummary>, onOpenTeam: (String) -> Unit, requested: Boolean = false) {
     ListCard {
-        teams.forEachIndexed { index, team -> TeamListRow(team, divider = index > 0, onClick = { onOpenTeam(team.id) }) }
+        teams.forEachIndexed { index, team -> TeamListRow(team, divider = index > 0, onClick = { onOpenTeam(team.id) }, requested = requested) }
     }
 }
 
 @Composable
-private fun TeamListRow(team: TeamSummary, divider: Boolean, onClick: () -> Unit) {
+private fun TeamListRow(team: TeamSummary, divider: Boolean, onClick: () -> Unit, requested: Boolean = false) {
     val count = pluralStringResource(Res.plurals.teams_member_count, team.memberCount, team.memberCount)
     ListRow(
         title = team.name,
@@ -204,6 +217,7 @@ private fun TeamListRow(team: TeamSummary, divider: Boolean, onClick: () -> Unit
         leading = { PhotoAvatar(team.name, team.logoUrl, size = 44) },
         trailing = {
             if (team.myRole == TeamRole.ADMIN) Tag(stringResource(Res.string.teams_role_admin), tone = TagTone.BRAND)
+            if (requested) Tag(stringResource(Res.string.team_requested), tone = TagTone.WARN, icon = DesiIcons.Clock)
             Icon(painterResource(DesiIcons.ChevronRight), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(DesiTheme.size.iconSmall))
         },
         divider = divider,
@@ -273,7 +287,11 @@ internal fun JoinTeamSheet(saving: Boolean, failed: Boolean, onJoin: (String) ->
 @Composable
 private fun TeamsPreview() = DesiTheme(darkTheme = false) {
     TeamsContent(
-        TeamsUiState(loading = false, teams = listOf(TeamSummary("t1", "Andheri Strikers", "Mumbai", 14, TeamRole.ADMIN), TeamSummary("t2", "Powai XI", "", 9))),
+        TeamsUiState(
+            loading = false,
+            teams = listOf(TeamSummary("t1", "Andheri Strikers", "Mumbai", 14, TeamRole.ADMIN), TeamSummary("t2", "Powai XI", "", 9)),
+            requested = listOf(TeamSummary("t3", "Kothrud Kings", "Pune", 12)),
+        ),
         {}, {}, {}, {},
     )
 }

@@ -67,6 +67,9 @@ class TeamService(
 ) {
     suspend fun mine(user: FirebasePrincipal): List<TeamSummary> = teams.forPlayer(user.uid)
 
+    /** Teams the caller has asked to join and is waiting on. */
+    suspend fun requested(user: FirebasePrincipal): List<TeamSummary> = teams.requestedBy(user.uid)
+
     /** Every team, or those matching [query] by name or code, a page of [TEAM_PAGE] at a time. */
     suspend fun browse(query: String, offset: Long): List<TeamSummary> =
         teams.search(query.trim().take(60), TEAM_PAGE, offset.coerceAtLeast(0))
@@ -147,6 +150,10 @@ class TeamService(
     suspend fun addMember(user: FirebasePrincipal, teamId: String, request: AddMemberRequest): SavedTeam {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it.message) }
         requireAdmin(user, teamId)
+        // Adding the same new player twice would leave a second, never-claimed copy in the roster.
+        if (request.profileId == null && teams.hasPlaceholder(teamId, request.placeholderName!!, request.placeholderPhone.orEmpty())) {
+            throw ApiException(HttpStatusCode.Conflict, "They're already in the team")
+        }
         val profileId = request.profileId ?: withFreshCode { code ->
             val id = "p-" + UUID.randomUUID()
             id.takeIf { players.createPlaceholder(id, request.placeholderName!!.trim(), request.placeholderPhone.orEmpty(), code, user.uid, clock()) }
@@ -155,6 +162,8 @@ class TeamService(
         if (!teams.addMember(teamId, profileId, TeamRole.MEMBER, clock())) {
             throw ApiException(HttpStatusCode.Conflict, "They're already in the team")
         }
+        // They're in now, so a request they'd made is done with.
+        teams.deleteJoinRequest(teamId, profileId)
         return get(user, teamId)
     }
 
@@ -209,7 +218,8 @@ class TeamService(
 
     /**
      * For a player who found the team by name but has no code: the admins are told and decide. Asking
-     * twice, or as a member, is harmless.
+     * twice, or as a member, is harmless; asking again soon after taking a request back doesn't tell the
+     * admins twice (see [com.harsh.desicrics.live.Notifier.teamNotice]).
      */
     suspend fun requestToJoin(user: FirebasePrincipal, teamId: String): SavedTeam {
         requireProfile(user)
