@@ -141,6 +141,25 @@ data class MatchUiState(
     /** The scorer can retire batters, swap ends and so on between balls. */
     val canEdit: Boolean get() = isScorer && state?.isComplete == false && !saving && !reconciling
 
+    /**
+     * Both batters are in and can change ends: either both have been in for a ball, which records the swap,
+     * or both were just picked, which only swaps the picks. A batter picked next to one who's been in waits
+     * for the first ball.
+     */
+    val canSwapEnds: Boolean
+        get() {
+            val innings = state?.current ?: return false
+            return canEdit && strikerId != null && nonStrikerId != null && (innings.strikerId == null) == (innings.nonStrikerId == null)
+        }
+
+    /** The picks with ends swapped, when no ball has been bowled to either batter yet, so there's nothing to record. */
+    internal val swappedPicks: Selection?
+        get() {
+            val innings = state?.current ?: return null
+            if (innings.strikerId != null || innings.nonStrikerId != null) return null
+            return selection.copy(strikerId = selection.nonStrikerId, nonStrikerId = selection.strikerId)
+        }
+
     val nextSeq: Int get() = (deliveries.map { it.seq } + events.map { it.seq }).maxOrNull()?.plus(1) ?: 0
 }
 
@@ -360,7 +379,12 @@ class MatchViewModel(
     fun awardPenalty(toBattingSide: Boolean, runs: Int) =
         recordEvent { seq, innings -> MatchEvent.Penalty(seq, innings, toBattingSide, runs) }
 
-    fun swapEnds() = recordEvent { seq, innings -> MatchEvent.SwapEnds(seq, innings) }
+    fun swapEnds() {
+        val ui = _state.value
+        if (!ui.canEdit) return
+        val picks = ui.swappedPicks ?: return recordEvent { seq, innings -> MatchEvent.SwapEnds(seq, innings) }
+        _state.update { it.copy(selection = picks) }
+    }
 
     /** Ends the current innings; in the chase that concedes the match. */
     fun declare() = recordEvent { seq, innings -> MatchEvent.Declare(seq, innings) }

@@ -41,8 +41,10 @@ The mode is stored **on the phone**, like the theme, not on the account **(defau
 
 ### Scoring
 - The batters, the bowler and this over, with pickers that open by themselves when someone's needed.
+- Tapping a batter swaps ends, or changes them if they haven't faced a ball yet; tapping the bowler changes the bowler.
+- A match with stricter rules (a fixture, or one started in Full mode) keeps them: the bowler picker leaves out bowlers an enforced rule rules out and notes a warned one, and a batter the rules send off at a score can be retired from their row.
 - Runs, wide, no-ball, out and undo. Out asks how, and for a run out, who.
-- When the match ends, the result.
+- When the match ends, the result, each innings' top batters and bowlers, **Done** and **Share**, which sends the result with a link to the scorecard. Undo asks first, naming the ball, while scoring and after the end.
 
 ### Match screen
 - Live and Scorecard. Share sends the result card (Level 2).
@@ -51,7 +53,7 @@ The mode is stored **on the phone**, like the theme, not on the account **(defau
 - Profile, your matches, App mode, sign out. Theme and delete account in Level 2.
 
 ### Not in Simple mode
-Feed, Community, Tournaments (and everything in tournament entry), auctions, leaderboards, search, follows, the notifications inbox, posters and overlays, the wagon wheel, byes and leg byes, penalties, retirements and rain rules. Their data stays put; switching to Full shows it all again.
+Feed, Community, Tournaments (and everything in tournament entry), auctions, leaderboards, search, follows, the notifications inbox, posters and overlays, the wagon wheel, byes and leg byes, penalties, retirements (other than one the match's rules require) and rain rules. Their data stays put; switching to Full shows it all again.
 
 ## How it's built
 
