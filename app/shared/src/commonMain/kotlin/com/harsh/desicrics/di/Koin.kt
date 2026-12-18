@@ -3,6 +3,8 @@ package com.harsh.desicrics.di
 import com.harsh.desicrics.data.AuctionRepository
 import com.harsh.desicrics.data.CityRepository
 import com.harsh.desicrics.data.AuthRepository
+import com.harsh.desicrics.data.OnboardingProgress
+import com.harsh.desicrics.data.ProfileCache
 import com.harsh.desicrics.data.SignInAuth
 import com.harsh.desicrics.data.CommunityRepository
 import com.harsh.desicrics.data.MatchRepository
@@ -85,6 +87,8 @@ val dataModule = module {
     singleOf(::CityRepository)
     single { ThemePreference(Settings()) }
     single { ModePreference(Settings()) }
+    single { ProfileCache(Settings()) }
+    single { OnboardingProgress(Settings()) }
 }
 
 val viewModelModule = module {

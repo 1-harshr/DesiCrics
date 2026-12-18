@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,17 +56,14 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
         Surface(Modifier.fillMaxSize(), color = DesiTheme.colors.bg) {
             val session = koinViewModel<SessionViewModel>()
             val state by session.state.collectAsStateWithLifecycle()
-            // Onboarding saves the profile partway through, so it outlasts the switch to signed in.
-            var onboarding by rememberSaveable { mutableStateOf(false) }
+            // Onboarding saves the profile partway through, so it outlasts the switch to signed in, and is
+            // kept on the phone so closing the app partway doesn't skip the rest (#77).
+            val unfinished by session.unfinishedOnboarding.collectAsStateWithLifecycle()
             var onboarded by rememberSaveable { mutableStateOf(false) }
             val current = state
-            LaunchedEffect(current) {
-                if (current is SessionState.NeedsProfile) onboarding = true
-                if (current == SessionState.SignedOut) onboarding = false
-            }
             val onboardingUid = when {
                 current is SessionState.NeedsProfile -> current.user.uid
-                current is SessionState.SignedIn && onboarding -> current.profile.uid
+                current is SessionState.SignedIn && current.profile.uid == unfinished -> current.profile.uid
                 else -> null
             }
             // Auth gates the whole app; navigation only exists once there's a profile.
@@ -77,7 +73,7 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
                     joinCode = link?.let { (routeFor(it) as? JoinTeamRoute)?.code },
                     onJoinedFromLink = onLinkHandled,
                     onFinished = {
-                        onboarding = false
+                        session.finishOnboarding()
                         onboarded = true
                     },
                 )
