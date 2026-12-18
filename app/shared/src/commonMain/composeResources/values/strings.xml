@@ -1240,6 +1240,7 @@
     <string name="error_player_title">This player didn't load</string>
     <string name="error_tournament_title">This tournament didn't load</string>
     <string name="error_match_title">This match didn't load</string>
+    <string name="error_fixture_setup_title">The teams for this match didn't load</string>
     <string name="error_match_missing_title">This match isn't here</string>
     <string name="error_teams_title">Your teams didn't load</string>
     <string name="error_tournaments_title">Tournaments didn't load</string>
