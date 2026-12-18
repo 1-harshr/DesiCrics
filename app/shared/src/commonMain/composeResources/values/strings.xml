@@ -119,6 +119,10 @@
     <string name="profile_bowling_orthodox">Orthodox</string>
     <string name="profile_bowling_wrist_spin">Wrist spin</string>
     <string name="profile_save">Save</string>
+    <string name="profile_saved">Saved</string>
+    <string name="profile_discard_title">Discard your changes?</string>
+    <string name="profile_discard_body">What you've changed here won't be saved.</string>
+    <string name="profile_discard">Discard</string>
     <string name="profile_finish_setup">Let's play</string>
     <string name="profile_error_name_missing">Please enter your name</string>
     <string name="profile_error_name_too_long">That name is too long</string>

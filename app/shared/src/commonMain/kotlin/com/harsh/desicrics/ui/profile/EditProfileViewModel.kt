@@ -45,6 +45,8 @@ data class ProfileFormState(
      * them as the user's own: saving would overwrite the real city, photo and styles.
      */
     val loadFailed: Boolean = false,
+    /** Something differs from the profile as loaded or last saved, so leaving would lose it. */
+    val hasChanges: Boolean = false,
 )
 
 /** Backs both first-time onboarding and later profile edits. */
@@ -57,6 +59,9 @@ class EditProfileViewModel(
     private val _state = MutableStateFlow(ProfileFormState())
     val state: StateFlow<ProfileFormState> = _state
 
+    /** The form as loaded or last saved, to tell whether anything has changed since. */
+    private var unchanged: ProfileFormState? = null
+
     init {
         load()
     }
@@ -65,7 +70,10 @@ class EditProfileViewModel(
         viewModelScope.launch {
             val user = authRepository.currentUser ?: return@launch
             val loaded = attempt { userRepository.getProfile() }
-            _state.value = startingForm(user, authRepository.displayNameHint, loaded).withDraft()
+            val start = startingForm(user, authRepository.displayNameHint, loaded)
+            unchanged = start
+            // A draft restored after the app was recreated counts as a change.
+            _state.value = start.withDraft().withChanges()
         }
     }
 
@@ -75,7 +83,10 @@ class EditProfileViewModel(
         load()
     }
 
-    fun update(transform: (ProfileFormState) -> ProfileFormState) = _state.update { transform(it).copy(error = null).also(::keepDraft) }
+    fun update(transform: (ProfileFormState) -> ProfileFormState) =
+        _state.update { transform(it).copy(error = null).also(::keepDraft).withChanges() }
+
+    private fun ProfileFormState.withChanges() = copy(hasChanges = unchanged?.let { changedFrom(it) } ?: false)
 
     /**
      * What's typed but not saved yet, kept in saved state so it survives the system recreating the screen
@@ -134,6 +145,8 @@ class EditProfileViewModel(
         viewModelScope.launch {
             try {
                 userRepository.saveProfile(request)
+                unchanged = _state.value
+                _state.update { it.copy(hasChanges = false) }
                 onSaved()
             } catch (e: CancellationException) {
                 throw e
@@ -173,6 +186,10 @@ internal fun startingForm(user: AuthUser, nameHint: String?, loaded: Result<User
         photoUrl = user.photoUrl,
         loadFailed = loaded.isFailure,
     )
+
+/** Whether the fields the user types or picks differ from [other]'s; the photo saves on its own, so it doesn't count. */
+internal fun ProfileFormState.changedFrom(other: ProfileFormState): Boolean =
+    toRequest().copy(photoUrl = null) != other.toRequest().copy(photoUrl = null)
 
 private fun ProfileFormState.toRequest() = UpdateProfileRequest(
     name = name.trim(),
