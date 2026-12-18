@@ -46,7 +46,7 @@ anything more for the web gets planned separately.
   and the table, a player's stats and their recent matches.
 - Every link and control has hover and focus states.
 - Pages say "Get the app" once, in a banner that can be dismissed, for anyone who wants to score, follow or
-  join.
+  join. iPhones and iPads don't see it, or the link in the top bar: the app is Android only.
 
 ## Working on it
 
