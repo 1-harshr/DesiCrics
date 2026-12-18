@@ -11,7 +11,9 @@ import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.data.api.DesiCricsApi
+import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.ui.onboarding.OnboardingStep
+import com.harsh.desicrics.ui.onboarding.OnboardingUiState
 import com.harsh.desicrics.ui.onboarding.OnboardingViewModel
 import com.russhwolf.settings.SharedPreferencesSettings
 import io.ktor.client.HttpClient
@@ -32,8 +34,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
-/** Onboarding picks up where it was left after the app was closed. */
+/** Onboarding's steps: a count that holds still, and picking up where it was left after the app was closed. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class OnboardingViewModelTest {
@@ -58,7 +62,22 @@ class OnboardingViewModelTest {
     }
 
     private suspend fun OnboardingViewModel.awaitClaimChecked() =
-        withContext(Dispatchers.Default) { withTimeout(5_000) { state.first { it.claimable != null } } }
+        withContext(Dispatchers.Default) { withTimeout(5_000) { state.first { it.stepsKnown } } }
+
+    @Test
+    fun theCountDoesntDropWhenTheCityIsSkipped() {
+        // Step 3 with the claim check done, then the profile saved without a city: nothing to suggest.
+        val before = OnboardingUiState(step = OnboardingStep.GAME, claimable = emptyList(), needsNotifications = true)
+        val after = before.copy(step = OnboardingStep.PHOTO, suggestionsCity = "", suggestions = emptyList())
+        assertEquals(before.steps.size, after.steps.size)
+        assertTrue(OnboardingStep.FOLLOW in after.steps)
+    }
+
+    @Test
+    fun theCountWaitsForTheClaimCheck() {
+        assertFalse(OnboardingUiState().stepsKnown)
+        assertTrue(OnboardingUiState(claimable = listOf(PlayerSummary("p1", "Rohan I.", "Mumbai", isPlaceholder = true))).stepsKnown)
+    }
 
     @Test
     fun resumesAfterTheProfileWhereItWasLeft() = runTest {

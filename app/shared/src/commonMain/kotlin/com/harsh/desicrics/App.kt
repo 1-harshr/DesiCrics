@@ -72,6 +72,7 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
                     uid = onboardingUid,
                     joinCode = link?.let { (routeFor(it) as? JoinTeamRoute)?.code },
                     onJoinedFromLink = onLinkHandled,
+                    onSignOut = session::signOut,
                     onFinished = {
                         session.finishOnboarding()
                         onboarded = true

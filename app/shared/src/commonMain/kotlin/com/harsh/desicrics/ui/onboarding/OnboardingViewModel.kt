@@ -23,8 +23,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The onboarding steps in order. The first three build the profile, which is saved on leaving [GAME]; the
- * rest need it and can each be skipped, as can [CITY]. [CLAIM], [FOLLOW] and [NOTIFY] only show when they have something
- * to offer.
+ * rest need it and can each be skipped, as can [CITY]. [CLAIM] and [NOTIFY] only show when they have something
+ * to offer, both known before the count is shown. [FOLLOW] always shows, even with nothing nearby to suggest,
+ * so the count never changes partway through (#151).
  */
 enum class OnboardingStep { ABOUT, CITY, GAME, PHOTO, CLAIM, TEAM, FOLLOW, NOTIFY }
 
@@ -63,13 +64,15 @@ data class OnboardingUiState(
     val steps: List<OnboardingStep>
         get() = OnboardingStep.entries.filter { step ->
             when (step) {
-                // Unknown counts as shown, so the count only ever drops.
+                // Unknown counts as shown; the header waits for it before counting (see [stepsKnown]).
                 OnboardingStep.CLAIM -> claimable == null || claimable.isNotEmpty() || claimed != null
-                OnboardingStep.FOLLOW -> suggestions == null || suggestions.isNotEmpty()
                 OnboardingStep.NOTIFY -> needsNotifications
                 else -> true
             }
         }
+
+    /** Whether [steps] is settled, so the header can show a count that won't change. */
+    val stepsKnown: Boolean get() = claimable != null
 }
 
 /**
