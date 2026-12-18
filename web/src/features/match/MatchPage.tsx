@@ -56,7 +56,10 @@ function MatchView({ match, card, isStale, reconnecting, onRetry }: { match: Mat
   const title = s("match_title", match.teamA.name, match.teamB.name);
   const started = match.status !== "SCHEDULED" && card.innings.some((i) => i.legalBalls > 0 || i.runs > 0 || i.batters.length > 0);
   const inPlay = started && !card.isComplete && match.status !== "COMPLETED";
-  const [tab, setTab] = useState<Tab>(inPlay ? "live" : "scorecard");
+  // Until the viewer picks a tab, follow the match: Live while it's in play, so a page opened before the first
+  // ball moves to Live when the match starts.
+  const [chosen, setTab] = useState<Tab | null>(null);
+  const tab = chosen ?? (inPlay ? "live" : "scorecard");
   const current = card.innings[card.innings.length - 1];
 
   const tabs: { value: Tab; label: string }[] = [
