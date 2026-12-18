@@ -1,11 +1,13 @@
 package com.harsh.desicrics
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.designsystem.theme.DesiTheme
@@ -13,6 +15,7 @@ import com.harsh.desicrics.simple.SimpleMatchActions
 import com.harsh.desicrics.simple.SimpleMatchContent
 import com.harsh.desicrics.simple.SimplePreviewActions
 import com.harsh.desicrics.simple.simplePreviewUi
+import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.model.MatchRules
 import com.harsh.desicrics.model.RuleMode
@@ -56,11 +59,13 @@ class SimpleMatchScreenTest {
 
     private var undos = 0
     private var swaps = 0
+    private var shares = 0
+    private var backs = 0
     private val replaced = mutableListOf<String>()
     private val retired = mutableListOf<String>()
     private val actions = SimpleMatchActions(
-        onBack = {}, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ }, onRetire = { retired += it },
-        onRuns = {}, onExtra = {}, onWicket = { _, _ -> }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {},
+        onBack = { backs++ }, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ }, onRetire = { retired += it },
+        onRuns = {}, onExtra = {}, onWicket = { _, _ -> }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {}, onShare = { shares++ },
     )
 
     /** Undo names the ball and asks before taking it back (#88). */
@@ -142,5 +147,32 @@ class SimpleMatchScreenTest {
         compose.onNodeWithText("Rohan").performClick()
         compose.onNodeWithText("Retired not out").performClick()
         assertEquals(listOf("a0"), retired)
+    }
+
+    /** A 6-run first innings, then a one-over chase won with two fours. */
+    private fun finished(): MatchUiState {
+        val ui = simplePreviewUi(listOf(6, 0, 0, 0, 0, 0))
+        val match = ui.match!!.copy(oversPerInnings = 1)
+        val deliveries = ui.deliveries + listOf(4, 4).mapIndexed { i, r ->
+            ui.deliveries.first().copy(seq = 6 + i, innings = 2, strikerId = "b0", nonStrikerId = "b1", bowlerId = "a2", runsOffBat = r)
+        }
+        return ui.copy(match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries, emptyList()))
+    }
+
+    /** A finished match sums up each innings and offers Done and Share, not just Undo (#87). */
+    @Test
+    fun aFinishedMatchShowsASummaryWithDoneAndShare() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(finished(), actions) } }
+        // Top batter and bowler of each innings.
+        compose.onNodeWithText("Rohan").assertExists()
+        // Dev bowled the first innings and opened the chase.
+        compose.onAllNodesWithText("Dev").assertCountEquals(2)
+        compose.onNodeWithText("8 (2)").assertExists()
+        compose.onNodeWithText("Kabir").assertExists()
+        compose.onNodeWithText("Share the result").performScrollTo().performClick()
+        assertEquals(1, shares)
+        compose.onNodeWithText("Done").performScrollTo().performClick()
+        assertEquals(1, backs)
+        assertEquals(0, undos)
     }
 }
