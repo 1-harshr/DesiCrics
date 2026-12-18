@@ -38,7 +38,8 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .snackbar {
-  position: fixed; left: 50%; bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); z-index: 20;
+  /* Above the bottom navigation bar, which phones have below 720px (Navigation.module.css). */
+  position: fixed; left: 50%; bottom: calc(var(--bar-height) + var(--space-4) + env(safe-area-inset-bottom)); z-index: 20;
   transform: translateX(-50%);
   max-width: min(480px, calc(100vw - 2 * var(--space-4)));
   padding: var(--space-3) var(--space-5);
@@ -46,5 +47,8 @@
   background: var(--ink); color: var(--bg);
   box-shadow: var(--shadow-3);
   animation: rise var(--motion-base) var(--ease-emphasized);
+}
+@media (min-width: 720px) {
+  .snackbar { bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
 }
 @keyframes rise { from { transform: translate(-50%, 12px); opacity: 0; } }
