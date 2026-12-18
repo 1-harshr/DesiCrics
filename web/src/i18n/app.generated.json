@@ -43,6 +43,8 @@
   "signin_email_create_submit": "Create account",
   "signin_email_new_here": "New here?",
   "signin_email_have_account": "Have an account?",
+  "signin_forgot_password": "Forgot password?",
+  "signin_reset_sent": "If {{1}} has an account, we've emailed it a link to set a new password. Check your inbox and spam folder.",
   "signin_other_ways": "Other ways to sign in",
   "signin_continue_with": "Continue with {{1}}",
   "signin_code_title": "Enter the code",

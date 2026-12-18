@@ -41,6 +41,8 @@
     <string name="signin_email_create_submit">Create account</string>
     <string name="signin_email_new_here">New here?</string>
     <string name="signin_email_have_account">Have an account?</string>
+    <string name="signin_forgot_password">Forgot password?</string>
+    <string name="signin_reset_sent">If %1$s has an account, we've emailed it a link to set a new password. Check your inbox and spam folder.</string>
     <string name="signin_other_ways">Other ways to sign in</string>
     <string name="signin_continue_with">Continue with %1$s</string>
     <string name="signin_code_title">Enter the code</string>

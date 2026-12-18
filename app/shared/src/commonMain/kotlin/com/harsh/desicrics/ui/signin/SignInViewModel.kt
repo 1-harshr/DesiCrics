@@ -8,10 +8,11 @@ import com.harsh.desicrics.auth.SocialProvider
 import com.harsh.desicrics.auth.SocialSignIn
 import com.harsh.desicrics.auth.SignInError
 import com.harsh.desicrics.auth.toSignInError
-import com.harsh.desicrics.data.AuthRepository
+import com.harsh.desicrics.data.SignInAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -31,6 +32,8 @@ sealed interface PhoneStep {
 /** Non-error feedback shown under the form. */
 sealed interface SignInMessage {
     data class CodeSent(val phoneNumber: String) : SignInMessage
+    /** A link to set a new password went to [email], if it has an account. */
+    data class ResetSent(val email: String) : SignInMessage
 }
 
 data class SignInUiState(
@@ -49,10 +52,16 @@ data class SignInUiState(
     override fun toString() = "SignInUiState(inProgress=$inProgress, error=$error, emailMode=$emailMode)"
 }
 
-class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() {
+class SignInViewModel(private val authRepository: SignInAuth) : ViewModel() {
 
     private val _state = MutableStateFlow(SignInUiState())
     val state: StateFlow<SignInUiState> = _state
+
+    init {
+        // This ViewModel outlives the signed-in session, so once someone is in, nothing they typed (above all
+        // the password) or saw is left for whoever opens the app after they sign out (#72).
+        viewModelScope.launch { authRepository.authState.filterNotNull().collect { _state.value = SignInUiState() } }
+    }
 
     fun signIn(provider: SocialProvider, socialSignIn: SocialSignIn) {
         val method = if (provider == SocialProvider.APPLE) SignInMethod.APPLE else SignInMethod.GOOGLE
@@ -111,6 +120,15 @@ class SignInViewModel(private val authRepository: AuthRepository) : ViewModel() 
                 EmailMode.SIGN_IN -> authRepository.signInWithEmail(email, password)
                 EmailMode.CREATE -> authRepository.signUpWithEmail(email, password)
             }
+        }
+    }
+
+    /** Emails a link to set a new password for the address in the form. */
+    fun sendPasswordReset() {
+        val email = normalizeEmail(_state.value.email) ?: return showError(SignInError.EMAIL_INVALID)
+        launchAuth(SignInMethod.EMAIL) {
+            authRepository.sendPasswordReset(email)
+            _state.update { it.copy(message = SignInMessage.ResetSent(email)) }
         }
     }
 
