@@ -630,6 +630,7 @@
   "tournament_groups_fewer": "Fewer groups",
   "tournament_groups_more": "More groups",
   "tournament_advance": "Teams through to the playoffs",
+  "tournament_advance_per_group": "Teams through from each group",
   "tournament_advance_none": "None",
   "entry_title": "Who can enter",
   "entry_teams": "Teams",

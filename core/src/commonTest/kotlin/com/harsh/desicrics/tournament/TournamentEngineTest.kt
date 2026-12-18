@@ -171,6 +171,19 @@ class TournamentEngineTest {
     }
 
     @Test
+    fun everyGroupNeedsAsManyTeamsAsGoThrough() {
+        // Two per group from two groups needs four teams; four per group needs eight.
+        assertEquals(4, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 2, advance = 2).teamsNeeded)
+        assertEquals(8, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 2, advance = 4).teamsNeeded)
+        assertEquals(6, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 3, advance = 1).teamsNeeded)
+        assertEquals(3, tournament(TournamentFormat.ROUND_ROBIN, teams = 0, advance = 2).teamsNeeded)
+        assertEquals(4, tournament(TournamentFormat.ROUND_ROBIN, teams = 0, advance = 4).teamsNeeded)
+        // Five teams in two groups (three and two) can't send four from each.
+        assertTrue(!tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 5, groups = 2, advance = 4).canStart)
+        assertTrue(tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 5, groups = 2, advance = 2).canStart)
+    }
+
+    @Test
     fun boxLeagueSendsTheTopFourToSemis() {
         val box = tournament(TournamentFormat.BOX_LEAGUE, teams = 6)
         val played = run(box, favourites)
