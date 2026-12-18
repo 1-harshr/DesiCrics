@@ -522,7 +522,7 @@ private class DemoSeed(private val database: Database, private val forUids: List
     /** The best six bowlers share the overs: whoever has bowled least, not the last over's bowler, within the limit. */
     private fun pickBowler(state: MatchState): String {
         val innings = state.current
-        val limit = state.match.rules.overLimit(innings.maxBalls / 6) * 6
+        val limit = state.match.rules.overLimit(innings.maxBalls / 6, innings.bowlingTeam.players.size) * 6
         val bowled = innings.bowlers.associate { it.player.id to it.legalBalls }
         val attack = innings.bowlingTeam.players.sortedByDescending { skillOf(it).bowl }.take(6)
         val pool = attack.filter { it.id != innings.previousOverBowlerId && (bowled[it.id] ?: 0) < limit }

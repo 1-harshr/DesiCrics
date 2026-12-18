@@ -37,7 +37,7 @@ fun MatchState.bowlerRuleBreak(bowlerId: String): RuleBreak? {
         rules.consecutiveOversMode != RuleMode.OFF && bowlerId == current.previousOverBowlerId ->
             RuleBreak(DeliveryError.CONSECUTIVE_OVERS, rules.consecutiveOversMode)
         rules.bowlerOverLimitMode != RuleMode.OFF && card != null &&
-            card.legalBalls >= rules.overLimit(current.maxBalls / 6) * 6 ->
+            card.legalBalls >= rules.overLimit(current.maxBalls / 6, current.bowlingTeam.players.size) * 6 ->
             RuleBreak(DeliveryError.BOWLER_OVER_LIMIT, rules.bowlerOverLimitMode)
         else -> null
     }
@@ -129,7 +129,15 @@ fun MatchState.validate(event: MatchEvent, nextSeq: Int): DeliveryError? {
                 else -> null
             }
             is MatchEvent.Penalty -> DeliveryError.PENALTY_OUT_OF_RANGE.takeIf { event.runs !in 1..10 }
-            is MatchEvent.Declare -> null
+            is MatchEvent.Declare -> event.newBatterId?.let { id ->
+                when {
+                    innings.battingTeam.players.none { it.id == id } -> DeliveryError.BATTER_NOT_IN_TEAM
+                    innings.batters.any { it.player.id == id && it.isOut } -> DeliveryError.BATTER_ALREADY_OUT
+                    id == innings.strikerId || id == innings.nonStrikerId -> DeliveryError.SAME_BATTER
+                    match.rules.retiredReturnMode == RuleMode.ENFORCE && id in innings.returnBlocked -> DeliveryError.RETIRED_CANNOT_RETURN
+                    else -> null
+                }
+            }
             // Before-start endings were handled above, so this one is during play.
             is MatchEvent.EndMatch -> if (event.beforeStart) DeliveryError.END_INVALID else endError(event)
             is MatchEvent.ReviseTarget -> when {
@@ -170,7 +178,10 @@ private fun extrasError(delivery: Delivery, rules: MatchRules): DeliveryError? {
     return when (extra) {
         null -> DeliveryError.EXTRA_RUNS_ON_LEGAL_BALL.takeIf { delivery.extraRuns != 0 }
         ExtraType.WIDE -> DeliveryError.INVALID_WIDE.takeIf { delivery.runsOffBat != 0 || delivery.extraRuns !in penalty..penalty + 4 }
-        ExtraType.NO_BALL -> DeliveryError.INVALID_NO_BALL.takeIf { delivery.extraRuns != penalty }
+        // Runs off the bat, or byes or leg byes, which count as no-ball extras; not both.
+        ExtraType.NO_BALL -> DeliveryError.INVALID_NO_BALL.takeIf {
+            delivery.extraRuns !in penalty..penalty + 4 || (delivery.extraRuns > penalty && delivery.runsOffBat != 0)
+        }
         ExtraType.BYE, ExtraType.LEG_BYE ->
             DeliveryError.INVALID_BYES.takeIf { delivery.runsOffBat != 0 || delivery.extraRuns !in 1..4 }
     } ?: DeliveryError.EXTRA_NOT_PER_RULES.takeIf { !delivery.isWideOrNoBall && delivery.countsAsBall }
@@ -206,7 +217,7 @@ enum class DeliveryError(val message: String) {
     RUNS_OUT_OF_RANGE("Runs off the bat must be between 0 and 7"),
     EXTRA_RUNS_ON_LEGAL_BALL("A legal ball can't have extra runs"),
     INVALID_WIDE("A wide is its penalty plus up to 4 runs, with nothing off the bat"),
-    INVALID_NO_BALL("A no-ball carries exactly the match's penalty"),
+    INVALID_NO_BALL("A no-ball is the match's penalty plus runs off the bat or up to 4 byes, not both"),
     EXTRA_NOT_PER_RULES("That extra doesn't match this match's rules"),
     NON_STRIKER_MISSING("Pick a non-striker. Only the last batter can bat alone, and only if the match allows it"),
     INVALID_BYES("Byes and leg byes are 1–4 runs with nothing off the bat"),

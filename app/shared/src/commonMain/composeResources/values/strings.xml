@@ -197,7 +197,7 @@
     <string name="scoring_error_runs_out_of_range">Runs off the bat must be between 0 and 7.</string>
     <string name="scoring_error_extra_runs_on_legal_ball">A legal ball can't have extra runs.</string>
     <string name="scoring_error_invalid_wide">A wide is its penalty plus up to 4 runs, with nothing off the bat.</string>
-    <string name="scoring_error_invalid_no_ball">A no-ball carries exactly the match's penalty.</string>
+    <string name="scoring_error_invalid_no_ball">A no-ball is the match's penalty plus runs off the bat or up to 4 byes, not both.</string>
     <string name="scoring_error_extra_not_per_rules">That extra doesn't match this match's rules.</string>
     <string name="scoring_error_non_striker_missing">Pick a non-striker. Only the last batter can bat alone, and only if the match rules allow it.</string>
     <string name="scoring_error_invalid_byes">Byes and leg byes are 1 to 4 runs with nothing off the bat.</string>
@@ -343,6 +343,7 @@
     <string name="scoring_pick_non_striker">Who's at the other end?</string>
     <string name="scoring_pick_bowler">Who's bowling?</string>
     <string name="scoring_no_players">Everyone has batted.</string>
+    <string name="scoring_no_bowlers">Everyone has bowled their overs. Add a bowler or end the innings.</string>
     <string name="scoring_wide_title">Wide</string>
     <plurals name="scoring_wide_hint">
         <item quantity="one">The wide's %1$d run is always added. Pick any the batters ran on top.</item>
@@ -350,15 +351,23 @@
     </plurals>
     <string name="scoring_wide_hint_free">Wides give no run in this match. Pick any the batters ran.</string>
     <string name="scoring_no_ball_title">No-ball</string>
-    <string name="scoring_no_ball_hint_free">No-balls give no run in this match. Pick any off the bat.</string>
+    <string name="scoring_no_ball_hint_free">No-balls give no run in this match. Pick any off the bat or run as byes.</string>
     <plurals name="scoring_no_ball_hint">
-        <item quantity="one">The no-ball's %1$d run is always added. Pick any off the bat on top.</item>
-        <item quantity="other">The no-ball's %1$d runs are always added. Pick any off the bat on top.</item>
+        <item quantity="one">The no-ball's %1$d run is always added. Pick any off the bat or run as byes on top.</item>
+        <item quantity="other">The no-ball's %1$d runs are always added. Pick any off the bat or run as byes on top.</item>
     </plurals>
+    <string name="scoring_runs_source">The runs were</string>
+    <string name="scoring_runs_off_bat">Off the bat</string>
+    <string name="scoring_runs_byes">Byes</string>
+    <string name="scoring_runs_leg_byes">Leg byes</string>
     <string name="scoring_bye_title">Byes</string>
     <string name="scoring_leg_bye_title">Leg byes</string>
     <string name="scoring_byes_hint">How many runs did they run?</string>
     <string name="scoring_wicket_title">Wicket</string>
+    <string name="scoring_wicket_ball">The ball was</string>
+    <string name="scoring_wicket_ball_legal">Legal</string>
+    <string name="scoring_wicket_ball_wide">Wide</string>
+    <string name="scoring_wicket_ball_no_ball">No-ball</string>
     <string name="scoring_wicket_how">How out?</string>
     <string name="scoring_wicket_who">Who's out?</string>
     <string name="scoring_wicket_runs">Runs completed before the wicket</string>
@@ -423,6 +432,10 @@
         <item quantity="one">no-ball, %1$d off the bat</item>
         <item quantity="other">no-ball, %1$d off the bat</item>
     </plurals>
+    <plurals name="commentary_no_ball_byes">
+        <item quantity="one">no-ball, %1$d bye</item>
+        <item quantity="other">no-ball, %1$d byes</item>
+    </plurals>
     <plurals name="commentary_byes">
         <item quantity="one">%1$d bye</item>
         <item quantity="other">%1$d byes</item>
@@ -436,6 +449,10 @@
         <item quantity="one">%1$d run, then OUT! %2$s %3$s</item>
         <item quantity="other">%1$d runs, then OUT! %2$s %3$s</item>
     </plurals>
+    <string name="commentary_retired_hurt">%1$s retired hurt</string>
+    <string name="commentary_retired_not_out">%1$s retired not out</string>
+    <string name="commentary_retired_out">%1$s retired out</string>
+    <string name="commentary_declared">Innings declared</string>
 
     <!-- Between balls: retirements, swaps, bowler changes, latecomers -->
     <string name="scoring_player_options">More for %1$s</string>
@@ -504,7 +521,7 @@
     <string name="rules_retire_at_fewer">Fewer runs</string>
     <string name="rules_retire_at_more">More runs</string>
     <string name="rules_over_limit">Overs per bowler</string>
-    <string name="rules_over_limit_hint">The most overs one bowler can bowl.</string>
+    <string name="rules_over_limit_hint">The most overs one bowler can bowl. A side too small to bowl every over within it gets just enough more.</string>
     <string name="rules_over_limit_even">Even share (%1$d)</string>
     <string name="rules_over_limit_label">overs each</string>
     <string name="rules_over_limit_fewer">Fewer overs</string>
