@@ -423,12 +423,12 @@ class DesiCricsApi(
     // Stats.
 
     suspend fun playerStats(profileId: String, season: Int?, format: FormatFilter): CareerStats =
-        call { get("$baseUrl/players/$profileId/stats") { it(); season?.let { s -> parameter("season", s) }; parameter("format", format.name) } }.body()
+        call { get("$baseUrl/players/$profileId/stats") { it(); season?.let { s -> parameter("season", s); parameter("tz", seasonZone()) }; parameter("format", format.name) } }.body()
 
     suspend fun compare(a: String, b: String, season: Int?, format: FormatFilter): List<CareerStats> =
         call {
             get("$baseUrl/stats/compare") {
-                it(); parameter("a", a); parameter("b", b); season?.let { s -> parameter("season", s) }; parameter("format", format.name)
+                it(); parameter("a", a); parameter("b", b); season?.let { s -> parameter("season", s); parameter("tz", seasonZone()) }; parameter("format", format.name)
             }
         }.body()
 
@@ -436,7 +436,7 @@ class DesiCricsApi(
         call {
             get("$baseUrl/leaderboards") {
                 it(); parameter("scope", scope.name); id?.let { v -> parameter("id", v) }; parameter("metric", metric.name)
-                season?.let { s -> parameter("season", s) }
+                season?.let { s -> parameter("season", s); parameter("tz", seasonZone()) }
             }
         }.body()
 
@@ -494,6 +494,9 @@ class DesiCricsApi(
         }
         return response
     }
+
+    /** The phone's time zone, so the server counts a season as the same year the app's season pills show. */
+    private fun seasonZone(): String = kotlinx.datetime.TimeZone.currentSystemDefault().id
 
     private inline fun <reified T> HttpRequestBuilder.json(body: T) {
         contentType(ContentType.Application.Json)

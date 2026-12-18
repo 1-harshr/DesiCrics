@@ -20,6 +20,8 @@ import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.http.HttpStatusCode
+import com.harsh.desicrics.service.StatsService
+import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -71,9 +73,20 @@ class StatsTest {
         assertEquals(0, client.stats("asha", "?format=LONG").matches)
         assertEquals(2, client.stats("asha", "?format=SHORT").matches)
         assertEquals(0, client.stats("asha", "?season=1999").matches)
+        // A time zone that isn't one is ignored rather than failing the request.
+        assertEquals(0, client.stats("asha", "?season=1999&tz=Not/AZone").matches)
 
         val compared = client.get("/stats/compare?a=asha&b=dev") { bearerAuth("test-asha") }.body<List<CareerStats>>()
         assertEquals(listOf("asha", "dev"), compared.map { it.profileId })
+    }
+
+    @Test
+    fun aSeasonIsTheYearInTheCallersTimeZone() {
+        // 00:45 IST on 1 Jan 2027 is 19:15 UTC on 31 Dec 2026.
+        val newYearsNight = 1_798_744_500_000L
+        assertEquals(2027, StatsService.seasonOf(newYearsNight, StatsService.SEASON_ZONE))
+        assertEquals(2026, StatsService.seasonOf(newYearsNight, TimeZone.UTC))
+        assertEquals(2027, StatsService.seasonOf(newYearsNight, TimeZone.of("Asia/Kolkata")))
     }
 
     @Test
