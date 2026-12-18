@@ -297,24 +297,28 @@ private fun BattingStats.strikeRateText(dash: String): String = if (balls == 0) 
 
 private fun BowlingStats.economyText(dash: String): String = if (balls == 0) dash else economy.format2()
 
-/** Bars of runs per match, oldest on the left; fifties in the brand colour. */
+/**
+ * Bars of runs per match, oldest on the left; fifties in the brand colour. A match they didn't bat in keeps
+ * its slot with a dash and no bar, so the chart covers the same matches its heading counts.
+ */
 @Composable
 private fun FormChart(form: List<FormEntry>, onOpenMatch: ((String) -> Unit)?) {
     val colors = DesiTheme.colors
-    val batted = form.filter { it.batted }
-    val most = batted.maxOf { it.runs }.coerceAtLeast(1)
-    val description = stringResource(Res.string.stats_form_description, batted.size)
+    val dash = stringResource(Res.string.stats_dash)
+    val most = form.filter { it.batted }.maxOf { it.runs }.coerceAtLeast(1)
+    val description = stringResource(Res.string.stats_form_description, form.size)
     DesiCard(Modifier.fillMaxWidth()) {
-        SectionHeader(pluralStringResource(Res.plurals.stats_form, batted.size, batted.size), icon = DesiIcons.Trend)
+        SectionHeader(pluralStringResource(Res.plurals.stats_form, form.size, form.size), icon = DesiIcons.Trend)
         Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = description }) {
             // Ten slots whatever the count, so one match is a slim bar, not a block across the card.
             val slot = size.width / FORM_SLOTS
             val bar = slot * 0.6f
-            batted.forEachIndexed { i, entry ->
+            form.forEachIndexed { i, entry ->
+                if (!entry.batted) return@forEachIndexed
                 val height = (entry.runs.toFloat() / most) * size.height
                 drawRoundRect(
                     color = if (entry.runs >= 50) colors.brand else colors.brand.copy(alpha = 0.45f),
-                    topLeft = Offset((FORM_SLOTS - batted.size + i) * slot + (slot - bar) / 2, size.height - height.coerceAtLeast(2f)),
+                    topLeft = Offset((FORM_SLOTS - form.size + i) * slot + (slot - bar) / 2, size.height - height.coerceAtLeast(2f)),
                     size = Size(bar, height.coerceAtLeast(2f)),
                     cornerRadius = CornerRadius(4f, 4f),
                 )
@@ -322,10 +326,10 @@ private fun FormChart(form: List<FormEntry>, onOpenMatch: ((String) -> Unit)?) {
         }
         Row(Modifier.fillMaxWidth()) {
             // Labels line up under their bars, which sit at the right (newest) end.
-            repeat(FORM_SLOTS - batted.size) { Text("", Modifier.weight(1f)) }
-            batted.forEach {
+            repeat(FORM_SLOTS - form.size) { Text("", Modifier.weight(1f)) }
+            form.forEach {
                 Text(
-                    "${it.runs}${if (it.notOut) "*" else ""}",
+                    if (it.batted) "${it.runs}${if (it.notOut) "*" else ""}" else dash,
                     style = DesiTheme.type.caption,
                     color = colors.muted,
                     textAlign = TextAlign.Center,
