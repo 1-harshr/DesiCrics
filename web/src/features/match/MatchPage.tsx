@@ -76,7 +76,13 @@ function MatchView({ match, card, isStale, reconnecting, onRetry }: { match: Mat
         .filter(Boolean)
         .join(" · ")
     : "";
-  const chase = current && current.runsNeeded != null && !card.isComplete ? p("match_need", current.ballsRemaining, current.runsNeeded, current.ballsRemaining) : undefined;
+  // "Target 151 · Need 27 off 20 balls", as the app's score header.
+  const chase =
+    current && current.runsNeeded != null && !card.isComplete
+      ? [current.target != null ? s("match_target", current.target) : null, p("match_need", current.ballsRemaining, current.runsNeeded, current.ballsRemaining)]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
   const firstInnings = card.innings.length > 1 ? card.innings[0] : undefined;
 
   return (
