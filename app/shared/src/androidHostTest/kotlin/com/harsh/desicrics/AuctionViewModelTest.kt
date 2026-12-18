@@ -11,6 +11,7 @@ import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.data.api.DesiCricsApi
 import com.harsh.desicrics.model.Auction
 import com.harsh.desicrics.model.AuctionDetails
+import com.harsh.desicrics.model.AuctionError
 import com.harsh.desicrics.model.AuctionEvent
 import com.harsh.desicrics.model.AuctionMode
 import com.harsh.desicrics.model.AuctionPlayer
@@ -133,6 +134,20 @@ class AuctionViewModelTest {
         vm.awaitState { !it.saving }
         val bid = requests.last { it.url.encodedPath == "/auctions/a1/bids" }
         assertEquals(BidRequest("t2"), json.decodeFromString(BidRequest.serializer(), bid.text()))
+    }
+
+    @Test
+    fun theHallCanTapEveryTeamThatMayBid() = runTest {
+        val vm = viewModel(details(listOf(start, AuctionEvent.NextPlayer(1, "p0"))))
+        vm.awaitState { it.details != null }
+        // Nobody has bid yet: both teams can take the opening bid.
+        assertNull(vm.state.value.nextBidError("t1"))
+        assertNull(vm.state.value.nextBidError("t2"))
+        vm.receive(details(upWithBid))
+        assertEquals(AuctionError.ALREADY_LEADING, vm.state.value.nextBidError("t1"))
+        assertNull(vm.state.value.nextBidError("t2"))
+        vm.receive(details(upWithBid + AuctionEvent.Unsold(3, "p0")))
+        assertEquals(AuctionError.NO_LOT, vm.state.value.nextBidError("t2"))
     }
 
     @Test

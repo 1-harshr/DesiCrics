@@ -211,7 +211,7 @@ private fun TeamBidButton(state: AuctionUiState, team: AuctionTeam, modifier: Mo
     val purse = details.state.team(team.teamId)
     val lot = details.state.lot
     val leading = lot?.leading?.teamId == team.teamId
-    val error = lot?.let { state.bidError(team.teamId, it.nextBid) } ?: AuctionError.NO_LOT
+    val error = state.nextBidError(team.teamId)
     val enabled = error == null && !state.saving
     val status = when {
         leading -> stringResource(Res.string.auction_team_leading)
