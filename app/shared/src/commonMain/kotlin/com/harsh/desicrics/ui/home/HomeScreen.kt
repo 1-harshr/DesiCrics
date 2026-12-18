@@ -68,6 +68,8 @@ import com.harsh.desicrics.designsystem.component.TeamLine
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.designsystem.icon.DesiIllustrations
 import com.harsh.desicrics.designsystem.theme.DesiTheme
+import com.harsh.desicrics.util.nowMillis
+import androidx.compose.ui.graphics.Color
 import com.harsh.desicrics.model.InningsScore
 import com.harsh.desicrics.model.MarginUnit
 import com.harsh.desicrics.model.Match
@@ -344,6 +346,8 @@ internal fun HomeMatchCard(match: Match, isMine: Boolean, onClick: () -> Unit) {
             when {
                 // The strip at the foot already says how it ended; up top, when it was played.
                 match.status == MatchStatus.COMPLETED -> StatusLabel(dayLabel(match.createdAt))
+                // Its time went by without anyone starting it, so it isn't upcoming any more.
+                match.isOverdue(nowMillis()) -> StatusLabel(stringResource(Res.string.home_status_overdue), DesiTheme.colors.event.extra)
                 match.status == MatchStatus.SCHEDULED -> StatusLabel(stringResource(Res.string.home_section_upcoming))
                 match.innings.isEmpty() -> StatusLabel(stringResource(Res.string.home_status_not_started))
                 else -> LiveBadge()
@@ -362,8 +366,8 @@ internal fun HomeMatchCard(match: Match, isMine: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatusLabel(text: String) {
-    Text(text.uppercase(), style = DesiTheme.type.label, color = DesiTheme.colors.muted)
+private fun StatusLabel(text: String, color: Color = DesiTheme.colors.muted) {
+    Text(text.uppercase(), style = DesiTheme.type.label, color = color)
 }
 
 // Previews: sample teams and scores only; all labels come from string resources.

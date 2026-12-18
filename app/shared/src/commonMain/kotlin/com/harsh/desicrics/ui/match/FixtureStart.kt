@@ -23,6 +23,7 @@ import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.model.AbandonReason
 import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.designsystem.component.ErrorBanner
+import com.harsh.desicrics.designsystem.component.ErrorState
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,7 @@ internal fun FixturePending(
     onStart: (SquadRequest, SquadRequest, TeamSide, TossDecision) -> Unit,
     onBack: () -> Unit,
     onEnd: (ending: MatchEnding, winner: TeamSide?, reason: AbandonReason?) -> Unit = { _, _, _ -> },
+    onRetrySetup: () -> Unit = {},
 ) {
     var ending by remember { mutableStateOf(false) }
     if (ending) EndMatchSheet(match, beforeStart = true, onEnd = { e, w, r -> ending = false; onEnd(e, w, r) }, onDismiss = { ending = false })
@@ -97,6 +99,17 @@ internal fun FixturePending(
             ),
         )
         Column(Modifier.padding(horizontal = space.screen, vertical = space.s5), verticalArrangement = Arrangement.spacedBy(space.s5)) {
+            if (setup?.loadFailed == true) {
+                // Not knowing whether the caller can start it isn't the same as them not being able to.
+                ErrorState(
+                    stringResource(Res.string.error_fixture_setup_title),
+                    stringResource(Res.string.error_connection_body),
+                    onRetry = onRetrySetup,
+                    retrying = setup.loading,
+                    compact = true,
+                )
+                return@Column
+            }
             if (setup?.canStart != true) {
                 EmptyState(DesiIcons.Clock, stringResource(Res.string.fixture_waiting))
                 return@Column

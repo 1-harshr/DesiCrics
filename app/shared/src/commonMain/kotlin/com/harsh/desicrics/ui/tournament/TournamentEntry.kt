@@ -202,12 +202,13 @@ internal class EntryActions(
  * entries are open, and afterwards where the caller stands as a player.
  */
 @Composable
-internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterTeam: () -> Unit) {
+internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterTeam: () -> Unit, onLeave: () -> Unit = actions.leave) {
     val t = state.details?.tournament ?: return
     val me = state.myEntry
     val invites = state.myInvites
     val offers = state.offersToMe
-    if (state.isOrganiser || (me == null && invites.isEmpty() && !state.canEnterTeam && !state.canJoinAsPlayer)) return
+    val pendingTeams = state.myPendingTeams
+    if (state.isOrganiser || (me == null && invites.isEmpty() && pendingTeams.isEmpty() && !state.canEnterTeam && !state.canJoinAsPlayer)) return
     val colors = DesiTheme.colors
     DesiCard(Modifier.fillMaxWidth(), padding = DesiTheme.space.s4) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
@@ -218,6 +219,8 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
                     me?.status == EntryStatus.INVITED -> Res.string.entry_card_invited to stringResource(Res.string.entry_card_invited_hint)
                     offers.isNotEmpty() -> Res.string.entry_card_offers to stringResource(Res.string.entry_card_offers_hint)
                     invites.isNotEmpty() -> Res.string.entry_card_team_invited to stringResource(Res.string.entry_card_team_invited_hint, invites.joinToString { it.name })
+                    me == null && pendingTeams.isNotEmpty() ->
+                        Res.string.entry_card_team_pending to stringResource(Res.string.entry_card_team_pending_hint, pendingTeams.joinToString { it.name })
                     me == null -> Res.string.entry_card_open to stringResource(
                         when {
                             state.canEnterTeam && state.canJoinAsPlayer -> Res.string.entry_card_open_both
@@ -257,7 +260,7 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
             }
         }
         if (me != null && me.status != EntryStatus.INVITED && !t.started) {
-            TextButton(onClick = actions.leave, enabled = !state.saving) {
+            TextButton(onClick = onLeave, enabled = !state.saving) {
                 Text(stringResource(Res.string.entry_leave), style = DesiTheme.type.button, color = colors.muted)
             }
         }
@@ -380,7 +383,7 @@ internal fun ColumnScope.Players(
                         }
                     }
                     if (canEdit) {
-                        TextButton(onClick = { onRemove(entry.player.profileId) }) {
+                        TextButton(onClick = { onSheet(TournamentSheet.Confirm(TournamentConfirm.RemovePlayer(entry))) }) {
                             Text(stringResource(Res.string.tournament_remove), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                         }
                     }
