@@ -443,6 +443,8 @@
     <string name="scoring_retire_hurt_hint">Not out. They can bat again later.</string>
     <string name="scoring_retire_out">Retired out</string>
     <string name="scoring_retire_out_hint">Counts as a wicket.</string>
+    <string name="scoring_retire_ends_innings_title">End the innings?</string>
+    <string name="scoring_retire_ends_innings">No one is left to bat, so this ends the %1$s innings at %2$s.</string>
     <string name="scoring_swap_ends">Swap ends</string>
     <string name="scoring_swap_ends_hint">Fix who's on strike, e.g. they crossed before a catch.</string>
     <string name="scoring_change_bowler">Change bowler</string>

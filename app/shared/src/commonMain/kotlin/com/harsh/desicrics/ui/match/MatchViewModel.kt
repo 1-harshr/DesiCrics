@@ -142,6 +142,18 @@ data class MatchUiState(
     val canEdit: Boolean get() = isScorer && state?.isComplete == false && !saving && !reconciling
 
     val nextSeq: Int get() = (deliveries.map { it.seq } + events.map { it.seq }).maxOrNull()?.plus(1) ?: 0
+
+    /**
+     * Retiring [playerId] now would leave nobody to bat, so it would end the innings (in the chase, the
+     * match). The engine decides, with the match's rules on who may come back.
+     */
+    fun retireEndsInnings(playerId: String, out: Boolean): Boolean {
+        val match = match ?: return false
+        val current = state?.current ?: return false
+        if (state.isComplete) return false
+        val after = ScoringEngine.compute(match, deliveries, events + MatchEvent.Retire(nextSeq, current.number, playerId, out))
+        return after.isComplete || after.current.number != current.number
+    }
 }
 
 class MatchViewModel(
