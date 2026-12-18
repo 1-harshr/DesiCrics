@@ -18,6 +18,8 @@ import com.harsh.desicrics.navigation.TournamentRoute
 import com.harsh.desicrics.navigation.routeFor
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.components.publicCodeIn
+import com.harsh.desicrics.simple.topBatters
+import com.harsh.desicrics.simple.topBowlers
 import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.ui.match.stillValid
@@ -167,6 +169,30 @@ class SharedLogicAndroidHostTest {
         val newBatter = ui(listOf(single, wicket), Selection(strikerId = "a2"))
         assertFalse(newBatter.canSwapEnds)
         assertNull(newBatter.swappedPicks)
+    }
+
+    /** The finished-match summary leads with the most runs and wickets; ties go to fewer balls or runs (#87). */
+    @Test
+    fun theSummaryPicksTheTopBattersAndBowlers() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir", "Ishaan").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val balls = listOf(
+            Delivery(0, 1, "a0", "a1", "b0", runsOffBat = 4),
+            Delivery(1, 1, "a0", "a1", "b0", runsOffBat = 0),
+            Delivery(2, 1, "a0", "a1", "b0", wicket = Wicket(DismissalKind.BOWLED, "a0")),
+            Delivery(3, 1, "a2", "a1", "b0", runsOffBat = 4),
+            Delivery(4, 1, "a2", "a1", "b0", runsOffBat = 1),
+            Delivery(5, 1, "a1", "a2", "b0", runsOffBat = 0),
+            Delivery(6, 1, "a2", "a1", "b1", wicket = Wicket(DismissalKind.BOWLED, "a2")),
+            Delivery(7, 1, "a3", "a1", "b1", runsOffBat = 1),
+        )
+        val innings = ScoringEngine.compute(match, balls).current
+        // Kabir's 5 first; Rohan's 4 off 3 beats Ishaan's 1; Aarav faced a ball but made nothing.
+        assertEquals(listOf("a2", "a0", "a3"), innings.topBatters().map { it.player.id })
+        assertEquals(listOf("a2", "a0", "a3", "a1"), innings.topBatters(count = 5).map { it.player.id })
+        // A wicket each: Farhan's one for one beats Esha's one for nine.
+        assertEquals(listOf("b1", "b0"), innings.topBowlers().map { it.player.id })
     }
 
     @Test

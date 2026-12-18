@@ -45,6 +45,7 @@ import com.harsh.desicrics.designsystem.component.PadKey
 import com.harsh.desicrics.designsystem.component.PadKeyStyle
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.RunPad
+import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
@@ -57,6 +58,9 @@ import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.resources.Res
+import com.harsh.desicrics.resources.share_result_action
+import com.harsh.desicrics.resources.simple_share_result_text
+import com.harsh.desicrics.resources.simple_done
 import com.harsh.desicrics.resources.match_must_retire
 import com.harsh.desicrics.resources.scoring_retire_not_out_hint
 import com.harsh.desicrics.resources.scoring_retire_not_out
@@ -113,6 +117,8 @@ import com.harsh.desicrics.resources.scoring_key_no_ball_description
 import com.harsh.desicrics.resources.scoring_key_out_description
 import com.harsh.desicrics.resources.simple_this_over
 import com.harsh.desicrics.resources.undo_event
+import com.harsh.desicrics.scoring.BatterCard
+import com.harsh.desicrics.scoring.BowlerCard
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
 import com.harsh.desicrics.scoring.ScoringEngine
@@ -125,6 +131,7 @@ import com.harsh.desicrics.ui.match.MatchViewModel
 import com.harsh.desicrics.ui.match.ScoringError
 import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
+import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.text.ballFor
 import com.harsh.desicrics.ui.text.commentaryText
 import com.harsh.desicrics.ui.text.label
@@ -143,6 +150,13 @@ internal fun SimpleMatchScreen(
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     LightStatusBarIcons()
+    val shareText = rememberShareText()
+    val shareMessage = ui.state?.let { state ->
+        state.result?.let { result ->
+            val match = state.match
+            stringResource(Res.string.simple_share_result_text, stringResource(Res.string.match_title, match.teamA.name, match.teamB.name), resultText(match, result), viewModel.shareLink)
+        }
+    }
     SimpleMatchContent(
         ui,
         SimpleMatchActions(
@@ -161,6 +175,7 @@ internal fun SimpleMatchScreen(
             onRetry = viewModel::retry,
             onRecordPending = viewModel::recordPendingBall,
             onDropPending = viewModel::dropPendingBall,
+            onShare = { shareMessage?.let(shareText) },
         ),
     )
 }
@@ -185,6 +200,8 @@ internal class SimpleMatchActions(
     val onRetry: () -> Unit,
     val onRecordPending: () -> Unit,
     val onDropPending: () -> Unit,
+    /** Sends the result and a link to the scorecard. */
+    val onShare: () -> Unit,
 )
 
 private enum class Pick { STRIKER, NON_STRIKER, BOWLER, REPLACE_BOWLER }
@@ -285,6 +302,11 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         }
         if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+        if (state.isComplete) {
+            state.innings.forEach { InningsSummary(it) }
+            PrimaryButton(stringResource(Res.string.simple_done), onClick = actions.onBack, modifier = Modifier.fillMaxWidth())
+            TonalButton(stringResource(Res.string.share_result_action), onClick = actions.onShare, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Share)
+        }
         if (state.isComplete && ui.canUndo) {
             GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
         }
@@ -566,6 +588,43 @@ private fun PlayerSheet(pick: Pick, players: List<Player>, notes: Map<String, St
     }
 }
 
+/** Who made the most runs, fewest balls breaking a tie, leaving out anyone who didn't face a ball. */
+internal fun InningsState.topBatters(count: Int = 3): List<BatterCard> =
+    batters.filter { it.balls > 0 || it.runs > 0 }.sortedWith(compareByDescending<BatterCard> { it.runs }.thenBy { it.balls }).take(count)
+
+/** Who took the most wickets, fewest runs breaking a tie. */
+internal fun InningsState.topBowlers(count: Int = 2): List<BowlerCard> =
+    bowlers.filter { it.legalBalls > 0 || it.runs > 0 }.sortedWith(compareByDescending<BowlerCard> { it.wickets }.thenBy { it.runs }).take(count)
+
+/** A finished innings in short: the score, its top batters, and the bowlers who did best against them. */
+@Composable
+private fun InningsSummary(innings: InningsState) {
+    val batters = innings.topBatters()
+    val bowlers = innings.topBowlers()
+    Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
+        Text(
+            stringResource(Res.string.match_first_innings_score, innings.battingTeam.name, innings.scoreText, innings.oversText).uppercase(),
+            style = DesiTheme.type.label,
+            color = DesiTheme.colors.muted,
+        )
+        if (batters.isEmpty() && bowlers.isEmpty()) return@Column
+        val batting = stringResource(Res.string.simple_batting)
+        val bowling = stringResource(Res.string.simple_bowling)
+        ListCard {
+            batters.forEachIndexed { index, card ->
+                SummaryRow(card.player.name, batting, stringResource(Res.string.simple_batter_figures, card.runs, card.balls), divider = index > 0)
+            }
+            bowlers.forEachIndexed { index, card ->
+                SummaryRow(card.player.name, bowling, stringResource(Res.string.simple_bowler_figures, card.wickets, card.runs, card.oversText), divider = index > 0 || batters.isNotEmpty())
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(name: String, role: String, figures: String, divider: Boolean) =
+    ListRow(name, subtitle = role, divider = divider, trailing = { Text(figures, style = DesiTheme.type.data, color = DesiTheme.colors.ink) })
+
 /** What can be done with a batter, each with a line on what it means. */
 @Composable
 private fun OptionsSheet(title: String, options: List<BatterOption>, onPick: (BatterOption) -> Unit, onDismiss: () -> Unit) {
@@ -625,7 +684,7 @@ internal fun simplePreviewUi(runs: List<Int> = listOf(1, 4, 0, 6, 1)): MatchUiSt
     )
 }
 
-internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {})
+internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
 
 @Preview
 @Composable
