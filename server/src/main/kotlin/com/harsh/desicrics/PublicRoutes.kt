@@ -153,7 +153,7 @@ internal fun scorecardPage(details: MatchDetails): String {
         }
         append("<p class=\"muted\">Scored with DesiCrics</p>")
     }
-    return page(title, body, refreshSeconds = if (state.isComplete) null else 15)
+    return page(title, body, refreshSeconds = if (state.isComplete) null else 15, description = status)
 }
 
 private fun howOut(card: BatterCard): String {
@@ -215,7 +215,9 @@ internal fun tournamentPage(details: TournamentDetails): String {
         }
         append("<p class=\"muted\">Run on DesiCrics</p>")
     }
-    return page(t.name, body, refreshSeconds = if (details.fixtures.any { it.status == MatchStatus.IN_PROGRESS }) 30 else null)
+    val champion = details.championId?.let { names[it] }?.let { "Won by $it" }
+    val description = listOfNotNull(t.city.takeIf { it.isNotBlank() }, "${t.oversPerInnings} overs", champion).joinToString(" · ")
+    return page(t.name, body, refreshSeconds = if (details.fixtures.any { it.status == MatchStatus.IN_PROGRESS }) 30 else null, description = description)
 }
 
 /**
@@ -261,14 +263,20 @@ internal fun overlayPage(matchId: String): String = """
     </script></body></html>
 """.trimIndent()
 
-/** A small mobile-first page in the app's colours. [body] must already be HTML-escaped. */
-internal fun page(title: String, body: String, refreshSeconds: Int? = null): String = """
+/**
+ * A small mobile-first page in the app's colours. [body] must already be HTML-escaped. [title] and [description]
+ * also go in the Open Graph tags, so a link shared on WhatsApp previews as the match or tournament.
+ */
+internal fun page(title: String, body: String, refreshSeconds: Int? = null, description: String? = null): String = """
     <!doctype html>
     <html lang="en">
     <head>
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>${title.escapeHtml()}</title>
+      <meta property="og:site_name" content="DesiCrics">
+      <meta property="og:title" content="${title.escapeHtml()}">
+      ${description?.takeIf { it.isNotBlank() }?.escapeHtml()?.let { "<meta name=\"description\" content=\"$it\"><meta property=\"og:description\" content=\"$it\">" }.orEmpty()}
       ${refreshSeconds?.let { "<meta http-equiv=\"refresh\" content=\"$it\">" }.orEmpty()}
       <style>
         body { font-family: system-ui, sans-serif; margin: 0; padding: 24px 16px; background: #f6f7f4; color: #14201a; }

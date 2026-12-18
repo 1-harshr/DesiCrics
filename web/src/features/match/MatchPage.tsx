@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { GetAppBanner } from "@/app/GetApp";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { ApiError } from "@/api/client";
 import type { Match } from "@/api/types";
 import type { ScorecardView } from "@/core";
@@ -54,6 +55,7 @@ function MatchView({ match, card, isStale, reconnecting, onRetry }: { match: Mat
   const { share, toast } = useShare();
   const wide = useMediaQuery(WIDE);
   const title = s("match_title", match.teamA.name, match.teamB.name);
+  useDocumentTitle(title);
   const started = match.status !== "SCHEDULED" && card.innings.some((i) => i.legalBalls > 0 || i.runs > 0 || i.batters.length > 0);
   const inPlay = started && !card.isComplete && match.status !== "COMPLETED";
   // Until the viewer picks a tab, follow the match: Live while it's in play, so a page opened before the first

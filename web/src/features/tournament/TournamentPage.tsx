@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { GetAppBanner } from "@/app/GetApp";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { api, ApiError } from "@/api/client";
 import type { Match, PointsRow, StatLeader, TournamentDetails } from "@/api/types";
 import {
@@ -76,6 +77,7 @@ function TournamentView({ details }: { details: TournamentDetails }) {
   const { share, toast } = useShare();
   const wide = useMediaQuery(WIDE);
   const t = details.tournament;
+  useDocumentTitle(t.name);
   const fixtures = details.fixtures ?? [];
   const tables = details.tables ?? [];
   const confirmed = (t.teams ?? []).filter((team) => (team.status ?? "CONFIRMED") === "CONFIRMED");
