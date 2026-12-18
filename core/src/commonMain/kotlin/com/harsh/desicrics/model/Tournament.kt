@@ -22,7 +22,12 @@ enum class TournamentFormat(val minTeams: Int) {
 }
 
 @Serializable
-enum class Stage { LEAGUE, ROUND, QUARTERFINAL, SEMIFINAL, FINAL, MATCH }
+enum class Stage {
+    LEAGUE, ROUND, QUARTERFINAL, SEMIFINAL, FINAL, MATCH;
+
+    /** A knockout stage, where a tie or no result sends the higher seed through rather than sharing points. */
+    val isKnockout: Boolean get() = this in setOf(ROUND, QUARTERFINAL, SEMIFINAL, FINAL)
+}
 
 /** Where a match sits in a tournament. [round] counts from 1 across the whole tournament; [number] within the round. */
 @Serializable

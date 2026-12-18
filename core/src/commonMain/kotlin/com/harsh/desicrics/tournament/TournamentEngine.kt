@@ -259,6 +259,17 @@ object TournamentEngine {
     private fun lossCounts(tournament: Tournament, fixtures: List<Match>): Map<String, Int> =
         fixtures.filter { it.status == MatchStatus.COMPLETED }.mapNotNull { loser(tournament, it)?.teamId }.groupingBy { it }.eachCount()
 
+    /**
+     * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off
+     * goes to the higher seed), so the app can say why. Null when someone won, or the fixture isn't one.
+     */
+    fun throughOnSeed(tournament: Tournament, match: Match): TournamentTeam? {
+        val stage = match.fixture?.stage ?: return null
+        if (tournament.format == TournamentFormat.CUSTOM || !stage.isKnockout) return null
+        if (match.status != MatchStatus.COMPLETED || match.result == null || match.result.winner != null) return null
+        return winner(tournament, match)
+    }
+
     /** Who goes through: the winner, or on a tie or no result the higher seed. */
     fun winner(tournament: Tournament, match: Match): TournamentTeam {
         val teams = tournament.confirmedTeams.associateBy { it.teamId }

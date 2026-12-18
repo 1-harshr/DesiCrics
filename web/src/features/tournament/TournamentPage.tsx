@@ -218,6 +218,18 @@ function byes({ tournament: t }: TournamentDetails): TournamentTeam[] {
   return teams.slice(0, size - teams.length);
 }
 
+/**
+ * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes to
+ * the higher seed), as TournamentEngine.throughOnSeed in core.
+ */
+function throughOnSeed({ tournament: t }: TournamentDetails, match: Match): TournamentTeam | null {
+  const stage = match.fixture?.stage;
+  if (t.format === "CUSTOM" || !stage || !["ROUND", "QUARTERFINAL", "SEMIFINAL", "FINAL"].includes(stage)) return null;
+  if (match.status !== "COMPLETED" || !match.result || match.result.winner) return null;
+  const sides = (t.teams ?? []).filter((team) => team.teamId === match.teamA.teamId || team.teamId === match.teamB.teamId);
+  return sides.sort((a, b) => a.seed - b.seed)[0] ?? null;
+}
+
 /** Latest round first, since that's what's being played; a league round has a section per group. */
 function Fixtures({ details }: { details: TournamentDetails }) {
   const text = useText();
@@ -247,9 +259,16 @@ function Fixtures({ details }: { details: TournamentDetails }) {
               title={matches[0]!.fixture ? fixtureSectionText(text, matches[0]!.fixture, details.tournament.groups ?? 1) : s("tournament_tab_fixtures")}
             />
             <div className={styles.stack}>
-              {matches.map((match) => (
-                <MatchListCard key={match.id} match={match} />
-              ))}
+              {matches.map((match) => {
+                const through = throughOnSeed(details, match);
+                const key = match.fixture?.stage === "FINAL" ? "fixture_champion_on_seed" : "fixture_through_on_seed";
+                return (
+                  <div key={match.id}>
+                    <MatchListCard match={match} />
+                    {through && <p className="caption muted">{s(key, through.name)}</p>}
+                  </div>
+                );
+              })}
               {round === 1 && skipped.length > 0 && (
                 <ListCard>
                   <ListRow

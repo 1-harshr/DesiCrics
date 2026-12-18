@@ -931,6 +931,8 @@
     <string name="stage_round">Round %1$d</string>
     <string name="fixtures_matchday">Matchday %1$d</string>
     <string name="tournament_byes_title">Bye to the next round</string>
+    <string name="fixture_through_on_seed">Through as the higher seed: %1$s</string>
+    <string name="fixture_champion_on_seed">Champions as the higher seed: %1$s</string>
     <string name="fixtures_group_matchday">Group %1$s · Matchday %2$d</string>
     <string name="stage_quarterfinal">Quarter-final</string>
     <string name="stage_semifinal">Semi-final</string>
@@ -1273,6 +1275,8 @@
     <string name="end_walkover_hint">One team didn't turn up</string>
     <string name="end_called_off">Called off</string>
     <string name="end_called_off_hint">Nobody wins; a point each in a league</string>
+    <string name="end_called_off_hint_knockout">Nobody wins; the higher seed goes through</string>
+    <string name="end_knockout_seed_note">This is a knockout, so with no winner the higher seed goes through.</string>
     <string name="end_why">Why did it stop?</string>
     <string name="end_who_conceded">Who conceded?</string>
     <string name="end_who_turned_up">Who turned up?</string>

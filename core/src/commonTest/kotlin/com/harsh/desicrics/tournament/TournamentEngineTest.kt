@@ -295,4 +295,16 @@ class TournamentEngineTest {
         val b = play(PlannedFixture(Stage.FINAL, 2, 1, "t1", "t2")) { x, _ -> x }
         assertTrue(TournamentEngine.madeAfter(custom, listOf(a, b), a).isEmpty())
     }
+
+    @Test
+    fun aKnockoutWithoutAWinnerSaysTheHigherSeedWentThrough() {
+        val cup = tournament(TournamentFormat.KNOCKOUT, teams = 4)
+        val (first, second) = TournamentEngine.firstRound(cup)
+        val rained = play(first) { _, _ -> null }.copy(result = MatchResult(null, ending = MatchEnding.ABANDONED, reason = AbandonReason.RAIN))
+        assertEquals("t1", TournamentEngine.throughOnSeed(cup, rained)?.teamId)
+        // A win needs no explaining, and a league no result is a point each.
+        assertNull(TournamentEngine.throughOnSeed(cup, play(second, favourites)))
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 3)
+        assertNull(TournamentEngine.throughOnSeed(league, play(TournamentEngine.firstRound(league).first()) { _, _ -> null }))
+    }
 }
