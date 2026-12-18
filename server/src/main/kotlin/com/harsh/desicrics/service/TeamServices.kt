@@ -147,6 +147,10 @@ class TeamService(
     suspend fun addMember(user: FirebasePrincipal, teamId: String, request: AddMemberRequest): SavedTeam {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it.message) }
         requireAdmin(user, teamId)
+        // Adding the same new player twice would leave a second, never-claimed copy in the roster.
+        if (request.profileId == null && teams.hasPlaceholder(teamId, request.placeholderName!!, request.placeholderPhone.orEmpty())) {
+            throw ApiException(HttpStatusCode.Conflict, "They're already in the team")
+        }
         val profileId = request.profileId ?: withFreshCode { code ->
             val id = "p-" + UUID.randomUUID()
             id.takeIf { players.createPlaceholder(id, request.placeholderName!!.trim(), request.placeholderPhone.orEmpty(), code, user.uid, clock()) }

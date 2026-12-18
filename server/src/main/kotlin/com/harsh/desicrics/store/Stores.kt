@@ -167,6 +167,12 @@ interface TeamStore {
     /** False if they were already a member. */
     suspend fun addMember(teamId: String, profileId: String, role: TeamRole, at: Long): Boolean
 
+    /**
+     * Whether the team already has an unclaimed placeholder for this person: one with the same phone
+     * number, or, when [phone] is blank, one with the same name (any case) and no number.
+     */
+    suspend fun hasPlaceholder(teamId: String, name: String, phone: String): Boolean
+
     suspend fun setRole(teamId: String, profileId: String, role: TeamRole)
 
     suspend fun removeMember(teamId: String, profileId: String)

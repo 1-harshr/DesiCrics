@@ -363,6 +363,16 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
         if (e.isUniqueViolation()) false else throw e
     }
 
+    override suspend fun hasPlaceholder(teamId: String, name: String, phone: String): Boolean = db.query {
+        val digits = normalisePhone(phone)
+        val same = if (digits.isNotEmpty()) PlayersTable.phone eq digits
+        else (PlayersTable.name.lowerCase() eq name.trim().lowercase()) and (PlayersTable.phone eq "")
+        TeamMembersTable.join(PlayersTable, JoinType.INNER, TeamMembersTable.playerId, PlayersTable.id)
+            .select(PlayersTable.id)
+            .where { (TeamMembersTable.teamId eq teamId) and PlayersTable.userUid.isNull() and PlayersTable.claimCode.isNotNull() and same }
+            .limit(1).any()
+    }
+
     override suspend fun setRole(teamId: String, profileId: String, role: TeamRole) {
         db.query {
             TeamMembersTable.update({ (TeamMembersTable.teamId eq teamId) and (TeamMembersTable.playerId eq profileId) }) {
