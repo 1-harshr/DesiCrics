@@ -80,10 +80,11 @@ class CompareViewModel(
     private var searchJob: Job? = null
 
     fun search(query: String) {
-        _state.update { it.copy(query = query) }
+        // A new query drops the last failure, so its message doesn't sit over the search still to run.
+        _state.update { it.copy(query = query, searchFailed = false) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
-            _state.update { it.copy(results = emptyList(), searchFailed = false) }
+            _state.update { it.copy(results = emptyList()) }
             return
         }
         searchJob = viewModelScope.launch {
