@@ -329,13 +329,13 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     // The pick the scorer has to make before the next ball: openers at the start, a new batter after a
     // wicket, the next bowler after an over. It opens by itself once per gap; dismissing it leaves the
     // slot's button to tap, rather than reopening on every recomposition.
-    val needed = when {
-        !ui.isScorer || !ui.canEdit || ui.pendingBall != null -> null
+    val missing = when {
         ui.strikerId == null -> ScoringSheet.Striker
         ui.nonStrikerId == null && !ui.battingAlone -> ScoringSheet.NonStriker
         ui.bowlerId == null -> ScoringSheet.Bowler
         else -> null
     }
+    val needed = missing.takeIf { ui.isScorer && ui.canEdit && ui.pendingBall == null }
     // Taps on run keys that wait for that pick: the slot turns red and shakes, and the phone buzzes.
     var nudges by remember(needed) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
@@ -422,11 +422,19 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         )
     }
 
-    var autoOpened by remember { mutableStateOf<Pair<ScoringSheet, Int>?>(null) }
-    LaunchedEffect(needed, ui.nextSeq, sheet == null) {
-        val gap = needed?.let { it to ui.nextSeq } ?: return@LaunchedEffect
-        if (sheet == null && autoOpened != gap) {
-            autoOpened = gap
+    // The gap last opened by itself, as the slot and the ball it came before. Forgotten once every slot is
+    // filled, so the same gap coming back (an undo, then the ball scored again) opens its sheet again.
+    var autoOpenedSlot by rememberSaveable(stateSaver = ScoringSheetSaver) { mutableStateOf<ScoringSheet?>(null) }
+    var autoOpenedSeq by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(missing, needed, ui.nextSeq, sheet == null) {
+        if (missing == null) {
+            autoOpenedSlot = null
+            autoOpenedSeq = null
+        }
+        if (needed == null || sheet != null) return@LaunchedEffect
+        if (autoOpenedSlot != needed || autoOpenedSeq != ui.nextSeq) {
+            autoOpenedSlot = needed
+            autoOpenedSeq = ui.nextSeq
             tab = MatchTab.LIVE
             sheet = needed
         }

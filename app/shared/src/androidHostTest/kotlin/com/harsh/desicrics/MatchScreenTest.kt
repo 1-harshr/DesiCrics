@@ -1,5 +1,8 @@
 package com.harsh.desicrics
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onLast
@@ -25,6 +28,7 @@ import com.harsh.desicrics.scoring.withScore
 import com.harsh.desicrics.ui.match.MatchActions
 import com.harsh.desicrics.ui.match.MatchContent
 import com.harsh.desicrics.ui.match.MatchUiState
+import com.harsh.desicrics.ui.match.Selection
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -127,5 +131,27 @@ class MatchScreenTest {
         compose.onNodeWithText("Wicket").assertExists()
         compose.onNodeWithText("Out").performClick()
         check(wicket == listOf(DismissalKind.RUN_OUT, "a1", "b1", 0)) { "Recorded $wicket" }
+    }
+
+    @Test
+    fun bowlerSheetOpensAgainWhenTheOverEndsAgainAfterAnUndo() {
+        val base = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val over = List(6) { Delivery(it, 1, "a0", "a1", "b0") }
+        val match = base.withScore(ScoringEngine.compute(base, over))
+        val overDone = MatchUiState(loading = false, match = match, deliveries = over, state = ScoringEngine.compute(match, over), isScorer = true)
+        var ui by mutableStateOf(overDone)
+        val actions = MatchActions(
+            {}, {}, {}, { ui = ui.copy(selection = Selection(bowlerId = it)) }, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Who's bowling?").assertExists()
+        compose.onNodeWithText("Farhan").performClick()
+        compose.onAllNodesWithText("Who's bowling?").assertCountEquals(0)
+
+        // The next ball and then the over's last ball are undone, and that last ball is scored again:
+        // the same gap, before the same ball, comes back.
+        ui = overDone
+        compose.onNodeWithText("Who's bowling?").assertExists()
     }
 }
