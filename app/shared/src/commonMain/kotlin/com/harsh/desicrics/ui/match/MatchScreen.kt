@@ -39,7 +39,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +80,7 @@ import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.FieldZone
 import com.harsh.desicrics.api.SquadRequest
+import com.harsh.desicrics.model.FixtureInfo
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.MatchRules
@@ -90,6 +94,7 @@ import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.scoring.DeliveryError
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
+import com.harsh.desicrics.scoring.Retirement
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.scoring.bowlerRuleBreak
 import com.harsh.desicrics.scoring.dismissalRuleBreak
@@ -102,6 +107,8 @@ import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.system.rememberSpeechInput
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
+import com.harsh.desicrics.ui.tournament.stageText
+import androidx.compose.ui.graphics.Color
 import com.harsh.desicrics.util.format2
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -115,6 +122,7 @@ import org.koin.core.parameter.parametersOf
 fun MatchScreen(
     matchId: String,
     onBack: () -> Unit,
+    onOpenTournament: (tournamentId: String) -> Unit = {},
     viewModel: MatchViewModel = koinViewModel { parametersOf(matchId) },
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
@@ -128,6 +136,7 @@ fun MatchScreen(
             onShareOverlay = { shareText(viewModel.overlayLink) },
             onStartFixture = viewModel::startFixture,
             onBack = onBack,
+            onOpenTournament = onOpenTournament,
             onSelectStriker = viewModel::selectStriker,
             onSelectNonStriker = viewModel::selectNonStriker,
             onSelectBowler = viewModel::selectBowler,
@@ -184,6 +193,8 @@ class MatchActions(
     /** Stops the match early: during play, or ([MatchEvent.EndMatch.beforeStart]) a fixture that never starts. */
     val onEndMatch: (ending: MatchEnding, winner: TeamSide?, reason: AbandonReason?, beforeStart: Boolean) -> Unit = { _, _, _, _ -> },
     val onRetry: () -> Unit = {},
+    /** Opens the tournament a fixture belongs to. */
+    val onOpenTournament: (tournamentId: String) -> Unit = {},
 )
 
 private enum class MatchTab { LIVE, SCORECARD, OVERS }
@@ -195,29 +206,38 @@ private val MatchTab.label
         MatchTab.OVERS -> Res.string.match_tab_overs
     }
 
-/** A choice the scorer is making in a bottom sheet. */
+/** A choice the scorer is making in a bottom sheet. Serializable, so an open sheet survives a rotation. */
+@Serializable
 private sealed interface ScoringSheet {
-    data object Striker : ScoringSheet
-    data object NonStriker : ScoringSheet
-    data object Bowler : ScoringSheet
-    data class Extra(val type: ExtraType) : ScoringSheet
-    data object Wicket : ScoringSheet
-    data class BatterOptions(val player: Player) : ScoringSheet
-    data object BowlerOptions : ScoringSheet
+    @Serializable data object Striker : ScoringSheet
+    @Serializable data object NonStriker : ScoringSheet
+    @Serializable data object Bowler : ScoringSheet
+    @Serializable data class Extra(val type: ExtraType) : ScoringSheet
+    @Serializable data object Wicket : ScoringSheet
+    @Serializable data class BatterOptions(val player: Player) : ScoringSheet
+    @Serializable data object BowlerOptions : ScoringSheet
     /** Who finishes the over in place of the current bowler. */
-    data object ReplaceBowler : ScoringSheet
-    data object MatchOptions : ScoringSheet
-    data object EndMatch : ScoringSheet
+    @Serializable data object ReplaceBowler : ScoringSheet
+    @Serializable data object MatchOptions : ScoringSheet
+    @Serializable data object EndMatch : ScoringSheet
     /** Asks before declaring, which ends the innings (or concedes the chase). */
-    data object Declare : ScoringSheet
-    data object Penalty : ScoringSheet
-    data object ReviseTarget : ScoringSheet
+    @Serializable data object Declare : ScoringSheet
+    /** Asks before a retirement that leaves nobody to bat, so ends the innings. */
+    @Serializable data class ConfirmRetire(val player: Player, val out: Boolean) : ScoringSheet
+    @Serializable data object Penalty : ScoringSheet
+    @Serializable data object ReviseTarget : ScoringSheet
     /** Where a scoring shot went, for the wagon wheel. */
-    data class Zone(val runs: Int) : ScoringSheet
-    data object Share : ScoringSheet
+    @Serializable data class Zone(val runs: Int) : ScoringSheet
+    @Serializable data object Share : ScoringSheet
     /** The share studio, opened on [initial] (a content key) or on the score. */
-    data class ShareCard(val initial: String? = null) : ScoringSheet
+    @Serializable data class ShareCard(val initial: String? = null) : ScoringSheet
 }
+
+/** Keeps the open sheet across a rotation, so a ball half-recorded in it isn't lost. */
+private val ScoringSheetSaver = Saver<ScoringSheet?, String>(
+    save = { sheet -> sheet?.let { Json.encodeToString(ScoringSheet.serializer(), it) } },
+    restore = { Json.decodeFromString(ScoringSheet.serializer(), it) },
+)
 
 /**
  * The scoring screen without its ViewModel, so previews and tests can render any state: a green
@@ -246,14 +266,16 @@ fun MatchContent(ui: MatchUiState, actions: MatchActions) {
 private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: MatchActions) {
     // A finished match has nothing live to follow, so it opens on its scorecard.
     var tab by rememberSaveable { mutableStateOf(if (state.isComplete) MatchTab.SCORECARD else MatchTab.LIVE) }
-    var sheet by remember { mutableStateOf<ScoringSheet?>(null) }
+    var sheet by rememberSaveable(stateSaver = ScoringSheetSaver) { mutableStateOf<ScoringSheet?>(null) }
     val innings = state.current
 
-    var undoSeq by remember { mutableStateOf<Int?>(null) }
+    var undoSeq by rememberSaveable { mutableStateOf<Int?>(null) }
     val askUndo = { undoSeq = ui.nextSeq }
     if (undoSeq == ui.nextSeq && ui.canUndo) {
         val ball = state.innings.flatMap { it.overs }.flatMap { it.balls }.lastOrNull { it.delivery.seq == ui.nextSeq - 1 }
-        val description = ball?.let { "${it.ballNumber} · ${commentaryText(it)}" } ?: stringResource(Res.string.undo_event)
+        val description = ball?.let { "${it.ballNumber} · ${commentaryText(it)}" }
+            ?: retirementText(state, ui.events.lastOrNull { it.seq == ui.nextSeq - 1 })
+            ?: stringResource(Res.string.undo_event)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { undoSeq = null },
             title = { Text(stringResource(Res.string.scoring_key_undo)) },
@@ -288,6 +310,8 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     Scoreboard(
         state,
         actions.onBack,
+        tournamentName = ui.tournamentName,
+        onOpenTournament = actions.onOpenTournament,
         onShare = { sheet = ScoringSheet.Share },
         onOptions = if (ui.isScorer && !state.isComplete) ({ sheet = ScoringSheet.MatchOptions }) else null,
         optionsEnabled = ui.canEdit,
@@ -319,13 +343,13 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     // The pick the scorer has to make before the next ball: openers at the start, a new batter after a
     // wicket, the next bowler after an over. It opens by itself once per gap; dismissing it leaves the
     // slot's button to tap, rather than reopening on every recomposition.
-    val needed = when {
-        !ui.isScorer || !ui.canEdit || ui.pendingBall != null -> null
+    val missing = when {
         ui.strikerId == null -> ScoringSheet.Striker
         ui.nonStrikerId == null && !ui.battingAlone -> ScoringSheet.NonStriker
         ui.bowlerId == null -> ScoringSheet.Bowler
         else -> null
     }
+    val needed = missing.takeIf { ui.isScorer && ui.canEdit && ui.pendingBall == null }
     // Taps on run keys that wait for that pick: the slot turns red and shakes, and the phone buzzes.
     var nudges by remember(needed) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
@@ -412,11 +436,19 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         )
     }
 
-    var autoOpened by remember { mutableStateOf<Pair<ScoringSheet, Int>?>(null) }
-    LaunchedEffect(needed, ui.nextSeq, sheet == null) {
-        val gap = needed?.let { it to ui.nextSeq } ?: return@LaunchedEffect
-        if (sheet == null && autoOpened != gap) {
-            autoOpened = gap
+    // The gap last opened by itself, as the slot and the ball it came before. Forgotten once every slot is
+    // filled, so the same gap coming back (an undo, then the ball scored again) opens its sheet again.
+    var autoOpenedSlot by rememberSaveable(stateSaver = ScoringSheetSaver) { mutableStateOf<ScoringSheet?>(null) }
+    var autoOpenedSeq by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(missing, needed, ui.nextSeq, sheet == null) {
+        if (missing == null) {
+            autoOpenedSlot = null
+            autoOpenedSeq = null
+        }
+        if (needed == null || sheet != null) return@LaunchedEffect
+        if (autoOpenedSlot != needed || autoOpenedSeq != ui.nextSeq) {
+            autoOpenedSlot = needed
+            autoOpenedSeq = ui.nextSeq
             tab = MatchTab.LIVE
             sheet = needed
         }
@@ -426,6 +458,22 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     ui.pendingBall?.let { RuleWarningSheet(it, actions.onRecordPendingBall, actions.onDropPendingBall) }
     if (ui.handoverCode != null || ui.handoverFailed) HandoverSheet(ui.handoverCode?.code, actions.onDismissHandover)
     ScoringHaptics(ui)
+}
+
+/** What undoing [event] takes back, when it's a retirement: "Dinesh retired hurt". */
+@Composable
+private fun retirementText(state: MatchState, event: MatchEvent?): String? {
+    if (event !is MatchEvent.Retire) return null
+    val innings = state.innings.firstOrNull { it.number == event.innings } ?: return null
+    val card = innings.batters.firstOrNull { it.player.id == event.playerId }
+    val name = card?.player?.name ?: innings.battingTeam.players.firstOrNull { it.id == event.playerId }?.name ?: return null
+    // Hurt or not out is the engine's call, by the batter's score.
+    val text = when {
+        event.out -> Res.string.undo_retired_out
+        card?.retired == Retirement.NOT_OUT -> Res.string.undo_retired_not_out
+        else -> Res.string.undo_retired_hurt
+    }
+    return stringResource(text, name)
 }
 
 /**
@@ -462,6 +510,8 @@ private fun ScoringHaptics(ui: MatchUiState) {
 private fun Scoreboard(
     state: MatchState,
     onBack: () -> Unit,
+    tournamentName: String?,
+    onOpenTournament: (tournamentId: String) -> Unit,
     onShare: () -> Unit,
     onOptions: (() -> Unit)?,
     optionsEnabled: Boolean = true,
@@ -474,6 +524,7 @@ private fun Scoreboard(
     val inningsName = stringResource(if (innings.number == 1) Res.string.match_innings_first else Res.string.match_innings_second)
     val rate = buildList {
         add(stringResource(Res.string.match_run_rate, innings.runRate.format2()))
+        innings.requiredRunRate?.let { add(stringResource(Res.string.match_required_rate, it.format2())) }
         if (innings.isPowerplay) add(stringResource(Res.string.match_powerplay))
         if (innings.isRevised) add(stringResource(Res.string.match_revised))
     }
@@ -567,6 +618,7 @@ private fun Scoreboard(
                 }
             }
         }
+        match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, onGreen) { onOpenTournament(fixture.tournamentId) } }
         Row(Modifier.padding(top = DesiTheme.space.s2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
             if (!state.isComplete) {
                 Box(Modifier.clip(DesiTheme.radius.full).background(colors.surface).padding(start = 2.dp, end = DesiTheme.space.s3, top = 2.dp, bottom = 2.dp)) {
@@ -607,6 +659,30 @@ private fun Scoreboard(
     }
 }
 
+/** Where a tournament fixture sits, "Semi-final · Monsoon Knockout Cup"; tapping it opens the tournament. */
+@Composable
+private fun FixtureLine(fixture: FixtureInfo, tournamentName: String?, color: Color, onOpen: () -> Unit) {
+    val stage = stageText(fixture)
+    Row(
+        Modifier
+            .clip(DesiTheme.radius.md)
+            .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.match_open_tournament), onClick = onOpen),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s1),
+    ) {
+        Icon(painterResource(DesiIcons.Trophy), contentDescription = null, tint = color, modifier = Modifier.size(DesiTheme.size.iconSmall))
+        Text(
+            if (tournamentName == null) stage else stringResource(Res.string.match_fixture_line, stage, tournamentName),
+            style = DesiTheme.type.caption,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(painterResource(DesiIcons.ChevronRight), contentDescription = null, tint = color, modifier = Modifier.size(DesiTheme.size.iconSmall))
+    }
+}
+
 /**
  * Both batters, the bowler and the over so far, pinned above the pad. Empty slots are buttons for the
  * scorer to fill. [compact] drops the title and tightens the spacing, for while the pad is up.
@@ -633,18 +709,20 @@ private fun CreaseCard(
     val space = DesiTheme.space
     DesiCard(Modifier.fillMaxWidth(), padding = if (compact) space.s4 else space.s5, spacing = if (compact) space.s2 else space.s3) {
         if (!compact) SectionHeader(stringResource(Res.string.match_section_crease), icon = DesiIcons.Bat)
-        BatterSlot(batter(ui.strikerId), innings, onStrike = true, empty = stringResource(Res.string.match_choose_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.Striker }) {
+        BatterSlot(batter(ui.strikerId), innings, onStrike = true, empty = stringResource(Res.string.match_choose_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.Striker }, spectator = !ui.isScorer) {
             onChoose(ScoringSheet.Striker)
         }
         if (ui.battingAlone) {
             Text(stringResource(Res.string.match_batting_alone), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         } else {
-            BatterSlot(batter(ui.nonStrikerId), innings, onStrike = false, empty = stringResource(Res.string.match_choose_non_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.NonStriker }) {
+            BatterSlot(batter(ui.nonStrikerId), innings, onStrike = false, empty = stringResource(Res.string.match_choose_non_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.NonStriker }, spectator = !ui.isScorer) {
                 onChoose(ScoringSheet.NonStriker)
             }
         }
         HorizontalDivider(color = DesiTheme.colors.line)
-        if (bowler == null) {
+        if (bowler == null && !ui.isScorer) {
+            WaitingSlot(stringResource(Res.string.match_waiting_bowler), DesiIcons.Ball)
+        } else if (bowler == null) {
             EmptySlot(stringResource(chooseBowler), enabled = ui.canEdit, nudges = nudges.takeIf { blocking == ScoringSheet.Bowler }) { onChoose(ScoringSheet.Bowler) }
         } else {
             val card = innings.bowlers.firstOrNull { it.player.id == bowler.id }
@@ -683,10 +761,12 @@ private fun BatterSlot(
     rules: MatchRules?,
     onSheet: (ScoringSheet) -> Unit,
     nudges: Int?,
+    spectator: Boolean,
     onChoose: () -> Unit,
 ) {
     if (player == null) {
-        EmptySlot(empty, canEdit, nudges, onChoose)
+        // Only the scorer picks who comes in; everyone else just sees that someone will.
+        if (spectator) WaitingSlot(stringResource(Res.string.match_waiting_batter), DesiIcons.Bat) else EmptySlot(empty, canEdit, nudges, onChoose)
         return
     }
     val card = innings.batters.firstOrNull { it.player.id == player.id }
@@ -771,6 +851,15 @@ private fun EmptySlot(text: String, enabled: Boolean, nudges: Int? = null, onCli
     }
 }
 
+/** An empty slot as followers see it: someone is on their way, with nothing to tap. */
+@Composable
+private fun WaitingSlot(text: String, icon: DrawableResource) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
+        SlotIcon(icon, highlighted = false)
+        Text(text, style = DesiTheme.type.body, color = DesiTheme.colors.muted)
+    }
+}
+
 @Composable
 private fun ThisOver(innings: InningsState, balls: List<Delivery>, compact: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
@@ -812,11 +901,11 @@ private fun ScoringPad(
         PadKey("0", "0", enabled = canScore), PadKey("1", "1", enabled = canScore),
         PadKey("2", "2", enabled = canScore), PadKey("3", "3", enabled = canScore),
         PadKey("4", "4", PadKeyStyle.Four, enabled = canScore), PadKey("6", "6", PadKeyStyle.Six, enabled = canScore),
-        PadKey("wd", stringResource(Res.string.scoring_key_wide), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("nb", stringResource(Res.string.scoring_key_no_ball), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("b", stringResource(Res.string.scoring_key_bye), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("lb", stringResource(Res.string.scoring_key_leg_bye), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("out", stringResource(Res.string.scoring_key_out), PadKeyStyle.Wicket, enabled = canScore),
+        PadKey("wd", stringResource(Res.string.scoring_key_wide), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_wide_description)),
+        PadKey("nb", stringResource(Res.string.scoring_key_no_ball), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_no_ball_description)),
+        PadKey("b", stringResource(Res.string.scoring_key_bye), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_bye_description)),
+        PadKey("lb", stringResource(Res.string.scoring_key_leg_bye), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_leg_bye_description)),
+        PadKey("out", stringResource(Res.string.scoring_key_out), PadKeyStyle.Wicket, enabled = canScore, description = stringResource(Res.string.scoring_key_out_description)),
         PadKey("undo", stringResource(Res.string.scoring_key_undo), PadKeyStyle.Utility, enabled = ui.canUndo),
     )
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
@@ -921,22 +1010,22 @@ private fun ScoringSheets(
             )
         }
         is ScoringSheet.BatterOptions -> {
-            val card = innings.batters.firstOrNull { it.player.id == sheet.player.id }
-            // Not out either way; the engine tells a run-limit retirement from an injury by the score.
-            val atRunLimit = rules.retireAtMode != RuleMode.OFF && card != null && card.runs >= rules.retireAtRuns
-            val (retire, retireHint) = if (atRunLimit) Res.string.scoring_retire_not_out to Res.string.scoring_retire_not_out_hint
+            val (retire, retireHint) = if (atRunLimit(innings, rules, sheet.player.id)) Res.string.scoring_retire_not_out to Res.string.scoring_retire_not_out_hint
             else Res.string.scoring_retire_hurt to Res.string.scoring_retire_hurt_hint
+            // A retirement that leaves nobody to bat ends the innings, so that one asks first.
+            val retireNow = { out: Boolean ->
+                if (ui.retireEndsInnings(sheet.player.id, out)) {
+                    onSheet(ScoringSheet.ConfirmRetire(sheet.player, out))
+                } else {
+                    actions.onRetire(sheet.player.id, out)
+                    onClose()
+                }
+            }
             OptionsSheet(
                 title = sheet.player.name,
                 options = listOf(
-                    SheetOption(stringResource(retire), stringResource(retireHint)) {
-                        actions.onRetire(sheet.player.id, false)
-                        onClose()
-                    },
-                    SheetOption(stringResource(Res.string.scoring_retire_out), stringResource(Res.string.scoring_retire_out_hint)) {
-                        actions.onRetire(sheet.player.id, true)
-                        onClose()
-                    },
+                    SheetOption(stringResource(retire), stringResource(retireHint)) { retireNow(false) },
+                    SheetOption(stringResource(Res.string.scoring_retire_out), stringResource(Res.string.scoring_retire_out_hint)) { retireNow(true) },
                     SheetOption(stringResource(Res.string.scoring_swap_ends), stringResource(Res.string.scoring_swap_ends_hint)) {
                         actions.onSwapEnds()
                         onClose()
@@ -977,6 +1066,20 @@ private fun ScoringSheets(
             confirmButton = { TextButton(onClick = { onClose(); actions.onDeclare() }) { Text(stringResource(Res.string.match_declare)) } },
             dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.common_cancel)) } },
         )
+        is ScoringSheet.ConfirmRetire -> {
+            val retire = when {
+                sheet.out -> Res.string.scoring_retire_out
+                atRunLimit(innings, rules, sheet.player.id) -> Res.string.scoring_retire_not_out
+                else -> Res.string.scoring_retire_hurt
+            }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = onClose,
+                title = { Text(stringResource(Res.string.scoring_retire_ends_innings_title)) },
+                text = { Text(stringResource(Res.string.scoring_retire_ends_innings, innings.battingTeam.name, innings.scoreText)) },
+                confirmButton = { TextButton(onClick = { onClose(); actions.onRetire(sheet.player.id, sheet.out) }) { Text(stringResource(retire)) } },
+                dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.common_cancel)) } },
+            )
+        }
         ScoringSheet.EndMatch -> EndMatchSheet(
             match = state.match,
             beforeStart = false,
@@ -1062,9 +1165,16 @@ private fun ScoringSheets(
                 onDismiss = onClose,
                 // Ways out an enforced rule rules out (a free hit) aren't offered; a warned one asks on recording.
                 dismissals = DismissalKind.entries.filter { state.dismissalRuleBreak(it)?.mode != RuleMode.ENFORCE },
+                bowlerId = ui.bowlerId,
             )
         }
     }
+}
+
+/** Retiring [playerId] now is a run-limit retirement, not out, rather than retired hurt; the engine tells them apart by the score. */
+private fun atRunLimit(innings: InningsState, rules: MatchRules, playerId: String): Boolean {
+    val card = innings.batters.firstOrNull { it.player.id == playerId }
+    return rules.retireAtMode != RuleMode.OFF && card != null && card.runs >= rules.retireAtRuns
 }
 
 @Composable

@@ -229,7 +229,7 @@ fun AppNavigation(
                 NewMatchScreen(onCreated = { backStack.replaceLast(MatchRoute(it)) }, onBack = back)
             }
             entry<MatchRoute> { route ->
-                MatchScreen(matchId = route.matchId, onBack = back)
+                MatchScreen(matchId = route.matchId, onBack = back, onOpenTournament = { backStack.add(TournamentRoute(it)) })
             }
             entry<TeamsRoute> {
                 TeamsScreen(onOpenTeam = { backStack.add(TeamRoute(it)) }, onBack = back)

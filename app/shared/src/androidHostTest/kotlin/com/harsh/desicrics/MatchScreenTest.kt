@@ -1,6 +1,15 @@
 package com.harsh.desicrics
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,18 +19,26 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
+import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.FixtureInfo
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.Stage
+import com.harsh.desicrics.model.MatchRules
+import com.harsh.desicrics.model.RetiredReturn
+import com.harsh.desicrics.model.RuleMode
 import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
+import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.scoring.withScore
 import com.harsh.desicrics.ui.match.MatchActions
 import com.harsh.desicrics.ui.match.MatchContent
 import com.harsh.desicrics.ui.match.MatchUiState
+import com.harsh.desicrics.ui.match.Selection
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -101,5 +118,133 @@ class MatchScreenTest {
         compose.onNodeWithText("Declare the innings?").assertExists()
         compose.onNodeWithText("Declare").performClick()
         check(declared == 1)
+    }
+
+    @Test
+    fun wicketSheetAndItsChoicesSurviveARotation() {
+        var wicket: List<Any?>? = null
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> },
+            { kind, out, fielder, runs -> wicket = listOf(kind, out, fielder, runs) },
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        val restore = StateRestorationTester(compose)
+        restore.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        // The non-striker is also on the crease card behind the sheet; the sheet's is the last one.
+        compose.onAllNodesWithText("Aarav").onLast().performClick()
+        compose.onNodeWithText("Farhan").performClick()
+
+        restore.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Wicket").assertExists()
+        compose.onNodeWithText("Out").performClick()
+        check(wicket == listOf(DismissalKind.RUN_OUT, "a1", "b1", 0)) { "Recorded $wicket" }
+    }
+
+    @Test
+    fun bowlerSheetOpensAgainWhenTheOverEndsAgainAfterAnUndo() {
+        val base = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val over = List(6) { Delivery(it, 1, "a0", "a1", "b0") }
+        val match = base.withScore(ScoringEngine.compute(base, over))
+        val overDone = MatchUiState(loading = false, match = match, deliveries = over, state = ScoringEngine.compute(match, over), isScorer = true)
+        var ui by mutableStateOf(overDone)
+        val actions = MatchActions(
+            {}, {}, {}, { ui = ui.copy(selection = Selection(bowlerId = it)) }, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Who's bowling?").assertExists()
+        compose.onNodeWithText("Farhan").performClick()
+        compose.onAllNodesWithText("Who's bowling?").assertCountEquals(0)
+
+        // The next ball and then the over's last ball are undone, and that last ball is scored again:
+        // the same gap, before the same ball, comes back.
+        ui = overDone
+        compose.onNodeWithText("Who's bowling?").assertExists()
+    }
+
+    @Test
+    fun undoingARetirementSaysWhoRetired() {
+        val events = listOf(MatchEvent.Retire(2, 1, "a0", out = false))
+        val ui = live().let { it.copy(events = events, state = ScoringEngine.compute(it.match!!, it.deliveries, events)) }
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("Rohan retired hurt").assertExists()
+    }
+
+    @Test
+    fun retiringTheLastBatterAsksBeforeEndingTheInnings() {
+        // Two batters, both in, and retired batters can't come back: retiring either ends the innings.
+        val pair = Team("Tigers", listOf(Player("t0", "Dinesh"), Player("t1", "Mohit")))
+        val rules = MatchRules(retiredReturn = RetiredReturn.NEVER, retiredReturnMode = RuleMode.ENFORCE)
+        val base = Match("m", "me", 0, pair, royals, 5, TeamSide.A, TossDecision.BAT, rules = rules, scorerUid = "me")
+        val deliveries = listOf(Delivery(0, 1, "t0", "t1", "b0", runsOffBat = 4))
+        val match = base.withScore(ScoringEngine.compute(base, deliveries))
+        val ui = MatchUiState(loading = false, match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries), isScorer = true)
+        check(ui.retireEndsInnings("t0", out = false))
+        check(!live().retireEndsInnings("a0", out = false)) { "Kabir is still to bat" }
+
+        val retired = mutableListOf<Pair<String, Boolean>>()
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, { id, out -> retired += id to out }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Dinesh").performClick()
+        compose.onNodeWithText("Retired hurt").performClick()
+        compose.onNodeWithText("No one is left to bat, so this ends the Tigers innings at 4/0.").assertExists()
+        check(retired.isEmpty())
+        compose.onNodeWithText("Retired hurt").performClick()
+        check(retired == listOf("t0" to false)) { "Retired $retired" }
+    }
+
+    @Test
+    fun padKeysReadAsButtonsWithTheirFullNames() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        listOf("Wide", "No-ball", "Bye", "Leg bye", "Out").forEach { compose.onNodeWithContentDescription(it).assert(button) }
+        compose.onNodeWithText("6").assert(button)
+    }
+
+    @Test
+    fun followersSeeANewBatterComingRatherThanTheScorersButton() {
+        val base = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "someone")
+        val deliveries = listOf(Delivery(0, 1, "a0", "a1", "b0", wicket = Wicket(DismissalKind.BOWLED, "a0")))
+        val match = base.withScore(ScoringEngine.compute(base, deliveries))
+        val ui = MatchUiState(loading = false, match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries))
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("New batter coming in").assertExists()
+        compose.onAllNodesWithText("Choose the striker").assertCountEquals(0)
+    }
+
+    @Test
+    fun theBowlerIsntOfferedAsKeeperForAStumping() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        // Esha is bowling: on the crease card, and a fielder who can take a catch.
+        compose.onNodeWithText("Caught").performClick()
+        compose.onAllNodesWithText("Esha").assertCountEquals(2)
+        compose.onNodeWithText("Stumped").performClick()
+        compose.onAllNodesWithText("Esha").assertCountEquals(1)
+        compose.onNodeWithText("Farhan").assertExists()
+    }
+
+    @Test
+    fun aLiveFixtureSaysWhichTournamentAndStageAndLinksToIt() {
+        val opened = mutableListOf<String>()
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+            onOpenTournament = { opened += it },
+        )
+        val ui = live().let {
+            val match = it.match!!.copy(fixture = FixtureInfo("t1", Stage.SEMIFINAL, round = 3, number = 1))
+            it.copy(match = match, state = ScoringEngine.compute(match, it.deliveries), isScorer = false, tournamentName = "Monsoon Knockout Cup")
+        }
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Semi-final · Monsoon Knockout Cup").performClick()
+        check(opened == listOf("t1")) { "Opened $opened" }
     }
 }

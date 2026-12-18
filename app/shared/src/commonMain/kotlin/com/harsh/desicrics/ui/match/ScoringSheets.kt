@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +87,7 @@ internal fun PlayerSheet(
 @Composable
 private fun AddPlayerField(onAdd: (String) -> Unit) {
     val colors = DesiTheme.colors
-    var name by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     val add = {
         if (name.isNotBlank()) onAdd(name.trim())
         name = ""
@@ -186,7 +187,7 @@ internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int) -
  * How a batter got out: the dismissal, then (for a run out) who and how many runs were completed, then
  * the fielder if the dismissal has one. Only the striker can be out any way but run out. [nonStriker] is
  * null when the last batter is batting alone. [dismissals] are the ways out the next ball allows, e.g. on a
- * free hit only those a no-ball does.
+ * free hit only those a no-ball does. [bowlerId] can't be the keeper for a stumping.
  */
 @Composable
 internal fun WicketSheet(
@@ -196,11 +197,17 @@ internal fun WicketSheet(
     onConfirm: (DismissalKind, playerOut: Player, fielder: Player?, runsCompleted: Int) -> Unit,
     onDismiss: () -> Unit,
     dismissals: List<DismissalKind> = DismissalKind.entries,
+    bowlerId: String? = null,
 ) {
-    var kind by remember { mutableStateOf(dismissals.first()) }
-    var out by remember { mutableStateOf(striker) }
-    var runs by remember { mutableStateOf(0) }
-    var fielder by remember { mutableStateOf<Player?>(null) }
+    // Saveable, so the choices so far survive a rotation. Players are kept by ID.
+    var kind by rememberSaveable { mutableStateOf(dismissals.first()) }
+    var outId by rememberSaveable { mutableStateOf(striker.id) }
+    val out = if (outId == nonStriker?.id) nonStriker else striker
+    var runs by rememberSaveable { mutableStateOf(0) }
+    var fielderId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The bowler can take a catch or run someone out, but can't keep wicket to their own ball.
+    val choices = if (kind == DismissalKind.STUMPED) fielders.filter { it.id != bowlerId } else fielders
+    val fielder = choices.firstOrNull { it.id == fielderId }
 
     DesiSheet(stringResource(Res.string.scoring_wicket_title), onDismiss) {
         SectionHeader(stringResource(Res.string.scoring_wicket_how))
@@ -210,12 +217,12 @@ internal fun WicketSheet(
             label = { stringResource(it.label) },
             onSelect = {
                 kind = it
-                if (!it.hasFielder) fielder = null
+                if (!it.hasFielder) fielderId = null
             },
         )
         if (!kind.strikerOnly && nonStriker != null) {
             SectionHeader(stringResource(Res.string.scoring_wicket_who), Modifier.padding(top = DesiTheme.space.s2))
-            SegmentedControl(listOf(striker, nonStriker), selected = out, label = { it.name }, onSelect = { out = it })
+            SegmentedControl(listOf(striker, nonStriker), selected = out, label = { it.name }, onSelect = { outId = it.id })
         }
         if (kind.allowsRuns) {
             SectionHeader(stringResource(Res.string.scoring_wicket_runs), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Swap)
@@ -225,7 +232,7 @@ internal fun WicketSheet(
             val label = if (kind == DismissalKind.STUMPED) Res.string.scoring_wicket_keeper else Res.string.scoring_wicket_fielder
             SectionHeader(stringResource(label), Modifier.padding(top = DesiTheme.space.s2))
             // Tap the selected fielder again to clear it.
-            ChoiceChips(fielders, selected = fielder, label = { it.name }, onSelect = { fielder = if (fielder == it) null else it })
+            ChoiceChips(choices, selected = fielder, label = { it.name }, onSelect = { fielderId = if (fielder == it) null else it.id })
         }
         PrimaryButton(
             text = stringResource(Res.string.scoring_wicket_confirm),
@@ -261,8 +268,8 @@ internal fun RuleWarningSheet(pending: PendingBall, onRecord: () -> Unit, onCanc
 @Composable
 internal fun ReviseTargetSheet(innings: InningsState, matchOvers: Int, onRevise: (overs: Int, target: Int?) -> Unit, onDismiss: () -> Unit) {
     val minOvers = ((innings.legalBalls + 5) / 6).coerceAtLeast(1)
-    var overs by remember { mutableStateOf((innings.maxBalls / 6).coerceIn(minOvers, matchOvers)) }
-    var target by remember { mutableStateOf(innings.target?.toString().orEmpty()) }
+    var overs by rememberSaveable { mutableStateOf((innings.maxBalls / 6).coerceIn(minOvers, matchOvers)) }
+    var target by rememberSaveable { mutableStateOf(innings.target?.toString().orEmpty()) }
     val chase = innings.target != null
     val parsedTarget = target.toIntOrNull()?.takeIf { it in 1..MAX_TARGET }
 
@@ -334,8 +341,8 @@ internal fun PenaltySheet(
     onAward: (toBattingSide: Boolean, runs: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var toBatting by remember { mutableStateOf(true) }
-    var runs by remember { mutableStateOf(5) }
+    var toBatting by rememberSaveable { mutableStateOf(true) }
+    var runs by rememberSaveable { mutableStateOf(5) }
     DesiSheet(stringResource(Res.string.match_penalty), onDismiss, stringResource(Res.string.match_penalty_hint)) {
         SectionHeader(stringResource(Res.string.match_penalty_to))
         SegmentedControl(listOf(true, false), selected = toBatting, label = { if (it) battingTeam else fieldingTeam }, onSelect = { toBatting = it })
