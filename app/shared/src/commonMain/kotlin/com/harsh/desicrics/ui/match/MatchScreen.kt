@@ -677,18 +677,20 @@ private fun CreaseCard(
     val space = DesiTheme.space
     DesiCard(Modifier.fillMaxWidth(), padding = if (compact) space.s4 else space.s5, spacing = if (compact) space.s2 else space.s3) {
         if (!compact) SectionHeader(stringResource(Res.string.match_section_crease), icon = DesiIcons.Bat)
-        BatterSlot(batter(ui.strikerId), innings, onStrike = true, empty = stringResource(Res.string.match_choose_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.Striker }) {
+        BatterSlot(batter(ui.strikerId), innings, onStrike = true, empty = stringResource(Res.string.match_choose_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.Striker }, spectator = !ui.isScorer) {
             onChoose(ScoringSheet.Striker)
         }
         if (ui.battingAlone) {
             Text(stringResource(Res.string.match_batting_alone), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         } else {
-            BatterSlot(batter(ui.nonStrikerId), innings, onStrike = false, empty = stringResource(Res.string.match_choose_non_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.NonStriker }) {
+            BatterSlot(batter(ui.nonStrikerId), innings, onStrike = false, empty = stringResource(Res.string.match_choose_non_striker), ui.canEdit, mustRetire, rules, onChoose, nudges.takeIf { blocking == ScoringSheet.NonStriker }, spectator = !ui.isScorer) {
                 onChoose(ScoringSheet.NonStriker)
             }
         }
         HorizontalDivider(color = DesiTheme.colors.line)
-        if (bowler == null) {
+        if (bowler == null && !ui.isScorer) {
+            WaitingSlot(stringResource(Res.string.match_waiting_bowler), DesiIcons.Ball)
+        } else if (bowler == null) {
             EmptySlot(stringResource(chooseBowler), enabled = ui.canEdit, nudges = nudges.takeIf { blocking == ScoringSheet.Bowler }) { onChoose(ScoringSheet.Bowler) }
         } else {
             val card = innings.bowlers.firstOrNull { it.player.id == bowler.id }
@@ -727,10 +729,12 @@ private fun BatterSlot(
     rules: MatchRules?,
     onSheet: (ScoringSheet) -> Unit,
     nudges: Int?,
+    spectator: Boolean,
     onChoose: () -> Unit,
 ) {
     if (player == null) {
-        EmptySlot(empty, canEdit, nudges, onChoose)
+        // Only the scorer picks who comes in; everyone else just sees that someone will.
+        if (spectator) WaitingSlot(stringResource(Res.string.match_waiting_batter), DesiIcons.Bat) else EmptySlot(empty, canEdit, nudges, onChoose)
         return
     }
     val card = innings.batters.firstOrNull { it.player.id == player.id }
@@ -812,6 +816,15 @@ private fun EmptySlot(text: String, enabled: Boolean, nudges: Int? = null, onCli
     ) {
         Icon(painterResource(DesiIcons.Add), contentDescription = null, tint = tone, modifier = Modifier.size(DesiTheme.size.iconSmall))
         Text(text, style = DesiTheme.type.bodyStrong, color = tone)
+    }
+}
+
+/** An empty slot as followers see it: someone is on their way, with nothing to tap. */
+@Composable
+private fun WaitingSlot(text: String, icon: DrawableResource) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
+        SlotIcon(icon, highlighted = false)
+        Text(text, style = DesiTheme.type.body, color = DesiTheme.colors.muted)
     }
 }
 
