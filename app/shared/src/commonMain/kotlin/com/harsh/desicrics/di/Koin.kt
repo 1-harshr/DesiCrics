@@ -3,6 +3,9 @@ package com.harsh.desicrics.di
 import com.harsh.desicrics.data.AuctionRepository
 import com.harsh.desicrics.data.CityRepository
 import com.harsh.desicrics.data.AuthRepository
+import com.harsh.desicrics.data.OnboardingProgress
+import com.harsh.desicrics.data.ProfileCache
+import com.harsh.desicrics.data.SignInAuth
 import com.harsh.desicrics.data.CommunityRepository
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.data.SocialRepository
@@ -49,7 +52,7 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.KoinAppDeclaration
-import org.koin.dsl.bind
+import org.koin.dsl.binds
 import org.koin.dsl.module
 
 /** Needs an `ApiConfig` and an `AppInfo` from the platform module (Android: BuildConfig, iOS: Swift). */
@@ -71,7 +74,7 @@ val dataModule = module {
             }
         }
     }
-    singleOf(::AuthRepository) bind IdTokenProvider::class
+    singleOf(::AuthRepository) binds arrayOf(IdTokenProvider::class, SignInAuth::class)
     singleOf(::DesiCricsApi)
     singleOf(::UserRepository)
     singleOf(::MatchRepository)
@@ -84,6 +87,8 @@ val dataModule = module {
     singleOf(::CityRepository)
     single { ThemePreference(Settings()) }
     single { ModePreference(Settings()) }
+    single { ProfileCache(Settings()) }
+    single { OnboardingProgress(Settings()) }
 }
 
 val viewModelModule = module {

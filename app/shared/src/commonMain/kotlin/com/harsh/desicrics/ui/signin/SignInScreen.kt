@@ -96,6 +96,8 @@ import com.harsh.desicrics.resources.signin_email_label
 import com.harsh.desicrics.resources.signin_email_placeholder
 import com.harsh.desicrics.resources.signin_email_submit
 import com.harsh.desicrics.resources.signin_email_title
+import com.harsh.desicrics.resources.signin_forgot_password
+import com.harsh.desicrics.resources.signin_reset_sent
 import com.harsh.desicrics.resources.signin_password_hide
 import com.harsh.desicrics.resources.signin_password_hint
 import com.harsh.desicrics.resources.signin_password_label
@@ -137,6 +139,7 @@ class SignInActions(
     val onPasswordChange: (String) -> Unit = {},
     val onSubmitEmail: () -> Unit = {},
     val onCloseEmail: () -> Unit = {},
+    val onForgotPassword: () -> Unit = {},
 )
 
 /** The card's rounded top, drawn over the green so the two read as one sheet. */
@@ -172,6 +175,7 @@ fun SignInScreen(viewModel: SignInViewModel = koinViewModel()) {
             onPasswordChange = viewModel::updatePassword,
             onSubmitEmail = viewModel::submitEmail,
             onCloseEmail = viewModel::closeEmail,
+            onForgotPassword = viewModel::sendPasswordReset,
         ),
     )
 }
@@ -456,6 +460,11 @@ private fun EmailStep(state: SignInUiState, actions: SignInActions) {
                     newPassword = creating,
                     onDone = submit,
                 )
+                if (!creating) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        LinkButton(Res.string.signin_forgot_password, enabled, actions.onForgotPassword)
+                    }
+                }
                 Feedback(state)
             }
         }
@@ -573,6 +582,7 @@ private fun Feedback(state: SignInUiState) {
     state.message?.let { message ->
         val text = when (message) {
             is SignInMessage.CodeSent -> stringResource(Res.string.signin_code_sent, message.phoneNumber)
+            is SignInMessage.ResetSent -> stringResource(Res.string.signin_reset_sent, message.email)
         }
         Text(text, style = DesiTheme.type.body, color = colors.brand)
     }
@@ -607,6 +617,14 @@ private fun SignInSocialOnlyPreview() = SignInPreview(SignInUiState(), phoneEnab
 @Composable
 private fun SignInEmailPreview() =
     SignInPreview(SignInUiState(emailMode = EmailMode.SIGN_IN, email = "rohan@example.com"), phoneEnabled = false)
+
+@Preview
+@Composable
+private fun SignInResetSentPreview() = SignInPreview(
+    SignInUiState(emailMode = EmailMode.SIGN_IN, email = "rohan@example.com", message = SignInMessage.ResetSent("rohan@example.com")),
+    darkTheme = true,
+    phoneEnabled = false,
+)
 
 @Preview
 @Composable

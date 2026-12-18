@@ -34,7 +34,7 @@ flowchart LR
 | Layer | Choice | Notes |
 |---|---|---|
 | Android UI | Jetpack Compose, Material 3 + `DesiTheme`, Navigation 3 | Single activity, edge-to-edge, min SDK 26. The back stack is a list of `@Serializable` `NavKey` routes (`navigation/AppNavigation.kt`); each entry gets its own saved state and ViewModels. Sign-in and onboarding sit outside it, driven by the session |
-| Android data | Ktor client, DataStore, Koin, Coil 3 | No local database: scoring is online, and each ball is saved on the server before the next |
+| Android data | Ktor client, DataStore, Koin, Coil 3 | No local database: scoring is online, and each ball is saved on the server before the next. The signed-in profile is kept in local settings so the app opens without a connection (`ProfileCache`) |
 | Shared | `core`: `DeliveryRules`, DTOs, validation | The same code checks a ball on the device and on the server |
 | Server | Ktor 3, Exposed, Postgres (H2 for tests; CI also runs them on Postgres via `TEST_POSTGRES_URL`), Flyway | All scoring rules and permission checks live here. Database chosen by `DATABASE_URL` |
 | Auth | Firebase Auth on device, Firebase Admin SDK token check on the server | Phone OTP and Google sign-in |
