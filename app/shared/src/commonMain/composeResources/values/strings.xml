@@ -964,6 +964,9 @@
     <string name="tournament_organisers">Organisers: %1$s</string>
     <string name="stage_league">League</string>
     <string name="stage_round">Round %1$d</string>
+    <string name="fixtures_matchday">Matchday %1$d</string>
+    <string name="tournament_byes_title">Bye to the next round</string>
+    <string name="fixtures_group_matchday">Group %1$s · Matchday %2$d</string>
     <string name="stage_quarterfinal">Quarter-final</string>
     <string name="stage_semifinal">Semi-final</string>
     <string name="stage_final">Final</string>

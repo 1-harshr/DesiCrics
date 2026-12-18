@@ -87,6 +87,13 @@ class TournamentEngineTest {
     }
 
     @Test
+    fun byesAreTheTopSeedsOfAnUnevenKnockout() {
+        assertEquals(listOf("t1", "t2", "t3"), TournamentEngine.byes(tournament(TournamentFormat.KNOCKOUT, teams = 5)).map { it.teamId })
+        assertTrue(TournamentEngine.byes(tournament(TournamentFormat.KNOCKOUT, teams = 8)).isEmpty())
+        assertTrue(TournamentEngine.byes(tournament(TournamentFormat.ROUND_ROBIN, teams = 5)).isEmpty())
+    }
+
+    @Test
     fun aTiedKnockoutGoesToTheHigherSeed() {
         val cup = tournament(TournamentFormat.KNOCKOUT, teams = 2)
         val played = run(cup) { _, _ -> null }
