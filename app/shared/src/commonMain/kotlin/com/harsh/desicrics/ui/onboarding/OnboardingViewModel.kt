@@ -10,6 +10,7 @@ import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.TeamSummary
+import com.harsh.desicrics.ui.teams.attempt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,8 @@ data class OnboardingUiState(
     val teamQuery: String = "",
     val teamResults: List<TeamSummary>? = null,
     val searchingTeams: Boolean = false,
+    /** The team search didn't reach the server, so no results doesn't mean there's no such team. */
+    val teamSearchFailed: Boolean = false,
     /** Teams asked to join here, waiting for an admin. */
     val requestedTeams: Set<String> = emptySet(),
     /** Asking to join failed, usually for want of a connection. */
@@ -164,14 +167,14 @@ class OnboardingViewModel(
         _state.update { it.copy(teamQuery = query) }
         searchJob?.cancel()
         if (query.trim().length < MIN_QUERY) {
-            _state.update { it.copy(teamResults = null, searchingTeams = false) }
+            _state.update { it.copy(teamResults = null, searchingTeams = false, teamSearchFailed = false) }
             return
         }
         searchJob = viewModelScope.launch {
-            _state.update { it.copy(searchingTeams = true) }
+            _state.update { it.copy(searchingTeams = true, teamSearchFailed = false) }
             delay(SEARCH_DELAY_MS)
-            val results = runCatching { teams.searchTeams(query.trim()) }.getOrDefault(emptyList())
-            _state.update { it.copy(teamResults = results, searchingTeams = false) }
+            val result = attempt { teams.searchTeams(query.trim()) }
+            _state.update { it.copy(teamResults = result.getOrDefault(emptyList()), searchingTeams = false, teamSearchFailed = result.isFailure) }
         }
     }
 

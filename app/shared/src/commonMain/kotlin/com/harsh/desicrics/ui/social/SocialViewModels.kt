@@ -15,7 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class SearchUiState(val query: String = "", val results: SearchResults = SearchResults(), val searching: Boolean = false)
+data class SearchUiState(
+    val query: String = "",
+    val results: SearchResults = SearchResults(),
+    val searching: Boolean = false,
+    /** The last search didn't reach the server, so an empty [results] says nothing about what exists. */
+    val failed: Boolean = false,
+)
 
 class SearchViewModel(private val repository: SocialRepository) : ViewModel() {
     private val _state = MutableStateFlow(SearchUiState())
@@ -27,16 +33,21 @@ class SearchViewModel(private val repository: SocialRepository) : ViewModel() {
         _state.update { it.copy(query = query) }
         job?.cancel()
         if (query.trim().length < 2) {
-            _state.update { it.copy(results = SearchResults(), searching = false) }
+            _state.update { it.copy(results = SearchResults(), searching = false, failed = false) }
             return
         }
         job = viewModelScope.launch {
-            _state.update { it.copy(searching = true) }
+            _state.update { it.copy(searching = true, failed = false) }
             delay(300)
-            val results = attempt { repository.search(query) }.getOrDefault(SearchResults())
-            _state.update { it.copy(results = results, searching = false) }
+            attempt { repository.search(query) }.fold(
+                onSuccess = { results -> _state.update { it.copy(results = results, searching = false) } },
+                onFailure = { _state.update { it.copy(results = SearchResults(), searching = false, failed = true) } },
+            )
         }
     }
+
+    /** Runs the same search again after it failed. */
+    fun retry() = search(_state.value.query)
 }
 
 data class NotificationsUiState(val loading: Boolean = true, val notifications: List<Notification> = emptyList(), val loadFailed: Boolean = false)

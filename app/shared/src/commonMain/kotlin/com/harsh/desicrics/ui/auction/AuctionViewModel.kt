@@ -46,6 +46,8 @@ data class AuctionUiState(
     val searchQuery: String = "",
     val searchResults: List<PlayerSummary> = emptyList(),
     val searching: Boolean = false,
+    /** The player search didn't reach the server, so no results doesn't mean nobody matches. */
+    val searchFailed: Boolean = false,
 ) {
     val isOrganiser: Boolean get() = details?.isOrganiser(myId) == true
 
@@ -165,14 +167,14 @@ class AuctionViewModel(
         _state.update { it.copy(searchQuery = query) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
-            _state.update { it.copy(searchResults = emptyList(), searching = false) }
+            _state.update { it.copy(searchResults = emptyList(), searching = false, searchFailed = false) }
             return
         }
-        _state.update { it.copy(searching = true) }
+        _state.update { it.copy(searching = true, searchFailed = false) }
         searchJob = viewModelScope.launch {
             delay(300)
-            val results = attempt { teams.search(query.trim()) }.getOrDefault(emptyList())
-            _state.update { it.copy(searchResults = results, searching = false) }
+            val result = attempt { teams.search(query.trim()) }
+            _state.update { it.copy(searchResults = result.getOrDefault(emptyList()), searching = false, searchFailed = result.isFailure) }
         }
     }
 

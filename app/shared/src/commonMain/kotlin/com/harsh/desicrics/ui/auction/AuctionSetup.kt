@@ -432,8 +432,12 @@ private fun AddPlayersSheet(state: AuctionUiState, actions: AuctionActions, onDi
         )
         if (state.searchQuery.trim().length >= 2 && !state.searching && state.searchResults.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
-                Icon(painterResource(DesiIcons.Info), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
-                Text(stringResource(Res.string.auction_add_search_empty), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                Icon(painterResource(if (state.searchFailed) DesiIcons.CloudOff else DesiIcons.Info), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
+                Text(
+                    stringResource(if (state.searchFailed) Res.string.common_search_failed else Res.string.auction_add_search_empty),
+                    style = DesiTheme.type.caption,
+                    color = DesiTheme.colors.muted,
+                )
             }
         }
         Column {
