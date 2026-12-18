@@ -354,7 +354,9 @@ private fun TeamStep(state: OnboardingUiState, actions: OnboardingActions, joinC
                     divider = i > 0,
                 )
             }
-            if (noMatch) {
+            if (noMatch && state.teamSearchFailed) {
+                ListRow(stringResource(Res.string.common_search_failed), leading = { IconTile(DesiIcons.CloudOff) })
+            } else if (noMatch) {
                 ListRow(stringResource(Res.string.onboarding_team_none, query), leading = { IconTile(DesiIcons.SearchOff) })
             }
             ListRow(

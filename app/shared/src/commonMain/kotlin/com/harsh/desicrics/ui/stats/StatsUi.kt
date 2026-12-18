@@ -349,6 +349,7 @@ fun CompareScreen(profileId: String, name: String, onBack: () -> Unit, viewModel
                 )
             }
             if (state.results.isNotEmpty()) item { PlayerList(state.results) { viewModel.pick(it) } }
+            if (state.searchFailed) item { ErrorBanner(stringResource(Res.string.common_search_failed)) }
             val pair = state.stats
             val other = state.other
             if (other != null) {

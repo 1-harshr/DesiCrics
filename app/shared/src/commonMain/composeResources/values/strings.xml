@@ -117,6 +117,10 @@
     <string name="profile_bowling_orthodox">Orthodox</string>
     <string name="profile_bowling_wrist_spin">Wrist spin</string>
     <string name="profile_save">Save</string>
+    <string name="profile_saved">Saved</string>
+    <string name="profile_discard_title">Discard your changes?</string>
+    <string name="profile_discard_body">What you've changed here won't be saved.</string>
+    <string name="profile_discard">Discard</string>
     <string name="profile_finish_setup">Let's play</string>
     <string name="profile_error_name_missing">Please enter your name</string>
     <string name="profile_error_name_too_long">That name is too long</string>
@@ -1200,6 +1204,7 @@
     <string name="tournament_pending_short">Pending</string>
     <string name="table_qualify">Through to the next round</string>
     <string name="notifications_empty_title">You're all caught up</string>
+    <string name="notifications_empty_find">Find teams and players to follow</string>
     <string name="setup_lineup">Lineup</string>
     <string name="setup_saved_team">Saved team</string>
     <string name="setup_captain_tag">C</string>
@@ -1218,12 +1223,15 @@
     <string name="error_connection_body">Check that you're online, then try again. Nothing you've entered is lost.</string>
     <string name="error_team_title">This team didn't load</string>
     <string name="error_player_title">This player didn't load</string>
+    <string name="error_profile_title">Your profile didn't load</string>
     <string name="error_tournament_title">This tournament didn't load</string>
     <string name="error_match_title">This match didn't load</string>
     <string name="error_match_missing_title">This match isn't here</string>
     <string name="error_teams_title">Your teams didn't load</string>
     <string name="error_tournaments_title">Tournaments didn't load</string>
     <string name="error_notifications_title">Notifications didn't load</string>
+    <string name="error_search_title">Couldn't search right now</string>
+    <string name="common_search_failed">Couldn't search. Check that you're online, then try again.</string>
     <string name="error_stats_title">Stats didn't load</string>
     <string name="error_community_title">This didn't load</string>
     <string name="error_feed_title">Matches didn't load</string>

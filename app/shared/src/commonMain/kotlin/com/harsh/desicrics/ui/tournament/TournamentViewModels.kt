@@ -46,8 +46,24 @@ class TournamentsViewModel(city: String, private val repository: TournamentRepos
     val state: StateFlow<TournamentsUiState> = _state
     private var openJob: Job? = null
 
+    /** The profile's city, which the search follows until the user types another. */
+    private var profileCity = city
+
     init {
         retry()
+    }
+
+    /**
+     * The profile's city changed (the tab outlives Edit profile): look there instead, unless the user has
+     * typed another city to look in.
+     */
+    fun followProfileCity(city: String) {
+        if (city == profileCity) return
+        val typedAnother = _state.value.city.trim() != profileCity.trim()
+        profileCity = city
+        if (typedAnother) return
+        _state.update { it.copy(city = city) }
+        loadOpen()
     }
 
     /** Loads the list, first time and after a failure. */

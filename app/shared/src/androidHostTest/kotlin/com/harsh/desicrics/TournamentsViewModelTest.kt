@@ -50,7 +50,10 @@ class TournamentsViewModelTest {
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
 
-    private fun viewModel(): TournamentsViewModel {
+    /** The city of each open-tournaments request, in order. */
+    private val openCities = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    private fun viewModel(city: String = ""): TournamentsViewModel {
         val mine = mutableListOf<TournamentSummary>()
         val http = HttpClient(MockEngine { request ->
             val path = request.url.encodedPath
@@ -60,13 +63,17 @@ class TournamentsViewModelTest {
                     mine += TournamentSummary(t.id, t.name, "", t.format, 0, isOrganiser = true)
                     respond(json.encodeToString(TournamentDetails.serializer(), TournamentDetails(t)), HttpStatusCode.OK, jsonHeaders)
                 }
+                path == "/tournaments/open" -> {
+                    openCities += request.url.parameters["city"].orEmpty()
+                    respond("[]", HttpStatusCode.OK, jsonHeaders)
+                }
                 path == "/tournaments/mine" ->
                     respond(json.encodeToString(ListSerializer(TournamentSummary.serializer()), mine.toList()), HttpStatusCode.OK, jsonHeaders)
                 else -> respond("[]", HttpStatusCode.OK, jsonHeaders)
             }
         }) { install(ContentNegotiation) { json(json) } }
         val config = ApiConfig("http://test")
-        return TournamentsViewModel("", TournamentRepository(DesiCricsApi(http, { null }, config), config, Analytics.None))
+        return TournamentsViewModel(city, TournamentRepository(DesiCricsApi(http, { null }, config), config, Analytics.None))
     }
 
     private suspend fun TournamentsViewModel.awaitState(check: (TournamentsUiState) -> Boolean) =
@@ -90,5 +97,23 @@ class TournamentsViewModelTest {
         vm.awaitState { !it.loading }
         vm.refresh(pulled = true)
         vm.awaitState { !it.refreshing }
+    }
+
+    @Test
+    fun openTournamentsFollowANewProfileCity() = runTest {
+        val vm = viewModel(city = "Pune")
+        vm.awaitState { !it.loading }
+        vm.followProfileCity("Mumbai")
+        assertEquals("Mumbai", vm.state.value.city)
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (openCities.lastOrNull() != "Mumbai") kotlinx.coroutines.delay(10) } }
+    }
+
+    @Test
+    fun aCityTheUserTypedStaysWhenTheProfileCityChanges() = runTest {
+        val vm = viewModel(city = "Pune")
+        vm.awaitState { !it.loading }
+        vm.setCity("Nashik")
+        vm.followProfileCity("Mumbai")
+        assertEquals("Nashik", vm.state.value.city)
     }
 }

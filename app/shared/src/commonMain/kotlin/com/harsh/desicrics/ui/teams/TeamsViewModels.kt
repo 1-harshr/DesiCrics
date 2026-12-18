@@ -170,6 +170,8 @@ data class TeamUiState(
     val searchQuery: String = "",
     val searchResults: List<PlayerSummary> = emptyList(),
     val searching: Boolean = false,
+    /** The player search didn't reach the server, so no results doesn't mean nobody matches. */
+    val searchFailed: Boolean = false,
     /** Players added from search whose add is still on its way, so their row shows added straight away. */
     val adding: Set<String> = emptySet(),
     /** The caller's other teams, to compare records against. */
@@ -247,14 +249,14 @@ class TeamViewModel(
         _state.update { it.copy(searchQuery = query) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
-            _state.update { it.copy(searchResults = emptyList(), searching = false) }
+            _state.update { it.copy(searchResults = emptyList(), searching = false, searchFailed = false) }
             return
         }
         searchJob = viewModelScope.launch {
-            _state.update { it.copy(searching = true) }
+            _state.update { it.copy(searching = true, searchFailed = false) }
             delay(300)
-            val results = attempt { repository.search(query) }.getOrDefault(emptyList())
-            _state.update { it.copy(searchResults = results, searching = false) }
+            val result = attempt { repository.search(query) }
+            _state.update { it.copy(searchResults = result.getOrDefault(emptyList()), searching = false, searchFailed = result.isFailure) }
         }
     }
 
