@@ -167,6 +167,46 @@ class TeamsTest {
     }
 
     @Test
+    fun aRequestClearsHoweverThePlayerGetsIn() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        client.setUpProfile("kabir", name = "Kabir")
+        val team = client.createTeam("asha")
+        val requests = "/teams/${team.id}/join-requests"
+        client.post(requests) { bearerAuth("test-dev") }
+        client.post(requests) { bearerAuth("test-kabir") }
+
+        // An admin adds Dev from search.
+        val added = client.post("/teams/${team.id}/members") { bearerAuth("test-asha"); jsonBody(AddMemberRequest(profileId = "dev")) }.body<SavedTeam>()
+        assertEquals(listOf("kabir"), added.joinRequests.map { it.profileId })
+
+        // Kabir claims the placeholder an admin made for him.
+        val code = client.post("/teams/${team.id}/members") {
+            bearerAuth("test-asha")
+            jsonBody(AddMemberRequest(placeholderName = "Kabir"))
+        }.body<SavedTeam>().members.single { it.player.isPlaceholder }.claimCode!!
+        client.post("/players/claim") { bearerAuth("test-kabir"); jsonBody(ClaimRequest(code = code)) }
+        val after = client.team("asha", team.id)
+        assertTrue(after.joinRequests.isEmpty())
+        assertEquals(TeamRole.MEMBER, after.roleOf("kabir"))
+    }
+
+    @Test
+    fun askingAgainAfterTakingItBackDoesntTellTheAdminsTwice() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val team = client.createTeam("asha")
+        val requests = "/teams/${team.id}/join-requests"
+        client.post(requests) { bearerAuth("test-dev") }
+        client.delete(requests) { bearerAuth("test-dev") }
+        val again = client.post(requests) { bearerAuth("test-dev") }.body<SavedTeam>()
+        assertTrue(again.requested)
+        assertEquals(listOf("dev"), client.team("asha", team.id).joinRequests.map { it.profileId })
+        val inbox = client.get("/notifications") { bearerAuth("test-asha") }.body<List<Notification>>()
+        assertEquals(1, inbox.count { it.kind == NotificationKind.TEAM_JOIN_REQUEST })
+    }
+
+    @Test
     fun adminsAddPlayersBySearchOrAsPlaceholders() = apiTest { client ->
         client.setUpProfile("asha")
         client.setUpProfile("dev", name = "Dev Patel", phone = "9123456789")
