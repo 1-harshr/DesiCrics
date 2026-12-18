@@ -32,6 +32,9 @@ data class Match(
         get() = if (tossDecision == TossDecision.BAT) tossWinner else tossWinner.other
 
     fun team(side: TeamSide): Team = if (side == TeamSide.A) teamA else teamB
+
+    /** A scheduled match whose start time has gone by without it starting. */
+    fun isOverdue(now: Long): Boolean = status == MatchStatus.SCHEDULED && scheduledAt != null && scheduledAt < now
 }
 
 /** One side of a match. [teamId] links it to a [SavedTeam] when the match was started from one. */

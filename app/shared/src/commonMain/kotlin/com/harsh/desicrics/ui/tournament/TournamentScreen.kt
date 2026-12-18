@@ -5,6 +5,7 @@ import com.harsh.desicrics.designsystem.component.ErrorState
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -50,7 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -109,7 +111,7 @@ import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.pickerMoment
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dateLabel
 import com.harsh.desicrics.ui.text.oversText
 import com.harsh.desicrics.util.format2
 import com.harsh.desicrics.util.nowMillis
@@ -487,15 +489,14 @@ private fun ColumnScope.Fixtures(
                     )
                 }
             }
-            if (match.status == MatchStatus.SCHEDULED) {
+            // The card already shows the time once there is one; this row is for organisers to set it.
+            if (match.status == MatchStatus.SCHEDULED && (isOrganiser || match.scheduledAt == null)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
-                    Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
-                    Text(
-                        match.scheduledAt?.let { formatDayAndTime(it) } ?: stringResource(Res.string.fixture_not_scheduled),
-                        style = DesiTheme.type.caption,
-                        color = DesiTheme.colors.muted,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (match.scheduledAt == null) {
+                        Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
+                        Text(stringResource(Res.string.fixture_not_scheduled), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (isOrganiser) {
                         TextButton(onClick = { onSchedule(match) }) {
                             Text(stringResource(Res.string.fixture_reschedule), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
@@ -750,21 +751,61 @@ private fun AddFixtureSheet(teams: List<TournamentTeam>, onAdd: (String, String)
     }
 }
 
-/** A day and a time for a fixture, in the phone's time zone. */
+/**
+ * A day and a time for a match, in the phone's time zone: the day first, then the time typed in. Past days
+ * can't be picked, and neither can a time today that has gone by. The time is typed rather than dialled, so
+ * scrolling the sheet can't move it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleSheet(scheduledAt: Long?, onSave: (Long?) -> Unit, onDismiss: () -> Unit) {
-    // Start from the fixture's own day and time, so changing just one keeps the other.
+    val today = remember { pickerMoment(nowMillis()).dayUtcMillis }
+    // Start from the match's own day and time, so changing just one keeps the other; a day gone by starts empty.
     val current = scheduledAt?.let(::pickerMoment)
-    val date = rememberDatePickerState(initialSelectedDateMillis = current?.dayUtcMillis)
+    val date = rememberDatePickerState(
+        initialSelectedDateMillis = current?.dayUtcMillis?.takeIf { it >= today },
+        selectableDates = remember(today) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= today
+            }
+        },
+    )
     val time = rememberTimePickerState(initialHour = current?.hour ?: 9, initialMinute = current?.minute ?: 0)
+    var pickingTime by rememberSaveable { mutableStateOf(false) }
+    val day = date.selectedDateMillis
     DesiSheet(stringResource(Res.string.fixture_reschedule), onDismiss) {
-        DatePicker(date, title = null, headline = null, showModeToggle = false)
-        TimePicker(time)
+        if (!pickingTime || day == null) {
+            DatePicker(date, title = null, headline = null, showModeToggle = false)
+            PrimaryButton(
+                stringResource(Res.string.schedule_pick_time),
+                onClick = { pickingTime = true },
+                enabled = day != null,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = DesiIcons.ChevronRight,
+            )
+            return@DesiSheet
+        }
+        ListCard {
+            ListRow(
+                title = stringResource(Res.string.schedule_day),
+                subtitle = dateLabel(epochMillisAt(day, 12, 0)),
+                leading = { IconTile(DesiIcons.Calendar) },
+                trailing = {
+                    TextButton(onClick = { pickingTime = false }) {
+                        Text(stringResource(Res.string.schedule_change_day), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
+                    }
+                },
+                onClick = { pickingTime = false },
+            )
+        }
+        TimeInput(time, Modifier.align(Alignment.CenterHorizontally))
+        val at = epochMillisAt(day, time.hour, time.minute)
+        val gone = at < nowMillis()
+        if (gone) Text(stringResource(Res.string.schedule_time_passed), style = DesiTheme.type.caption, color = DesiTheme.colors.event.wicket)
         PrimaryButton(
             stringResource(Res.string.teams_save_action),
-            onClick = { date.selectedDateMillis?.let { onSave(epochMillisAt(it, time.hour, time.minute)) } },
-            enabled = date.selectedDateMillis != null,
+            onClick = { onSave(at) },
+            enabled = !gone,
             modifier = Modifier.fillMaxWidth(),
         )
     }
