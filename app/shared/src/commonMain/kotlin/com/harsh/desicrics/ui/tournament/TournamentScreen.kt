@@ -138,6 +138,8 @@ internal sealed interface TournamentSheet {
     /** Share the link or a poster. */
     data object Share : TournamentSheet
     data object Posters : TournamentSheet
+    /** Asks before an action that's hard to take back. */
+    data class Confirm(val action: TournamentConfirm) : TournamentSheet
 }
 
 @Composable
@@ -177,7 +179,7 @@ fun TournamentScreen(
         onOpenMatch = onOpenMatch,
         onOpenPlayer = onOpenPlayer,
         onSheet = { sheet = it },
-        onStart = viewModel::start,
+        onStart = { sheet = TournamentSheet.Confirm(TournamentConfirm.Start) },
         onReview = viewModel::review,
         onLeaderboard = onLeaderboard,
         onOpenTeam = onOpenTeam,
@@ -290,6 +292,20 @@ fun TournamentScreen(
         TournamentSheet.Posters -> state.details?.let { details ->
             ShareStudio(remember(details) { tournamentShareContents(details) }, onDismiss = close, title = stringResource(Res.string.poster_studio_title))
         }
+        is TournamentSheet.Confirm -> TournamentConfirmSheet(
+            current.action,
+            state,
+            onConfirm = {
+                when (val action = current.action) {
+                    TournamentConfirm.Start -> viewModel.start(close)
+                    is TournamentConfirm.RemovePlayer -> viewModel.removePlayer(action.entry.player.profileId, close)
+                    is TournamentConfirm.RemoveTeam -> viewModel.review(action.team.teamId, confirm = false, onDone = close)
+                    is TournamentConfirm.WithdrawTeam -> viewModel.withdrawTeam(action.team.teamId, close)
+                    TournamentConfirm.Leave -> viewModel.leave(close)
+                }
+            },
+            onDismiss = close,
+        )
     }
 }
 
@@ -369,7 +385,7 @@ internal fun TournamentContent(
             }
         }
         if (state.actionFailed) ErrorBanner(stringResource(Res.string.tournament_action_failed))
-        EntryCard(state, entry, onEnterTeam = { onSheet(TournamentSheet.EnterTeam) })
+        EntryCard(state, entry, onEnterTeam = { onSheet(TournamentSheet.EnterTeam) }, onLeave = { onSheet(TournamentSheet.Confirm(TournamentConfirm.Leave)) })
         if (state.auction != null || (state.isOrganiser && !t.started)) AuctionCard(
             state.auction, state.myId, state.isOrganiser, state.auctionSaving, onAuction, onAskAuction,
             canAsk = !t.takesPlayers(nowMillis()) && state.myEntry == null,
@@ -399,7 +415,7 @@ internal fun TournamentContent(
                 TournamentTab.TABLE -> details.tables.forEachIndexed { group, table ->
                     PointsTable(table, if (details.tables.size > 1) group else null, t.advance) { fixtureTeam = it; tab = TournamentTab.FIXTURES }
                 }
-                TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam, entry.withdrawTeam)
+                TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam)
                 TournamentTab.PLAYERS -> Players(state, onSheet, entry, onOpenPlayer)
                 TournamentTab.STATS -> {
                     details.playerOfTournament?.let { best -> PlayerOfTournament(best, decided = details.championId != null, onOpenPlayer) }
@@ -572,7 +588,6 @@ private fun ColumnScope.Teams(
     onStart: () -> Unit,
     onReview: (String, Boolean) -> Unit,
     onOpenTeam: (String) -> Unit,
-    onWithdraw: (String) -> Unit,
 ) {
     val t = state.details?.tournament ?: return
     if (state.isOrganiser && !t.started) {
@@ -602,7 +617,8 @@ private fun ColumnScope.Teams(
                 onReview,
                 divider = index > 0,
                 onClick = { onOpenTeam(team.teamId) },
-                onWithdraw = if (canWithdraw) ({ onWithdraw(team.teamId) }) else null,
+                onWithdraw = if (canWithdraw) ({ onSheet(TournamentSheet.Confirm(TournamentConfirm.WithdrawTeam(team))) }) else null,
+                onRemove = { onSheet(TournamentSheet.Confirm(TournamentConfirm.RemoveTeam(team))) },
             )
         }
     }
@@ -635,6 +651,7 @@ private fun EntryRow(
     divider: Boolean,
     onClick: () -> Unit,
     onWithdraw: (() -> Unit)? = null,
+    onRemove: () -> Unit = {},
 ) {
     val pending = team.status == EntryStatus.PENDING
     val invited = team.status == EntryStatus.INVITED
@@ -671,8 +688,8 @@ private fun EntryRow(
                     Text(stringResource(Res.string.tournament_confirm), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
                 }
             } else if (canReview) {
-                // Before the start, organisers can take out a team they confirmed.
-                TextButton(onClick = { onReview(team.teamId, false) }) {
+                // Before the start, organisers can take out a team they confirmed, after a check.
+                TextButton(onClick = onRemove) {
                     Text(stringResource(Res.string.tournament_remove), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                 }
             } else if (pending) {
