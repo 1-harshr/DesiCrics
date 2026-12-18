@@ -202,6 +202,9 @@ class TournamentPosterScreenshotTest {
         assertEquals(listOf("announcement"), tournamentShareContents(announced).map { it.key })
         assertEquals(listOf("fixtures", "table", "announcement"), tournamentShareContents(league).map { it.key })
         assertEquals(listOf("fixtures", "bracket", "announcement"), tournamentShareContents(knockoutLive).map { it.key })
+        // An MVP leader mid-tournament isn't player of the tournament yet.
+        val leader = knockoutLive.copy(playerOfTournament = knockout.playerOfTournament)
+        assertEquals(listOf("fixtures", "bracket", "announcement"), tournamentShareContents(leader).map { it.key })
         assertEquals(listOf("player-of-tournament", "bracket", "announcement"), tournamentShareContents(knockout).map { it.key })
         // Six fixtures: matchday cards and versus tiles take four a page (so two pages of three), the lists six.
         assertEquals(mapOf("matchday" to 2, "broadcast" to 1, "minimal" to 1, "versus" to 2), content(league, "fixtures").pages())

@@ -323,7 +323,9 @@ function Stats({ details }: { details: TournamentDetails }) {
             <Icon name="star" />
           </span>
           <div className={styles.bestText}>
-            <div className={styles.bestLabel}>{s("tournament_player_of_tournament_title")}</div>
+            <div className={styles.bestLabel}>
+              {s(details.championId ? "tournament_player_of_tournament_title" : "tournament_mvp_leader_title")}
+            </div>
             <div className="title-md">{best.name}</div>
             {best.team && <div className="caption muted">{best.team}</div>}
           </div>

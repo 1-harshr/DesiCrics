@@ -40,9 +40,10 @@ fun tournamentShareContents(details: TournamentDetails, zone: TimeZone = TimeZon
     val fixtures = nextMatchday(details.fixtures, zone)?.let { FixturesShare(details.tournament, it) }
     val table = TableShare(details).takeIf { it.lines.isNotEmpty() }
     val bracket = bracketRounds(details).takeIf { it.isNotEmpty() }?.let { BracketShare(details, it) }
-    val player = details.playerOfTournament?.let { PlayerOfTournamentShare(details, it) }
+    // Nobody is player of the tournament until it's decided.
+    val player = details.playerOfTournament?.takeIf { details.championId != null }?.let { PlayerOfTournamentShare(details, it) }
     return if (details.championId != null) listOfNotNull(player, bracket, table, fixtures, announcement)
-    else listOfNotNull(fixtures, table, bracket, player, announcement)
+    else listOfNotNull(fixtures, table, bracket, announcement)
 }
 
 /**

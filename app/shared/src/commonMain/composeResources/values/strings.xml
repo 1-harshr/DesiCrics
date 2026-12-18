@@ -1197,6 +1197,7 @@
     <string name="tournament_eyebrow">Tournament</string>
     <string name="tournament_stat_played">Played</string>
     <string name="tournament_player_of_tournament_title">Player of the tournament</string>
+    <string name="tournament_mvp_leader_title">MVP leader so far</string>
     <string name="tournament_pending_short">Pending</string>
     <string name="table_qualify">Through to the next round</string>
     <string name="notifications_empty_title">You're all caught up</string>
