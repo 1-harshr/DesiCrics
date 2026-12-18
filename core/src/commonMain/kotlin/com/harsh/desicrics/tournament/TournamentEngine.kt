@@ -60,7 +60,7 @@ object TournamentEngine {
         return when (tournament.format) {
             TournamentFormat.KNOCKOUT -> {
                 // Top seeds who had byes join the winners of round 1.
-                val byes = if (round == 1) teams.take(byeCount(teams.size)) else emptyList()
+                val byes = if (round == 1) byes(tournament) else emptyList()
                 knockoutRound(round + 1, (byes + latest.map { winner(tournament, it) }).sortedBy { it.seed })
             }
             TournamentFormat.ROUND_ROBIN, TournamentFormat.GROUPS_KNOCKOUT, TournamentFormat.BOX_LEAGUE -> {
@@ -85,6 +85,28 @@ object TournamentEngine {
                 else listOf(PlannedFixture(Stage.MATCH, round + 1, 1, teams[0].teamId, teams[1].teamId))
             TournamentFormat.CUSTOM -> emptyList()
         }
+    }
+
+    /**
+     * The top seeds who skip a knockout's first round, best first. Empty for other formats or a full
+     * bracket (2, 4, 8… teams).
+     */
+    fun byes(tournament: Tournament): List<TournamentTeam> {
+        if (tournament.format != TournamentFormat.KNOCKOUT) return emptyList()
+        val teams = tournament.confirmedTeams.sortedBy { it.seed }
+        return teams.take(byeCount(teams.size))
+    }
+
+    /**
+     * The fixtures [nextRound] made after [match]'s round, which a different result there could change: every
+     * later round except the league itself, which [firstRound] made up front. If [match] is reopened, these go
+     * (while none has started) and are made again when it finishes. Custom tournaments' fixtures are the
+     * organiser's own, so none.
+     */
+    fun madeAfter(tournament: Tournament, fixtures: List<Match>, match: Match): List<Match> {
+        val round = match.fixture?.round ?: return emptyList()
+        if (tournament.format == TournamentFormat.CUSTOM) return emptyList()
+        return fixtures.filter { it.id != match.id && it.fixture != null && it.fixture.round > round && it.fixture.stage != Stage.LEAGUE }
     }
 
     /** The winner's team ID once the tournament is decided, else null. Custom tournaments have none. */
@@ -236,6 +258,17 @@ object TournamentEngine {
 
     private fun lossCounts(tournament: Tournament, fixtures: List<Match>): Map<String, Int> =
         fixtures.filter { it.status == MatchStatus.COMPLETED }.mapNotNull { loser(tournament, it)?.teamId }.groupingBy { it }.eachCount()
+
+    /**
+     * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off
+     * goes to the higher seed), so the app can say why. Null when someone won, or the fixture isn't one.
+     */
+    fun throughOnSeed(tournament: Tournament, match: Match): TournamentTeam? {
+        val stage = match.fixture?.stage ?: return null
+        if (tournament.format == TournamentFormat.CUSTOM || !stage.isKnockout) return null
+        if (match.status != MatchStatus.COMPLETED || match.result == null || match.result.winner != null) return null
+        return winner(tournament, match)
+    }
 
     /** Who goes through: the winner, or on a tie or no result the higher seed. */
     fun winner(tournament: Tournament, match: Match): TournamentTeam {

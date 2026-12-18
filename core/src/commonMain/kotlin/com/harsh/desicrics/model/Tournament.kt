@@ -22,7 +22,12 @@ enum class TournamentFormat(val minTeams: Int) {
 }
 
 @Serializable
-enum class Stage { LEAGUE, ROUND, QUARTERFINAL, SEMIFINAL, FINAL, MATCH }
+enum class Stage {
+    LEAGUE, ROUND, QUARTERFINAL, SEMIFINAL, FINAL, MATCH;
+
+    /** A knockout stage, where a tie or no result sends the higher seed through rather than sharing points. */
+    val isKnockout: Boolean get() = this in setOf(ROUND, QUARTERFINAL, SEMIFINAL, FINAL)
+}
 
 /** Where a match sits in a tournament. [round] counts from 1 across the whole tournament; [number] within the round. */
 @Serializable
@@ -142,10 +147,14 @@ data class Tournament(
 ) {
     val confirmedTeams: List<TournamentTeam> get() = teams.filter { it.status == EntryStatus.CONFIRMED }
 
-    /** The fewest confirmed teams it can start with. Best of three takes exactly two. */
+    /**
+     * The fewest confirmed teams it can start with. Best of three takes exactly two. A league needs at least
+     * [advance] teams in every group, so as many go through to the playoffs as were asked for.
+     */
     val teamsNeeded: Int
         get() = when (format) {
-            TournamentFormat.GROUPS_KNOCKOUT -> maxOf(format.minTeams, groups * 2)
+            TournamentFormat.GROUPS_KNOCKOUT -> maxOf(format.minTeams, groups * maxOf(2, advance))
+            TournamentFormat.ROUND_ROBIN -> maxOf(format.minTeams, advance)
             else -> format.minTeams
         }
 

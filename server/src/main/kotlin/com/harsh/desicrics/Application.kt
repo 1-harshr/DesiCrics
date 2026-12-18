@@ -104,6 +104,7 @@ fun Application.module(
     matches.listen(projector)
     // After the projector, so a finished fixture's stats are in before the next round is made.
     matches.listen(tournaments)
+    matches.guardReopen(tournaments::checkReopen)
     launch { projector.backfill() }
     val teams = TeamService(teamStore, players, matchStore, users, notify = notifier::teamNotice)
     val stats = StatsService(statsStore, players, users, teamStore, socialStore)

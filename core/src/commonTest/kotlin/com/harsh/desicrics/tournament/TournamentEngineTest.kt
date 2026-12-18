@@ -87,6 +87,13 @@ class TournamentEngineTest {
     }
 
     @Test
+    fun byesAreTheTopSeedsOfAnUnevenKnockout() {
+        assertEquals(listOf("t1", "t2", "t3"), TournamentEngine.byes(tournament(TournamentFormat.KNOCKOUT, teams = 5)).map { it.teamId })
+        assertTrue(TournamentEngine.byes(tournament(TournamentFormat.KNOCKOUT, teams = 8)).isEmpty())
+        assertTrue(TournamentEngine.byes(tournament(TournamentFormat.ROUND_ROBIN, teams = 5)).isEmpty())
+    }
+
+    @Test
     fun aTiedKnockoutGoesToTheHigherSeed() {
         val cup = tournament(TournamentFormat.KNOCKOUT, teams = 2)
         val played = run(cup) { _, _ -> null }
@@ -164,6 +171,19 @@ class TournamentEngineTest {
     }
 
     @Test
+    fun everyGroupNeedsAsManyTeamsAsGoThrough() {
+        // Two per group from two groups needs four teams; four per group needs eight.
+        assertEquals(4, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 2, advance = 2).teamsNeeded)
+        assertEquals(8, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 2, advance = 4).teamsNeeded)
+        assertEquals(6, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 3, advance = 1).teamsNeeded)
+        assertEquals(3, tournament(TournamentFormat.ROUND_ROBIN, teams = 0, advance = 2).teamsNeeded)
+        assertEquals(4, tournament(TournamentFormat.ROUND_ROBIN, teams = 0, advance = 4).teamsNeeded)
+        // Five teams in two groups (three and two) can't send four from each.
+        assertTrue(!tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 5, groups = 2, advance = 4).canStart)
+        assertTrue(tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 5, groups = 2, advance = 2).canStart)
+    }
+
+    @Test
     fun boxLeagueSendsTheTopFourToSemis() {
         val box = tournament(TournamentFormat.BOX_LEAGUE, teams = 6)
         val played = run(box, favourites)
@@ -238,5 +258,53 @@ class TournamentEngineTest {
             result = MatchResult(null, ending = MatchEnding.ABANDONED, reason = AbandonReason.BAD_LIGHT),
         )
         assertEquals("t1", TournamentEngine.winner(cup, final).teamId)
+    }
+
+    @Test
+    fun reopeningAKnockoutFixtureUnmakesTheRoundsAfterIt() {
+        val cup = tournament(TournamentFormat.KNOCKOUT, teams = 5)
+        val played = run(cup, favourites)
+        val quarter = played.single { it.fixture!!.stage == Stage.QUARTERFINAL }
+        val semi = played.first { it.fixture!!.stage == Stage.SEMIFINAL }
+        assertEquals(played.filter { it.fixture!!.round > 1 }.map { it.id }, TournamentEngine.madeAfter(cup, played, quarter).map { it.id })
+        assertEquals(listOf(Stage.FINAL), TournamentEngine.madeAfter(cup, played, semi).map { it.fixture!!.stage })
+
+        // Without them, finishing the semi again with the other winner makes a new final.
+        val semis = played.filter { it.fixture!!.stage == Stage.SEMIFINAL }
+        val flipped = semis.map { if (it.id == semi.id) it.copy(result = MatchResult(it.result!!.winner!!.other, 10, MarginUnit.RUNS)) else it }
+        val before = played.filter { it.fixture!!.round == 1 } + flipped
+        val final = TournamentEngine.nextRound(cup, before).single()
+        assertEquals(Stage.FINAL, final.stage)
+        assertTrue(semi.teamB.teamId in listOf(final.teamA, final.teamB))
+    }
+
+    @Test
+    fun reopeningALeagueFixtureLeavesTheLeagueButUnmakesThePlayoffs() {
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 8, groups = 2, advance = 2)
+        val played = run(cup, favourites)
+        val firstLeague = played.first { it.fixture!!.stage == Stage.LEAGUE }
+        val after = TournamentEngine.madeAfter(cup, played, firstLeague)
+        assertTrue(after.isNotEmpty() && after.none { it.fixture!!.stage == Stage.LEAGUE })
+        assertEquals(played.count { it.fixture!!.stage != Stage.LEAGUE }, after.size)
+    }
+
+    @Test
+    fun customFixturesAreNeverUnmade() {
+        val custom = tournament(TournamentFormat.CUSTOM, teams = 2)
+        val a = play(PlannedFixture(Stage.MATCH, 1, 1, "t1", "t2")) { x, _ -> x }
+        val b = play(PlannedFixture(Stage.FINAL, 2, 1, "t1", "t2")) { x, _ -> x }
+        assertTrue(TournamentEngine.madeAfter(custom, listOf(a, b), a).isEmpty())
+    }
+
+    @Test
+    fun aKnockoutWithoutAWinnerSaysTheHigherSeedWentThrough() {
+        val cup = tournament(TournamentFormat.KNOCKOUT, teams = 4)
+        val (first, second) = TournamentEngine.firstRound(cup)
+        val rained = play(first) { _, _ -> null }.copy(result = MatchResult(null, ending = MatchEnding.ABANDONED, reason = AbandonReason.RAIN))
+        assertEquals("t1", TournamentEngine.throughOnSeed(cup, rained)?.teamId)
+        // A win needs no explaining, and a league no result is a point each.
+        assertNull(TournamentEngine.throughOnSeed(cup, play(second, favourites)))
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 3)
+        assertNull(TournamentEngine.throughOnSeed(league, play(TournamentEngine.firstRound(league).first()) { _, _ -> null }))
     }
 }

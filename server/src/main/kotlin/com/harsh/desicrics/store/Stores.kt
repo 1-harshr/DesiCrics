@@ -60,6 +60,9 @@ interface MatchStore {
 
     suspend fun setSchedule(matchId: String, scheduledAt: Long?)
 
+    /** Deletes those of [matchIds] that are still scheduled fixtures, nothing played; returns how many went. */
+    suspend fun deleteScheduled(matchIds: Collection<String>): Int
+
     /** Makes [uid] the match's scorer, e.g. the organiser who records a walkover. */
     suspend fun setScorer(matchId: String, uid: String)
 

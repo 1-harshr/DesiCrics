@@ -78,10 +78,16 @@ class MatchService(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val listeners = CopyOnWriteArrayList(listeners)
+    private val reopenGuards = CopyOnWriteArrayList<suspend (Match) -> Unit>()
 
     /** For listeners that need this service themselves, like tournaments advancing a round. */
     fun listen(listener: MatchListener) {
         listeners += listener
+    }
+
+    /** Asked before a finished match is reopened by an undo; a guard refuses by throwing [ApiException]. */
+    fun guardReopen(guard: suspend (Match) -> Unit) {
+        reopenGuards += guard
     }
 
     suspend fun recent(limit: Int): List<Match> = matches.recent(limit.coerceIn(1, 100))
@@ -223,6 +229,7 @@ class MatchService(
         val details = scorersMatch(user, matchId)
         val lastSeq = details.nextSeq - 1
         if (lastSeq < 0) throw ApiException(HttpStatusCode.Conflict, "Nothing to undo")
+        if (details.match.status == MatchStatus.COMPLETED) reopenGuards.forEach { it(details.match) }
         val undone = details.copy(
             deliveries = details.deliveries.filter { it.seq != lastSeq },
             events = details.events.filter { it.seq != lastSeq },
