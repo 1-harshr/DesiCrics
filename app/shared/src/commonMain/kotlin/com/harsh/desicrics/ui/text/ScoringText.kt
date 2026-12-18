@@ -65,7 +65,7 @@ fun matchStatusText(match: Match): String {
     match.result?.let { return resultText(match, it) }
     // A fixture's toss hasn't happened; its stored toss is only a placeholder until it starts.
     if (match.status == MatchStatus.SCHEDULED) {
-        return match.scheduledAt?.let { formatDayAndTime(it) } ?: stringResource(Res.string.fixture_to_play)
+        return match.scheduledAt?.let { dayAndTime(it) } ?: stringResource(Res.string.fixture_to_play)
     }
     val chase = match.innings.getOrNull(1)
     val first = match.innings.firstOrNull()

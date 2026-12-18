@@ -292,7 +292,7 @@ fun NewMatchContent(state: NewMatchFormState, actions: NewMatchActions, initialS
                         )
                         ListCard {
                             ListRow(
-                                title = state.scheduledAt?.let { com.harsh.desicrics.ui.text.formatDayAndTime(it) } ?: stringResource(Res.string.setup_now),
+                                title = state.scheduledAt?.let { com.harsh.desicrics.ui.text.dayAndTime(it) } ?: stringResource(Res.string.setup_now),
                                 subtitle = stringResource(if (state.scheduledAt == null) Res.string.setup_later_hint else Res.string.setup_change_time),
                                 leading = { IconTile(if (state.scheduledAt == null) DesiIcons.Play else DesiIcons.Calendar) },
                                 trailing = if (state.scheduledAt != null) ({

@@ -75,7 +75,7 @@ import com.harsh.desicrics.designsystem.component.HeroIdentity
 import com.harsh.desicrics.designsystem.component.HeroScaffold
 import com.harsh.desicrics.designsystem.component.SectionHeader
 import com.harsh.desicrics.designsystem.icon.DesiIcons
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dayAndTime
 import com.harsh.desicrics.ui.text.label
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -259,7 +259,7 @@ fun notificationText(n: Notification): String = when (n.kind) {
     NotificationKind.MILESTONE_RUNS -> stringResource(Res.string.notification_runs, n.playerName.orEmpty(), n.value ?: 0, n.matchTitle)
     NotificationKind.MILESTONE_WICKETS -> stringResource(Res.string.notification_wickets, n.playerName.orEmpty(), n.value ?: 0, n.matchTitle)
     NotificationKind.FIXTURE_RESCHEDULED -> n.detail?.toLongOrNull()
-        ?.let { stringResource(Res.string.notification_rescheduled, n.matchTitle, formatDayAndTime(it)) }
+        ?.let { stringResource(Res.string.notification_rescheduled, n.matchTitle, dayAndTime(it)) }
         ?: stringResource(Res.string.notification_rescheduled_unset, n.matchTitle)
     NotificationKind.TEAM_JOIN_REQUEST -> stringResource(Res.string.notification_join_request, n.playerName.orEmpty(), n.matchTitle)
     NotificationKind.TEAM_JOIN_ACCEPTED -> stringResource(Res.string.notification_join_accepted, n.matchTitle)
