@@ -14,6 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -86,12 +89,18 @@ fun CityField(
     // Once a city is picked (or typed exactly), the list has done its job.
     val shown = if (suggestions.any { it.name == value.trim() }) emptyList() else suggestions
     val popular = popularWhenEmpty && value.isBlank()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
+    var width by remember { mutableStateOf(0) }
+    var fieldHeight by remember { mutableStateOf(0) }
+    val peek = with(LocalDensity.current) { SUGGESTIONS_PEEK.toPx() }
+    Column(
+        modifier.bringIntoViewRequester(suggestionsInView).onSizeChanged { width = it.width },
+        verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2),
+    ) {
         DesiTextField(
             value = value,
             onValueChange = { onValueChange(it.take(MAX_LENGTH)) },
             label = label,
-            modifier = Modifier.onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.onFocusChanged { focused = it.isFocused }.onSizeChanged { fieldHeight = it.height },
             leadingIcon = leadingIcon,
             supportingText = supportingText,
             error = error,
@@ -101,10 +110,14 @@ fun CityField(
             if (popular) {
                 Text(stringResource(Res.string.city_popular), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
             }
-            // Fields low on a screen would leave the list under the keyboard. Only while typing: the popular
-            // list shows unfocused too, and scrolling to it on arrival would hide the screen's header.
-            LaunchedEffect(shown, focused) { if (focused) suggestionsInView.bringIntoView() }
-            CitySuggestions(shown, Modifier.bringIntoViewRequester(suggestionsInView), onPick = {
+            // Fields low on a screen would leave the list under the keyboard, so the field and the first few
+            // suggestions are scrolled into view; never the whole list, which pushed the field and the screen's
+            // title off the top when it was long (#111). Only while typing: the popular list shows unfocused
+            // too, and scrolling to it on arrival would hide the screen's header.
+            LaunchedEffect(shown, focused) {
+                if (focused) suggestionsInView.bringIntoView(Rect(0f, 0f, width.toFloat(), fieldHeight + peek))
+            }
+            CitySuggestions(shown, onPick = {
                 onValueChange(it.name)
                 suggestions = emptyList()
             })
@@ -127,6 +140,9 @@ internal fun CitySuggestions(suggestions: List<CitySuggestion>, modifier: Modifi
         }
     }
 }
+
+/** How much of the list under the field is brought into view while typing: about two suggestions. */
+private val SUGGESTIONS_PEEK = 136.dp
 
 private const val MIN_QUERY = 2
 private const val MAX_LENGTH = 100
