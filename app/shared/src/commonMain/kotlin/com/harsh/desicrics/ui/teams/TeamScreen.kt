@@ -106,15 +106,19 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
 
 /** What the team screen has open on top of it; saved, so a sheet and what's typed in it survive rotation. */
+// Every case needs its own @Serializable too, or saving the open sheet throws.
 @Serializable
-private sealed interface TeamSheet {
-    data object Add : TeamSheet
-    data object Invite : TeamSheet
-    data object Rename : TeamSheet
-    data class Member(val member: TeamMember) : TeamSheet
-    data class ConfirmRemove(val member: TeamMember) : TeamSheet
-    data object Squad : TeamSheet
+internal sealed interface TeamSheet {
+    @Serializable data object Add : TeamSheet
+    @Serializable data object Invite : TeamSheet
+    @Serializable data object Rename : TeamSheet
+    @Serializable data class Member(val member: TeamMember) : TeamSheet
+    @Serializable data class ConfirmRemove(val member: TeamMember) : TeamSheet
+    @Serializable data object Squad : TeamSheet
 }
+
+/** Keeps the open [TeamSheet] across rotation and process death. */
+internal val TeamSheetSaver = jsonSaver(TeamSheet.serializer().nullable)
 
 @Composable
 fun TeamScreen(
@@ -124,7 +128,7 @@ fun TeamScreen(
     viewModel: TeamViewModel = koinViewModel { parametersOf(teamId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var sheet by rememberSaveable(stateSaver = jsonSaver(TeamSheet.serializer().nullable)) { mutableStateOf(null) }
+    var sheet by rememberSaveable(stateSaver = TeamSheetSaver) { mutableStateOf(null) }
     val share = rememberShareText()
     val pickLogo = rememberImagePicker { jpeg -> jpeg?.let(viewModel::uploadLogo) }
     val close = {
