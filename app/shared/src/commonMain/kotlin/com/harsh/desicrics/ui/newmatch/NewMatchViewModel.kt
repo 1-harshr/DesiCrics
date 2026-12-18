@@ -70,6 +70,11 @@ data class NewMatchFormState(
     /** The saved team whose squad is being picked, and for which side. */
     val squadTeam: SavedTeam? = null,
     val squadSide: TeamSide? = null,
+    /**
+     * The match just created, for the screen to open. Kept here rather than passed to a callback, so it
+     * still reaches the screen when the activity was recreated (say, rotated) while saving.
+     */
+    val created: String? = null,
 ) {
     fun side(side: TeamSide) = if (side == TeamSide.A) teamA else teamB
     fun name(side: TeamSide) = side(side).name
@@ -77,7 +82,7 @@ data class NewMatchFormState(
 
     /** Anything typed or picked, so leaving the form would lose it. Loading and errors don't count. */
     val hasInput: Boolean
-        get() = copy(saving = false, error = null, myTeams = null, myTeamsFailed = false, squadTeam = null, squadSide = null) != NewMatchFormState()
+        get() = copy(saving = false, error = null, myTeams = null, myTeamsFailed = false, squadTeam = null, squadSide = null, created = null) != NewMatchFormState()
 
     /** [teams] that can go on [side]: a saved team can't play itself, so the other side's is left out. */
     fun pickable(side: TeamSide, teams: List<TeamSummary>) = side(side.other).teamId.let { taken -> teams.filter { it.id != taken } }
@@ -213,11 +218,12 @@ class NewMatchViewModel(
     /**
      * Saves the match. By default it waits as scheduled, with lineups and the toss settled when play starts;
      * with [startNow] (Simple mode, whose form already has the toss) it starts straight away, so the
-     * creator can score it at once.
+     * creator can score it at once. Once saved, [NewMatchFormState.created] says which match to open, and
+     * the form won't create another.
      */
-    fun create(onCreated: (matchId: String) -> Unit, startNow: Boolean = false) {
+    fun create(startNow: Boolean = false) {
         val form = _state.value
-        if (form.saving) return
+        if (form.saving || form.created != null) return
         val request = CreateMatchRequest(
             pending = !startNow, scheduledAt = form.scheduledAt, venue = form.venue,
             teamA = form.teamA.toRequest(),
@@ -236,7 +242,7 @@ class NewMatchViewModel(
         viewModelScope.launch {
             try {
                 val matchId = matchRepository.createMatch(request)
-                onCreated(matchId)
+                _state.update { it.copy(created = matchId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -246,4 +252,7 @@ class NewMatchViewModel(
             }
         }
     }
+
+    /** The screen has opened [NewMatchFormState.created]. */
+    fun createdOpened() = _state.update { it.copy(created = null) }
 }

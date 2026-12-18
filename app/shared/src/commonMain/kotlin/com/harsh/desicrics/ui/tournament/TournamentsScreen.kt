@@ -108,17 +108,20 @@ fun TournamentsScreen(
     )
     // Keeps what was typed when the sheet is closed (a quick flick can close it), until a tournament is made.
     val drafts = rememberSaveableStateHolder()
+    // Opens the new tournament once it's saved, even if the screen was recreated while it saved.
+    LaunchedEffect(state.created) {
+        state.created?.let { id ->
+            viewModel.createdOpened()
+            creating = false
+            drafts.removeState(CREATE_DRAFT)
+            onOpen(id)
+        }
+    }
     if (creating) drafts.SaveableStateProvider(CREATE_DRAFT) {
         CreateTournamentSheet(
             saving = state.saving,
             failed = state.createFailed,
-            onCreate = { request ->
-                viewModel.create(request) {
-                    creating = false
-                    drafts.removeState(CREATE_DRAFT)
-                    onOpen(it)
-                }
-            },
+            onCreate = viewModel::create,
             onDismiss = {
                 creating = false
                 viewModel.clearError()

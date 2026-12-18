@@ -55,6 +55,7 @@ Use Compose Multiplatform resources (`stringResource`, `pluralStringResource`, `
 - ViewModels and repositories never build display text. They expose state (enums, numbers, IDs) or a `StringResource` reference, and the composable resolves it.
 - Errors map to a typed error (`NetworkError.Offline`, `ScoringError.InvalidDelivery`), and the UI picks the string for it.
 - Server error messages are never shown to users as-is.
+- ViewModels don't take navigation callbacks. A lambda passed in from a screen captures that screen's back stack, which is gone once the activity is recreated (say, rotated) while the request runs. Put the result in state instead (`created: String?`), have the screen open it in a `LaunchedEffect` keyed on it, and clear it there; refuse a second create while it's set.
 
 ### What may stay literal
 

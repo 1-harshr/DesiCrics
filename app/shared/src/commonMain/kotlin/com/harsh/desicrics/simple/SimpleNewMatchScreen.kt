@@ -74,6 +74,13 @@ internal fun SimpleNewMatchScreen(
 ) {
     val form by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.update { it.copy(rules = SimpleRules) } }
+    // Opens the match once it's saved, even if the screen was recreated while it saved.
+    LaunchedEffect(form.created) {
+        form.created?.let { matchId ->
+            viewModel.createdOpened()
+            onCreated(matchId)
+        }
+    }
     SimpleNewMatchContent(
         form = form,
         onTeamName = viewModel::setTeamName,
@@ -85,7 +92,7 @@ internal fun SimpleNewMatchScreen(
         onStart = { typed ->
             // A name typed but not entered is still a player: people type the last one and tap Start.
             typed.forEach { (side, name) -> viewModel.addPlayer(side, name) }
-            viewModel.create(onCreated, startNow = true)
+            viewModel.create(startNow = true)
         },
         onBack = onBack,
     )

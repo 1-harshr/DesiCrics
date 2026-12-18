@@ -50,6 +50,11 @@ data class TeamsUiState(
     val saving: Boolean = false,
     val joinFailed: Boolean = false,
     val actionFailed: Boolean = false,
+    /**
+     * The team just created, joined or found by its code, for the screen to open. Kept here rather than
+     * passed to a callback, so it still reaches the screen when the activity was recreated while saving.
+     */
+    val opened: String? = null,
     /** Filters both lists, by name or code. */
     val query: String = "",
     /** Every team (or those matching [query]) as the server pages them, the caller's own included. */
@@ -129,41 +134,41 @@ class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
         }
     }
 
-    fun create(name: String, city: String, onCreated: (teamId: String) -> Unit) = save(onCreated, joining = false) {
-        repository.create(name, city)
-    }
+    fun create(name: String, city: String) = save(joining = false) { repository.create(name, city) }
 
     /**
      * An invite code joins straight away. A team's public code is on its page for anyone to see, so it only
-     * finds the team: [onJoined] opens it, where the caller can ask to join.
+     * finds the team, to open it where the caller can ask to join. Either way [TeamsUiState.opened] says
+     * which team to open.
      */
-    fun join(code: String, onJoined: (teamId: String) -> Unit) {
+    fun join(code: String) {
         val publicCode = publicCodeIn(code)
         if (publicCode == null) {
-            save(onJoined, joining = true) { repository.join(code) }
+            save(joining = true) { repository.join(code) }
             return
         }
         if (_state.value.saving) return
         _state.update { it.copy(saving = true, joinFailed = false, actionFailed = false) }
         viewModelScope.launch {
             val teamId = attempt { repository.teamIdByCode(publicCode) }.getOrNull()
-            _state.update { it.copy(saving = false, joinFailed = teamId == null) }
-            teamId?.let(onJoined)
+            _state.update { it.copy(saving = false, joinFailed = teamId == null, opened = teamId) }
         }
     }
 
     fun clearErrors() = _state.update { it.copy(joinFailed = false, actionFailed = false) }
 
-    private fun save(onDone: (String) -> Unit, joining: Boolean, call: suspend () -> SavedTeam) {
+    /** The screen has opened [TeamsUiState.opened]. */
+    fun teamOpened() = _state.update { it.copy(opened = null) }
+
+    private fun save(joining: Boolean, call: suspend () -> SavedTeam) {
         if (_state.value.saving) return
         _state.update { it.copy(saving = true, joinFailed = false, actionFailed = false) }
         viewModelScope.launch {
             val result = attempt { call() }
-            _state.update { it.copy(saving = false, joinFailed = joining && result.isFailure, actionFailed = !joining && result.isFailure) }
-            result.getOrNull()?.let {
-                refresh()
-                onDone(it.id)
+            _state.update {
+                it.copy(saving = false, joinFailed = joining && result.isFailure, actionFailed = !joining && result.isFailure, opened = result.getOrNull()?.id)
             }
+            if (result.isSuccess) refresh()
         }
     }
 }

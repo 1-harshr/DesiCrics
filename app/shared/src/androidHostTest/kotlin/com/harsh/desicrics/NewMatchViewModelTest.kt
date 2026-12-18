@@ -126,9 +126,14 @@ class NewMatchViewModelTest {
     }
 
     /** Fills in a valid two-a-side match and creates it, returning the request the server got. */
-    private suspend fun createdRequest(startNow: Boolean): CreateMatchRequest {
+    private suspend fun createdRequest(startNow: Boolean): CreateMatchRequest = createdMatch(startNow).first
+
+    /** Like [createdRequest], also returning the form and how many requests the server got. */
+    private suspend fun createdMatch(startNow: Boolean): Triple<CreateMatchRequest, NewMatchViewModel, () -> Int> {
         var sent: CreateMatchRequest? = null
+        var calls = 0
         val vm = viewModel { request ->
+            calls++
             assertEquals("/matches", request.url.encodedPath)
             val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
             sent = Json.decodeFromString(CreateMatchRequest.serializer(), body)
@@ -140,11 +145,21 @@ class NewMatchViewModelTest {
         vm.setTeamName(TeamSide.B, "Blues")
         listOf("B1", "B2").forEach { vm.addPlayer(TeamSide.B, it) }
         vm.update { it.copy(tossWinner = TeamSide.B, tossDecision = TossDecision.BOWL) }
-        var created: String? = null
-        vm.create({ created = it }, startNow)
-        vm.awaitState { !it.saving && created != null }
-        assertEquals("m1", created)
-        return checkNotNull(sent)
+        vm.create(startNow)
+        val state = vm.awaitState { !it.saving && it.created != null }
+        assertEquals("m1", state.created)
+        return Triple(checkNotNull(sent), vm, { calls })
+    }
+
+    @Test
+    fun aCreatedMatchWaitsForTheScreenAndIsntCreatedTwice() = runTest {
+        val (_, vm, calls) = createdMatch(startNow = false)
+        // A second tap, say after the screen was recreated, doesn't make another match.
+        vm.create()
+        assertEquals(1, calls())
+        assertEquals("m1", vm.state.value.created)
+        vm.createdOpened()
+        assertNull(vm.state.value.created)
     }
 
     @Test
