@@ -88,6 +88,7 @@ import com.harsh.desicrics.model.KeyStats
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.PointsRow
+import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.StatLeader
 import com.harsh.desicrics.model.Tournament
 import com.harsh.desicrics.model.TournamentDetails
@@ -453,6 +454,18 @@ private fun ColumnScope.Fixtures(
         SectionHeader(fixtureSectionText(section.first().fixture!!, t.groups), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Calendar)
         section.forEach { match ->
             HomeMatchCard(match, isMine = false, onClick = { onOpenMatch(match.id) })
+            // A tie, no result or call-off in a knockout: say who went through, and why.
+            TournamentEngine.throughOnSeed(t, match)?.let { team ->
+                val final = match.fixture?.stage == Stage.FINAL
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
+                    Icon(painterResource(DesiIcons.Info), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
+                    Text(
+                        stringResource(if (final) Res.string.fixture_champion_on_seed else Res.string.fixture_through_on_seed, team.name),
+                        style = DesiTheme.type.caption,
+                        color = DesiTheme.colors.muted,
+                    )
+                }
+            }
             if (match.status == MatchStatus.SCHEDULED) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
                     Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
