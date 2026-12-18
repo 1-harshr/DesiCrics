@@ -198,7 +198,11 @@ fun TournamentScreen(
     )
     when (val current = sheet) {
         null -> Unit
-        TournamentSheet.EnterTeam -> DesiSheet(stringResource(Res.string.tournament_add_team), close, fullHeight = state.isOrganiser) {
+        TournamentSheet.EnterTeam -> DesiSheet(
+            stringResource(if (state.isOrganiser) Res.string.tournament_add_team else Res.string.tournament_register_team),
+            close,
+            fullHeight = state.isOrganiser,
+        ) {
             var invite by remember { mutableStateOf(false) }
             if (state.isOrganiser) {
                 InviteChoice(invite, onSelect = { invite = it })
@@ -629,6 +633,8 @@ private fun EntryRow(
             } else if (invited) {
                 Tag(stringResource(Res.string.entry_invited_tag), tone = TagTone.BRAND, icon = DesiIcons.Mail)
             } else if (onWithdraw != null) {
+                // The caller's own request still says it's waiting for an organiser.
+                if (pending) Tag(stringResource(Res.string.tournament_pending_short), tone = TagTone.WARN, icon = DesiIcons.Clock)
                 TextButton(onClick = onWithdraw) {
                     Text(stringResource(Res.string.entry_withdraw), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                 }
