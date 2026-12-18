@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -246,7 +247,10 @@ private fun Greeting(playerName: String, playerPhoto: String?, unread: Int, onPr
                 stringResource(Res.string.home_greeting, playerName.trim().substringBefore(' ')),
                 style = DesiTheme.type.scoreLg,
                 color = colors.ink,
+                // One line, so a long first name ends in "…" instead of wrapping out of sight.
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         IconButton(onClick = onSearch) {

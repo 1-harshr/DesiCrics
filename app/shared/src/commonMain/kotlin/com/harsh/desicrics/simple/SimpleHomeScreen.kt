@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,7 +185,7 @@ private fun Greeting(playerName: String, playerPhoto: String?, onProfile: () -> 
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.app_name).uppercase(), style = DesiTheme.type.label, color = colors.brand)
-            Text(stringResource(Res.string.home_greeting, playerName.trim().substringBefore(' ')), style = DesiTheme.type.scoreLg, color = colors.ink, maxLines = 1)
+            Text(stringResource(Res.string.home_greeting, playerName.trim().substringBefore(' ')), style = DesiTheme.type.scoreLg, color = colors.ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         PhotoAvatar(
             playerName,
