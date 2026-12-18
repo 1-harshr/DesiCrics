@@ -154,4 +154,13 @@ class MatchScreenTest {
         ui = overDone
         compose.onNodeWithText("Who's bowling?").assertExists()
     }
+
+    @Test
+    fun undoingARetirementSaysWhoRetired() {
+        val events = listOf(MatchEvent.Retire(2, 1, "a0", out = false))
+        val ui = live().let { it.copy(events = events, state = ScoringEngine.compute(it.match!!, it.deliveries, events)) }
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("Rohan retired hurt").assertExists()
+    }
 }
