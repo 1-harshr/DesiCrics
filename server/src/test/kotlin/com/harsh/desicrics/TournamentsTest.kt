@@ -9,6 +9,7 @@ import com.harsh.desicrics.model.MatchResult
 import com.harsh.desicrics.model.AbandonReason
 import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.api.EndBeforeStartRequest
+import com.harsh.desicrics.api.TournamentError
 import com.harsh.desicrics.api.AddTournamentPlayerRequest
 import com.harsh.desicrics.api.CreateTournamentRequest
 import com.harsh.desicrics.api.EnterTeamRequest
@@ -247,6 +248,37 @@ class TournamentsTest {
         client.playFixture(semis[1], aWins = true)
         val decider = client.details(cup.tournament.id).fixtures.single { it.fixture!!.stage == Stage.FINAL }
         assertEquals("Team 2" to "Team 4", decider.teamA.name to decider.teamB.name)
+    }
+
+    @Test
+    fun reopeningAFinishedFixtureRemakesTheNextRound() = apiTest { client ->
+        client.setUpProfile("asha")
+        val teams = (1..4).map { client.team("asha", "Team $it") }
+        val cup = client.tournament("asha", CreateTournamentRequest("Second Look Cup", format = TournamentFormat.KNOCKOUT, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", cup.tournament.id, it.id) }
+        val semis = client.post("/tournaments/${cup.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures
+        suspend fun walkover(fixture: Match, winner: TeamSide) =
+            client.post("/matches/${fixture.id}/end") { bearerAuth("test-asha"); jsonBody(EndBeforeStartRequest(MatchEnding.WALKOVER, winner = winner)) }
+        fun TournamentDetails.final() = fixtures.singleOrNull { it.fixture!!.stage == Stage.FINAL }
+
+        walkover(semis[0], TeamSide.A)
+        walkover(semis[1], TeamSide.A)
+        assertEquals("Team 1" to "Team 2", client.details(cup.tournament.id).final()!!.let { it.teamA.name to it.teamB.name })
+
+        // The second semi's walkover went to the wrong team: putting it back takes the final away...
+        assertEquals(HttpStatusCode.OK, client.delete("/matches/${semis[1].id}/last") { bearerAuth("test-asha") }.status)
+        assertNull(client.details(cup.tournament.id).final())
+        // ...and giving it to the other team makes the final again, with them in it.
+        walkover(semis[1], TeamSide.B)
+        val final = client.details(cup.tournament.id).final()!!
+        assertEquals("Team 1" to "Team 3", final.teamA.name to final.teamB.name)
+
+        // Once the final has started, the semis' results stand.
+        client.playFixture(final, aWins = true)
+        val refused = client.delete("/matches/${semis[1].id}/last") { bearerAuth("test-asha") }
+        assertEquals(HttpStatusCode.Conflict, refused.status)
+        assertTrue(refused.bodyAsText().contains(TournamentError.NEXT_ROUND_STARTED.message))
+        assertEquals(teams[0].id, client.details(cup.tournament.id).championId)
     }
 
     @Test

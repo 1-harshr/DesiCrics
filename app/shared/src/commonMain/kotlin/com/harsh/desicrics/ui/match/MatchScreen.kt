@@ -854,11 +854,12 @@ private fun ScoringErrorBanner(error: ScoringError, onDismiss: () -> Unit) {
         is ScoringError.Rejected -> stringResource(error.error.label)
         ScoringError.SaveFailed -> stringResource(Res.string.scoring_error_save_failed)
         ScoringError.LoadFailed -> stringResource(Res.string.match_load_failed)
+        ScoringError.NextRoundStarted -> stringResource(Res.string.scoring_error_next_round_started)
     }
     // Above the keys space is tight, so a lost ball is one line; a refused one says which rule.
     ErrorBanner(
         if (error == ScoringError.SaveFailed) stringResource(Res.string.scoring_error_save_title) else text,
-        icon = if (error is ScoringError.Rejected) DesiIcons.Info else DesiIcons.CloudOff,
+        icon = if (error is ScoringError.Rejected || error == ScoringError.NextRoundStarted) DesiIcons.Info else DesiIcons.CloudOff,
         action = stringResource(Res.string.match_dismiss),
         onAction = onDismiss,
     )

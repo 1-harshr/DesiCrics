@@ -239,4 +239,40 @@ class TournamentEngineTest {
         )
         assertEquals("t1", TournamentEngine.winner(cup, final).teamId)
     }
+
+    @Test
+    fun reopeningAKnockoutFixtureUnmakesTheRoundsAfterIt() {
+        val cup = tournament(TournamentFormat.KNOCKOUT, teams = 5)
+        val played = run(cup, favourites)
+        val quarter = played.single { it.fixture!!.stage == Stage.QUARTERFINAL }
+        val semi = played.first { it.fixture!!.stage == Stage.SEMIFINAL }
+        assertEquals(played.filter { it.fixture!!.round > 1 }.map { it.id }, TournamentEngine.madeAfter(cup, played, quarter).map { it.id })
+        assertEquals(listOf(Stage.FINAL), TournamentEngine.madeAfter(cup, played, semi).map { it.fixture!!.stage })
+
+        // Without them, finishing the semi again with the other winner makes a new final.
+        val semis = played.filter { it.fixture!!.stage == Stage.SEMIFINAL }
+        val flipped = semis.map { if (it.id == semi.id) it.copy(result = MatchResult(it.result!!.winner!!.other, 10, MarginUnit.RUNS)) else it }
+        val before = played.filter { it.fixture!!.round == 1 } + flipped
+        val final = TournamentEngine.nextRound(cup, before).single()
+        assertEquals(Stage.FINAL, final.stage)
+        assertTrue(semi.teamB.teamId in listOf(final.teamA, final.teamB))
+    }
+
+    @Test
+    fun reopeningALeagueFixtureLeavesTheLeagueButUnmakesThePlayoffs() {
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 8, groups = 2, advance = 2)
+        val played = run(cup, favourites)
+        val firstLeague = played.first { it.fixture!!.stage == Stage.LEAGUE }
+        val after = TournamentEngine.madeAfter(cup, played, firstLeague)
+        assertTrue(after.isNotEmpty() && after.none { it.fixture!!.stage == Stage.LEAGUE })
+        assertEquals(played.count { it.fixture!!.stage != Stage.LEAGUE }, after.size)
+    }
+
+    @Test
+    fun customFixturesAreNeverUnmade() {
+        val custom = tournament(TournamentFormat.CUSTOM, teams = 2)
+        val a = play(PlannedFixture(Stage.MATCH, 1, 1, "t1", "t2")) { x, _ -> x }
+        val b = play(PlannedFixture(Stage.FINAL, 2, 1, "t1", "t2")) { x, _ -> x }
+        assertTrue(TournamentEngine.madeAfter(custom, listOf(a, b), a).isEmpty())
+    }
 }

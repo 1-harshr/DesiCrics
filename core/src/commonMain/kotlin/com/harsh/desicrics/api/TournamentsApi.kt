@@ -182,4 +182,6 @@ enum class TournamentError(val message: String) {
     TOO_FEW_TEAMS("Not enough teams for this format yet"),
     PICKUP_INVALID("Give 2 to 16 teams, each with its own name"),
     LIMIT_INVALID("Teams can be limited to 2–64, and players to 1–500"),
+    /** A finished fixture can't be reopened once a fixture it decided has started. */
+    NEXT_ROUND_STARTED("The next round has already started, so this result can't change"),
 }

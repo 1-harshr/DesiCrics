@@ -186,6 +186,11 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
         db.query { MatchesTable.update({ MatchesTable.id eq matchId }) { it[MatchesTable.scheduledAt] = scheduledAt } }
     }
 
+    override suspend fun deleteScheduled(matchIds: Collection<String>): Int =
+        if (matchIds.isEmpty()) 0 else db.query {
+            MatchesTable.deleteWhere { (MatchesTable.id inList matchIds) and (MatchesTable.status eq MatchStatus.SCHEDULED) }
+        }
+
     override suspend fun profileIds(matchIds: Collection<String>): Map<String, Set<String>> =
         if (matchIds.isEmpty()) emptyMap() else db.query {
             MatchPlayersTable.select(MatchPlayersTable.matchId, MatchPlayersTable.profileId)

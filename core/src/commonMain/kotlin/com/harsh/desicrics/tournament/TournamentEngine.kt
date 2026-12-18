@@ -87,6 +87,18 @@ object TournamentEngine {
         }
     }
 
+    /**
+     * The fixtures [nextRound] made after [match]'s round, which a different result there could change: every
+     * later round except the league itself, which [firstRound] made up front. If [match] is reopened, these go
+     * (while none has started) and are made again when it finishes. Custom tournaments' fixtures are the
+     * organiser's own, so none.
+     */
+    fun madeAfter(tournament: Tournament, fixtures: List<Match>, match: Match): List<Match> {
+        val round = match.fixture?.round ?: return emptyList()
+        if (tournament.format == TournamentFormat.CUSTOM) return emptyList()
+        return fixtures.filter { it.id != match.id && it.fixture != null && it.fixture.round > round && it.fixture.stage != Stage.LEAGUE }
+    }
+
     /** The winner's team ID once the tournament is decided, else null. Custom tournaments have none. */
     fun champion(tournament: Tournament, fixtures: List<Match>): String? {
         val teams = tournament.confirmedTeams.sortedBy { it.seed }
