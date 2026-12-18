@@ -209,12 +209,12 @@ private enum class Pick { STRIKER, NON_STRIKER, BOWLER, REPLACE_BOWLER }
 /** What the scorer can do with a batter at the crease. */
 private enum class BatterOption { CHANGE, SWAP_ENDS, RETIRE }
 
-/** The ways out Simple mode offers; the rarer ones stay in Full mode. */
 /** Batters on the run limit who haven't retired yet; once they come back, the limit doesn't apply again. */
 private fun InningsState.mustRetire(rules: MatchRules): Set<String> =
     if (rules.retireAtMode == RuleMode.OFF) emptySet()
     else batters.filter { it.runs >= rules.retireAtRuns && it.retiredAtWickets == null }.map { it.player.id }.toSet()
 
+/** The ways out Simple mode offers; the rarer ones stay in Full mode. */
 private val SimpleDismissals = listOf(
     DismissalKind.BOWLED, DismissalKind.CAUGHT, DismissalKind.RUN_OUT, DismissalKind.LBW, DismissalKind.STUMPED, DismissalKind.HIT_WICKET,
 )
