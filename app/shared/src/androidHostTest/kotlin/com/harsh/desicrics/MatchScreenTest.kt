@@ -22,7 +22,9 @@ import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.FixtureInfo
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.MatchRules
 import com.harsh.desicrics.model.RetiredReturn
 import com.harsh.desicrics.model.RuleMode
@@ -258,5 +260,22 @@ class MatchScreenTest {
         compose.onNodeWithText("Stumped").performClick()
         compose.onAllNodesWithText("Esha").assertCountEquals(1)
         compose.onNodeWithText("Farhan").assertExists()
+    }
+
+    @Test
+    fun aLiveFixtureSaysWhichTournamentAndStageAndLinksToIt() {
+        val opened = mutableListOf<String>()
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+            onOpenTournament = { opened += it },
+        )
+        val ui = live().let {
+            val match = it.match!!.copy(fixture = FixtureInfo("t1", Stage.SEMIFINAL, round = 3, number = 1))
+            it.copy(match = match, state = ScoringEngine.compute(match, it.deliveries), isScorer = false, tournamentName = "Monsoon Knockout Cup")
+        }
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Semi-final · Monsoon Knockout Cup").performClick()
+        check(opened == listOf("t1")) { "Opened $opened" }
     }
 }

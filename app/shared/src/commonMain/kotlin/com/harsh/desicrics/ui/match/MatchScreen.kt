@@ -80,6 +80,7 @@ import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.FieldZone
 import com.harsh.desicrics.api.SquadRequest
+import com.harsh.desicrics.model.FixtureInfo
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.MatchRules
@@ -106,6 +107,8 @@ import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.system.rememberSpeechInput
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
+import com.harsh.desicrics.ui.tournament.stageText
+import androidx.compose.ui.graphics.Color
 import com.harsh.desicrics.util.format2
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -119,6 +122,7 @@ import org.koin.core.parameter.parametersOf
 fun MatchScreen(
     matchId: String,
     onBack: () -> Unit,
+    onOpenTournament: (tournamentId: String) -> Unit = {},
     viewModel: MatchViewModel = koinViewModel { parametersOf(matchId) },
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
@@ -132,6 +136,7 @@ fun MatchScreen(
             onShareOverlay = { shareText(viewModel.overlayLink) },
             onStartFixture = viewModel::startFixture,
             onBack = onBack,
+            onOpenTournament = onOpenTournament,
             onSelectStriker = viewModel::selectStriker,
             onSelectNonStriker = viewModel::selectNonStriker,
             onSelectBowler = viewModel::selectBowler,
@@ -190,6 +195,8 @@ class MatchActions(
     /** Stops the match early: during play, or ([MatchEvent.EndMatch.beforeStart]) a fixture that never starts. */
     val onEndMatch: (ending: MatchEnding, winner: TeamSide?, reason: AbandonReason?, beforeStart: Boolean) -> Unit = { _, _, _, _ -> },
     val onRetry: () -> Unit = {},
+    /** Opens the tournament a fixture belongs to. */
+    val onOpenTournament: (tournamentId: String) -> Unit = {},
 )
 
 private enum class MatchTab { LIVE, SCORECARD, OVERS }
@@ -307,6 +314,8 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     Scoreboard(
         state,
         actions.onBack,
+        tournamentName = ui.tournamentName,
+        onOpenTournament = actions.onOpenTournament,
         onShare = { sheet = ScoringSheet.Share },
         onOptions = if (ui.isScorer && !state.isComplete) ({ sheet = ScoringSheet.MatchOptions }) else null,
         optionsEnabled = ui.canEdit,
@@ -505,6 +514,8 @@ private fun ScoringHaptics(ui: MatchUiState) {
 private fun Scoreboard(
     state: MatchState,
     onBack: () -> Unit,
+    tournamentName: String?,
+    onOpenTournament: (tournamentId: String) -> Unit,
     onShare: () -> Unit,
     onOptions: (() -> Unit)?,
     optionsEnabled: Boolean = true,
@@ -611,6 +622,7 @@ private fun Scoreboard(
                 }
             }
         }
+        match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, onGreen) { onOpenTournament(fixture.tournamentId) } }
         Row(Modifier.padding(top = DesiTheme.space.s2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
             if (!state.isComplete) {
                 Box(Modifier.clip(DesiTheme.radius.full).background(colors.surface).padding(start = 2.dp, end = DesiTheme.space.s3, top = 2.dp, bottom = 2.dp)) {
@@ -648,6 +660,30 @@ private fun Scoreboard(
                 color = onGreen.copy(alpha = 0.7f),
             )
         }
+    }
+}
+
+/** Where a tournament fixture sits, "Semi-final · Monsoon Knockout Cup"; tapping it opens the tournament. */
+@Composable
+private fun FixtureLine(fixture: FixtureInfo, tournamentName: String?, color: Color, onOpen: () -> Unit) {
+    val stage = stageText(fixture)
+    Row(
+        Modifier
+            .clip(DesiTheme.radius.md)
+            .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.match_open_tournament), onClick = onOpen),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s1),
+    ) {
+        Icon(painterResource(DesiIcons.Trophy), contentDescription = null, tint = color, modifier = Modifier.size(DesiTheme.size.iconSmall))
+        Text(
+            if (tournamentName == null) stage else stringResource(Res.string.match_fixture_line, stage, tournamentName),
+            style = DesiTheme.type.caption,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(painterResource(DesiIcons.ChevronRight), contentDescription = null, tint = color, modifier = Modifier.size(DesiTheme.size.iconSmall))
     }
 }
 
