@@ -96,7 +96,7 @@ val viewModelModule = module {
     viewModelOf(::SignInViewModel)
     viewModelOf(::EditProfileViewModel)
     viewModelOf(::OnboardingViewModel)
-    viewModelOf(::HomeViewModel)
+    viewModel { HomeViewModel(get(), get<AuthRepository>().currentUser?.uid) }
     viewModelOf(::NewMatchViewModel)
     viewModel { (matchId: String) -> MatchViewModel(matchId, get(), get(), get(), get(), get()) }
     viewModelOf(::TeamsViewModel)
