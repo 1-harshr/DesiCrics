@@ -308,6 +308,7 @@ fun AppNavigation(
                     onOpenPlayer = { backStack.add(PlayerRoute(it)) },
                     onOpenTeam = { backStack.add(TeamRoute(it)) },
                     onBack = back,
+                    myPhone = profile.phone,
                 )
             }
             entry<NewTeamRoute> {

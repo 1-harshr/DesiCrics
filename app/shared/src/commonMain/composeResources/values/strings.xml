@@ -1136,6 +1136,9 @@
     <string name="looking_for_message">Message</string>
     <string name="looking_for_phone">Your mobile, so they can call you</string>
     <string name="looking_for_respond_send">Send reply</string>
+    <string name="looking_for_respond_need_message">Write a message to send your reply.</string>
+    <string name="looking_for_respond_need_phone">Add your 10-digit mobile number so they can call you.</string>
+    <string name="looking_for_reply_line">%1$s · %2$s: %3$s</string>
     <string name="looking_for_responded">Sent. They'll call you if it works out.</string>
     <string name="looking_for_mine">Your posts</string>
     <string name="looking_for_close">Close</string>
