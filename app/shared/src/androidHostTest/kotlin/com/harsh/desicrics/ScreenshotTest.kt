@@ -152,7 +152,7 @@ class ScreenshotTest {
         )
     }
 
-    private val actions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {})
+    private val actions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _, _, _ -> }, { _, _, _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {})
 
     @Test
     fun scoring() = shoot("scoring") { MatchContent(match(balls), actions) }

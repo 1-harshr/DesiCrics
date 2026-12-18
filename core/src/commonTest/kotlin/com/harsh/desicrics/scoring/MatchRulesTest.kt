@@ -23,12 +23,12 @@ import kotlin.test.assertTrue
 
 class MatchRulesTest {
 
-    private fun match(rules: MatchRules, battingPlayers: Int = 4, overs: Int = 5) = Match(
+    private fun match(rules: MatchRules, battingPlayers: Int = 4, overs: Int = 5, bowlingPlayers: Int = 3) = Match(
         id = "m1",
         createdBy = "u1",
         createdAt = 0,
         teamA = Team("Strikers", (1..battingPlayers).map { Player("a$it", "A$it") }),
-        teamB = Team("Royals", (1..3).map { Player("b$it", "B$it") }),
+        teamB = Team("Royals", (1..bowlingPlayers).map { Player("b$it", "B$it") }),
         oversPerInnings = overs,
         tossWinner = TeamSide.A,
         tossDecision = TossDecision.BAT,
@@ -187,8 +187,38 @@ class MatchRulesTest {
     }
 
     @Test
+    fun smallSidesGetAHigherOverLimit() {
+        // 5 overs between 2 bowlers can't be done at 1 each.
+        assertEquals(3, MatchRules().overLimit(5, bowlers = 2))
+        assertEquals(3, MatchRules().overLimit(10, bowlers = 4))
+        assertEquals(2, MatchRules(bowlerOverLimit = 1).overLimit(5, bowlers = 3))
+        // A big enough side keeps the limit as set.
+        assertEquals(1, MatchRules().overLimit(5, bowlers = 11))
+        assertEquals(3, MatchRules(bowlerOverLimit = 3).overLimit(20, bowlers = 11))
+    }
+
+    @Test
+    fun smallSideCanBowlEveryOverUnderStandardRules() {
+        match = match(MatchRules.Standard, overs = 5, bowlingPlayers = 2)
+        fun over(bowler: String) = repeat(6) {
+            val innings = state().current
+            ball(innings.strikerId ?: "a1", innings.nonStrikerId ?: "a2", bowler)
+        }
+        over("b1")
+        over("b2")
+        // Both have bowled the even share of 1 over, but two players can only get through 5 overs at 3 each.
+        assertNull(state().bowlerRuleBreak("b1"))
+        over("b1")
+        over("b2")
+        assertNull(state().bowlerRuleBreak("b1"))
+        over("b1")
+        assertTrue(state().innings.first().isComplete)
+        assertEquals(30, state().innings.first().legalBalls)
+    }
+
+    @Test
     fun bowlerCantBowlPastTheirLimit() {
-        match = match(MatchRules(bowlerOverLimit = 1, bowlerOverLimitMode = RuleMode.ENFORCE))
+        match = match(MatchRules(bowlerOverLimit = 1, bowlerOverLimitMode = RuleMode.ENFORCE), bowlingPlayers = 5)
         repeat(6) { ball("a1", "a2") }
         ball("a2", "a1", bowler = "b2")
         assertEquals(RuleBreak(DeliveryError.BOWLER_OVER_LIMIT, RuleMode.ENFORCE), state().bowlerRuleBreak("b1"))

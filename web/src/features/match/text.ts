@@ -1,7 +1,7 @@
 // Match wording, as the app's ui/text/ScoringText.kt and ballFor in MatchScreen.kt: the same strings and rules.
 import { useMemo } from "react";
 import type { AbandonReason, Delivery, Match, MatchResult, TeamSide } from "@/api/types";
-import type { BallView, BatterView } from "@/core";
+import type { BallView, BatterView, NoteView } from "@/core";
 import type { BallKind } from "@/designsystem/components";
 import { useText, type StringKey } from "@/i18n";
 
@@ -142,7 +142,8 @@ export function useMatchText() {
       } else if (d.extra === "WIDE") {
         event = extraRuns <= penalty ? s("commentary_wide") : p("commentary_wide_runs", extraRuns, extraRuns);
       } else if (d.extra === "NO_BALL") {
-        event = bat === 0 ? s("commentary_no_ball") : p("commentary_no_ball_runs", bat, bat);
+        const byes = extraRuns - penalty;
+        event = bat > 0 ? p("commentary_no_ball_runs", bat, bat) : byes > 0 ? p("commentary_no_ball_byes", byes, byes) : s("commentary_no_ball");
       } else if (d.extra === "BYE") {
         event = p("commentary_byes", extraRuns, extraRuns);
       } else if (d.extra === "LEG_BYE") {
@@ -159,6 +160,13 @@ export function useMatchText() {
       return s("commentary_line", ball.bowler, ball.striker, event);
     };
 
-    return { resultText, statusText, dismissalText, ballFor, commentaryText };
+    /** A retirement or the declaration: "Rohan retired hurt", "Innings declared". */
+    const noteText = (note: NoteView): string => {
+      if (note.player === null) return s("commentary_declared");
+      const key: StringKey = note.retired === "OUT" ? "commentary_retired_out" : note.retired === "NOT_OUT" ? "commentary_retired_not_out" : "commentary_retired_hurt";
+      return s(key, note.player);
+    };
+
+    return { resultText, statusText, dismissalText, ballFor, commentaryText, noteText };
   }, [text]);
 }

@@ -324,4 +324,93 @@ class ScoringEngineTest {
         assertEquals(5, state.innings.first().runs)
         assertEquals(6, state.current.target)
     }
+
+    @Test
+    fun byesOffANoBallAreNoBallExtrasAndNotTheBatters() {
+        ball("a1", "a2", "b1", extra = ExtraType.NO_BALL, extraRuns = 2)
+        val innings = state().current
+        assertEquals(2, innings.runs)
+        assertEquals(2, innings.extras.noBalls)
+        assertEquals(0, innings.batters.first().runs)
+        assertEquals(1, innings.batters.first().balls)
+        assertEquals(2, innings.bowlers.single().runs)
+        // The penalty plus one bye run, so the batters crossed.
+        assertEquals("a2", innings.strikerId)
+    }
+
+    @Test
+    fun runOutGoingForAnotherRunAfterTheWinningRunDoesntCount() {
+        repeat(12) { i -> ball("a1", "a2", if (i < 6) "b1" else "b2") }
+        ball("b1", "b2", "a1", wicket = Wicket(DismissalKind.BOWLED, "b1"), innings = 2)
+        // One wicket left and one run needed: they complete it, then b2 is run out going for a second.
+        ball("b3", "b2", "a1", runs = 1, wicket = Wicket(DismissalKind.RUN_OUT, "b2"), innings = 2)
+        val done = state()
+        assertTrue(done.isComplete)
+        assertEquals(MatchResult(TeamSide.B, 1, MarginUnit.WICKETS), done.result)
+        assertEquals(1, done.current.wickets)
+        assertNull(done.current.batters.first { it.player.id == "b2" }.dismissal)
+        assertNull(done.current.overs.last().balls.last().playerOut)
+    }
+
+    @Test
+    fun midOverBowlerChangeGivesNoMaidenAndKeepsTheOpeningBowler() {
+        repeat(3) { ball("a1", "a2", "b1") }
+        event { MatchEvent.ReplaceBowler(it, 1, bowlerId = "b2") }
+        repeat(3) { ball("a1", "a2", "b2") }
+        val innings = state().current
+        assertEquals(listOf(0, 0), innings.bowlers.map { it.maidens })
+        assertEquals("b1", innings.overs.single().bowler.id)
+        assertEquals("1.0", innings.oversText)
+    }
+
+    @Test
+    fun retirementsAndDeclarationShowInTheOvers() {
+        ball("a1", "a2", "b1", runs = 1)
+        event { MatchEvent.Retire(it, 1, "a2", out = true) }
+        ball("a3", "a1", "b1")
+        repeat(4) { ball("a3", "a1", "b1") }
+        // Between overs: goes with the next over.
+        event { MatchEvent.Retire(it, 1, "a1", out = false) }
+        ball("a3", "a1", "b2", runs = 2)
+        event { MatchEvent.Declare(it, 1) }
+        val innings = state().innings.first()
+        val (first, second) = innings.overs
+
+        assertEquals(listOf<OverNote>(OverNote.Retired(1, Player("a2", "Bilal"), Retirement.OUT)), first.notes)
+        assertEquals(1, first.wickets)
+        assertEquals("1/1", first.scoreAfter)
+        assertEquals(
+            listOf(OverNote.Retired(0, Player("a1", "Asha"), Retirement.HURT), OverNote.Declared(1)),
+            second.notes,
+        )
+        assertEquals(innings.wickets, innings.overs.sumOf { it.wickets })
+        assertEquals("3/1", second.scoreAfter)
+    }
+
+    @Test
+    fun aRetirementAfterTheLastBallGoesWithTheLastOver() {
+        repeat(6) { ball("a1", "a2", "b1") }
+        event { MatchEvent.Retire(it, 1, "a1", out = true) }
+        val over = state().current.overs.single()
+        assertEquals(listOf<OverNote>(OverNote.Retired(6, Player("a1", "Asha"), Retirement.OUT)), over.notes)
+        assertEquals(1, over.wickets)
+        assertEquals("0/1", over.scoreAfter)
+    }
+
+    @Test
+    fun aLatecomerWhoJoinsAfterTheirSideBattedDoesntReopenTheInnings() {
+        ball("a1", "a2", "b1", wicket = Wicket(DismissalKind.BOWLED, "a1"))
+        ball("a3", "a2", "b1", wicket = Wicket(DismissalKind.BOWLED, "a3"))
+        assertEquals(2, state().current.number)
+        // Zoya turns up during the chase and fields for the Strikers.
+        val zoya = Player("a4", "Zoya", joinedInnings = 2)
+        val bigger = match.copy(teamA = match.teamA.copy(players = match.teamA.players + zoya))
+        val state = ScoringEngine.compute(bigger, deliveries, events)
+        assertEquals(2, state.current.number)
+        val first = state.innings.first()
+        assertTrue(first.isComplete)
+        assertEquals(2, first.allOutWickets)
+        assertTrue(first.yetToBat.isEmpty())
+        assertTrue(zoya in state.current.bowlingTeam.players)
+    }
 }

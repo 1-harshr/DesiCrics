@@ -10,6 +10,7 @@ import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
+import com.harsh.desicrics.scoring.OverNote
 import com.harsh.desicrics.scoring.ScoringEngine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -103,7 +104,19 @@ data class BowlerView(
 )
 
 @Serializable
-data class OverView(val number: Int, val bowler: String, val runs: Int, val wickets: Int, val scoreAfter: String, val balls: List<BallView>)
+data class OverView(
+    val number: Int,
+    val bowler: String,
+    val runs: Int,
+    val wickets: Int,
+    val scoreAfter: String,
+    val balls: List<BallView>,
+    val notes: List<NoteView>,
+)
+
+/** A retirement ([player] and [retired], `HURT`, `NOT_OUT` or `OUT`) or, with both null, the declaration. */
+@Serializable
+data class NoteView(val afterBalls: Int, val player: String?, val retired: String?)
 
 @Serializable
 data class BallView(
@@ -171,6 +184,12 @@ private fun InningsState.toView() = InningsView(
             wickets = over.wickets,
             scoreAfter = over.scoreAfter,
             balls = over.balls.map { BallView(it.ballNumber, it.delivery, it.striker.name, it.bowler.name, it.playerOut?.name, it.fielder?.name) },
+            notes = over.notes.map { note ->
+                when (note) {
+                    is OverNote.Retired -> NoteView(note.afterBalls, note.player.name, note.how.name)
+                    is OverNote.Declared -> NoteView(note.afterBalls, null, null)
+                }
+            },
         )
     },
 )

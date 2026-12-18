@@ -40,7 +40,10 @@ import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.OverSummary
 import com.harsh.desicrics.scoring.ScoringEngine
+import com.harsh.desicrics.scoring.OverNote
+import com.harsh.desicrics.scoring.Retirement
 import com.harsh.desicrics.ui.text.commentaryText
+import com.harsh.desicrics.ui.text.noteText
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -93,17 +96,17 @@ private fun OverCard(over: OverSummary, latest: Boolean) {
         }
         if (!expanded) return@DesiCard
         HorizontalDivider(color = colors.line)
-        // Newest ball first, like the over list.
-        over.balls.asReversed().forEach { ball ->
-            Row(verticalAlignment = Alignment.Top) {
-                Text(ball.ballNumber, style = DesiTheme.type.data, color = colors.muted, modifier = Modifier.width(44.dp).padding(top = 1.dp))
-                Text(
-                    commentaryText(ball),
-                    style = DesiTheme.type.body,
-                    color = if (ball.delivery.wicket != null) colors.event.wicket else colors.ink,
-                    modifier = Modifier.weight(1f),
-                )
+        // Newest first, like the over list, with retirements and the declaration where they happened.
+        @Composable
+        fun line(number: String, text: String, wicket: Boolean) = Row(verticalAlignment = Alignment.Top) {
+            Text(number, style = DesiTheme.type.data, color = colors.muted, modifier = Modifier.width(44.dp).padding(top = 1.dp))
+            Text(text, style = DesiTheme.type.body, color = if (wicket) colors.event.wicket else colors.ink, modifier = Modifier.weight(1f))
+        }
+        for (index in over.balls.size downTo 0) {
+            over.notes.filter { it.afterBalls == index }.asReversed().forEach { note ->
+                line("", noteText(note), wicket = (note as? OverNote.Retired)?.how == Retirement.OUT)
             }
+            over.balls.getOrNull(index - 1)?.let { ball -> line(ball.ballNumber, commentaryText(ball), ball.delivery.wicket != null) }
         }
     }
 }
