@@ -58,6 +58,7 @@ import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.resources.Res
 import com.harsh.desicrics.resources.common_back
 import com.harsh.desicrics.resources.common_cancel
+import com.harsh.desicrics.resources.common_joined
 import com.harsh.desicrics.resources.error_connection_body
 import com.harsh.desicrics.resources.error_match_missing_title
 import com.harsh.desicrics.resources.error_match_title
@@ -95,6 +96,7 @@ import com.harsh.desicrics.resources.simple_bowler_figures
 import com.harsh.desicrics.resources.simple_bowling
 import com.harsh.desicrics.resources.simple_pick
 import com.harsh.desicrics.resources.simple_this_over
+import com.harsh.desicrics.resources.undo_event
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
 import com.harsh.desicrics.scoring.ScoringEngine
@@ -106,6 +108,7 @@ import com.harsh.desicrics.ui.match.ScoringError
 import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.text.ballFor
+import com.harsh.desicrics.ui.text.commentaryText
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
 import org.jetbrains.compose.resources.painterResource
@@ -210,6 +213,10 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         }
     }
 
+    // Undo names the ball and asks first, so one stray tap can't take back a wicket or reopen a finished match.
+    var undoSeq by remember { mutableStateOf<Int?>(null) }
+    val askUndo = { undoSeq = ui.nextSeq }
+
     Header(state, actions.onBack)
     Column(
         Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(DesiTheme.space.screen),
@@ -219,10 +226,10 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         if (state.isComplete && ui.canUndo) {
-            GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = actions.onUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
+            GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
         }
     }
-    if (scoring) Pad(ui, actions, onOut = { wicket = true })
+    if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
 
     picking?.let { pick ->
         val players = when (pick) {
@@ -252,6 +259,21 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
                 wicket = false
             }, onDismiss = { wicket = false })
         }
+    }
+    if (undoSeq == ui.nextSeq && ui.canUndo) {
+        val ball = state.innings.flatMap { it.overs }.flatMap { it.balls }.lastOrNull { it.delivery.seq == ui.nextSeq - 1 }
+        AlertDialog(
+            onDismissRequest = { undoSeq = null },
+            title = { Text(stringResource(Res.string.scoring_key_undo)) },
+            text = { Text(ball?.let { stringResource(Res.string.common_joined, it.ballNumber, commentaryText(it)) } ?: stringResource(Res.string.undo_event)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    undoSeq = null
+                    actions.onUndo()
+                }) { Text(stringResource(Res.string.scoring_key_undo)) }
+            },
+            dismissButton = { TextButton(onClick = { undoSeq = null }) { Text(stringResource(Res.string.common_cancel)) } },
+        )
     }
     ui.pendingBall?.let { pending ->
         AlertDialog(
@@ -377,7 +399,7 @@ private fun Slot(name: String?, role: String, figures: String?, divider: Boolean
 
 /** The keys most games need: runs, wide, no-ball, out and undo. */
 @Composable
-private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit) {
+private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit, onUndo: () -> Unit) {
     val colors = DesiTheme.colors
     val canScore = ui.canScore
     val keys = listOf(
@@ -411,7 +433,7 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
                     "wd" -> actions.onExtra(ExtraType.WIDE)
                     "nb" -> actions.onExtra(ExtraType.NO_BALL)
                     "out" -> onOut()
-                    "undo" -> actions.onUndo()
+                    "undo" -> onUndo()
                     else -> actions.onRuns(key.id.toInt())
                 }
             })
