@@ -30,7 +30,7 @@
     <string name="signin_email_title">Sign in with email</string>
     <string name="signin_email_hint">Use the email and password you signed up with.</string>
     <string name="signin_email_create_title">Create your account</string>
-    <string name="signin_email_create_hint">You'll add your name and photo next.</string>
+    <string name="signin_email_create_hint">You'll add your name and mobile number next.</string>
     <string name="signin_email_label">Email</string>
     <string name="signin_email_placeholder">you@example.com</string>
     <string name="signin_password_label">Password</string>
@@ -84,7 +84,7 @@
     <string name="profile_edit">Edit profile</string>
     <string name="profile_sign_out">Sign out</string>
     <string name="profile_sign_out_title">Sign out?</string>
-    <string name="profile_sign_out_body">You can sign back in any time with the same number or account.</string>
+    <string name="profile_sign_out_body">You can sign back in any time with the same email or Google account.</string>
 
     <!-- Edit profile / onboarding -->
     <string name="profile_setup_title">Set up your profile</string>
