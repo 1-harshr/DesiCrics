@@ -252,7 +252,7 @@ All in `designsystem/component/`. Light and dark previews are in `Catalogue.kt`.
 |---|---|---|
 | `BallChip` / `OverStrip` | `Scoring.kt` | One delivery as a 32dp circle coloured by event token; a row of them for the current over |
 | `ScoreHeader` | `Scoring.kt` | Label, score (`score.xl`), overs (`data`) and an optional target / run-rate line |
-| `RunPad` | `Scoring.kt` | 4-column grid of 64dp keys; the caller defines the keys and what they do |
+| `RunPad` | `Scoring.kt` | 4-column grid of 64dp keys, each a button to screen readers; the caller defines the keys, what they do and a spoken description for short labels ("Wide" for "Wd") |
 | `MatchCard` | `Content.kt` | A match in a feed: status slot (e.g. `LiveBadge`), meta, both teams side by side, and a footer line. A finished match passes a `CardResult`: the winner gets a trophy, the loser's name and score dim, and the result sits in a green strip across the foot of the card (neutral for a tie) |
 | `LiveDot` / `LiveBadge` | `Content.kt` | The sign for "happening now": a red dot with a ring that pulses out of it; with LIVE beside it as a badge. Use the dot wherever something is live (the Live filter, badges), never a lightning bolt |
 | `PlayerRow` / `Avatar` | `Content.kt` | Avatar (photo slot, initial or person icon), name, secondary line |
