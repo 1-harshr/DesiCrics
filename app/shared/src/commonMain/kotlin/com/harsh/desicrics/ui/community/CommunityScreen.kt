@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harsh.desicrics.designsystem.component.ChoiceChips
@@ -99,6 +100,7 @@ fun CommunityScreen(
     val space = DesiTheme.space
     val colors = DesiTheme.colors
     val prefix = stringResource(Res.string.common_phone_prefix)
+    val dial = rememberDialer()
     val close = {
         sheet = null
         viewModel.clearError()
@@ -164,7 +166,15 @@ fun CommunityScreen(
                             }
                             // The replies, with numbers to call: only whoever runs the post ever sees these.
                             if (open) post.responses.forEach { reply ->
-                                Text(stringResource(Res.string.looking_for_reply_line, reply.from.name, displayPhone(reply.phone, prefix), reply.message), style = DesiTheme.type.body, color = colors.ink, modifier = Modifier.padding(start = space.s4))
+                                Row(Modifier.padding(start = space.s4), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        stringResource(Res.string.looking_for_reply_line, reply.from.name, displayPhone(reply.phone, prefix), reply.message),
+                                        style = DesiTheme.type.body,
+                                        color = colors.ink,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    CallButton(reply.from.name, reply.phone, dial)
+                                }
                             }
                         }
                     }
@@ -201,12 +211,17 @@ fun CommunityScreen(
                                 title = entry.name,
                                 subtitle = listOf(displayPhone(entry.phone, prefix), entry.notes).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
                                 leading = { IconTile(entry.kind.icon) },
-                                trailing = if (entry.addedBy == myId) ({
-                                    androidx.compose.material3.IconButton(onClick = { viewModel.removeEntry(entry.id) }) {
-                                        Icon(painterResource(DesiIcons.Delete), stringResource(Res.string.directory_remove), tint = colors.muted)
+                                trailing = if (entry.phone.isNotBlank() || entry.addedBy == myId) ({
+                                    if (entry.phone.isNotBlank()) CallButton(entry.name, entry.phone, dial)
+                                    if (entry.addedBy == myId) {
+                                        androidx.compose.material3.IconButton(onClick = { viewModel.removeEntry(entry.id) }) {
+                                            Icon(painterResource(DesiIcons.Delete), stringResource(Res.string.directory_remove), tint = colors.muted)
+                                        }
                                     }
                                 }) else null,
                                 divider = index > 0,
+                                // Calling is what the directory is for: the whole row dials.
+                                onClick = if (entry.phone.isNotBlank()) ({ dial(entry.phone) }) else null,
                             )
                         }
                     }
@@ -263,6 +278,22 @@ private fun PostCard(
             }
         }
         Box(Modifier.align(Alignment.End)) { action() }
+    }
+}
+
+/** Opens the phone's dialer with a number filled in. Nothing happens on a device that can't call. */
+@Composable
+private fun rememberDialer(): (String) -> Unit {
+    val uris = LocalUriHandler.current
+    return remember(uris) {
+        { phone -> runCatching { uris.openUri("tel:" + phone.filter { it.isDigit() || it == '+' }) } }
+    }
+}
+
+@Composable
+private fun CallButton(name: String, phone: String, dial: (String) -> Unit) {
+    androidx.compose.material3.IconButton(onClick = { dial(phone) }) {
+        Icon(painterResource(DesiIcons.Phone), stringResource(Res.string.community_call, name), tint = DesiTheme.colors.brand)
     }
 }
 
