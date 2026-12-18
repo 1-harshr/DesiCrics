@@ -264,9 +264,9 @@ private fun battingCells(b: BattingStats): List<StatItem> {
     return listOf(
         Res.string.stats_runs to "${b.runs}",
         Res.string.stats_average to (b.average?.format2() ?: dash),
-        Res.string.stats_strike_rate to b.strikeRate.format2(),
+        Res.string.stats_strike_rate to b.strikeRateText(dash),
         Res.string.stats_innings to "${b.innings}",
-        Res.string.stats_highest to "${b.highest}${if (b.highestNotOut) "*" else ""}",
+        Res.string.stats_highest to b.highestText,
         Res.string.stats_fifties to "${b.fifties}",
         Res.string.stats_hundreds to "${b.hundreds}",
         Res.string.stats_fours to "${b.fours}",
@@ -279,14 +279,22 @@ private fun bowlingCells(b: BowlingStats): List<StatItem> {
     val dash = stringResource(Res.string.stats_dash)
     return listOf(
         Res.string.stats_wickets to "${b.wickets}",
-        Res.string.stats_economy to b.economy.format2(),
-        Res.string.stats_best to "${b.bestWickets}/${b.bestRuns}",
+        Res.string.stats_economy to b.economyText(dash),
+        Res.string.stats_best to (if (b.balls == 0) dash else "${b.bestWickets}/${b.bestRuns}"),
         Res.string.stats_innings to "${b.innings}",
         Res.string.stats_overs to formatOvers(b.balls),
         Res.string.stats_average to (b.average?.format2() ?: dash),
         Res.string.stats_five_wickets to "${b.fiveWickets}",
     ).map { (label, value) -> StatItem(value, stringResource(label)) }
 }
+
+/** "26*" for a not-out highest score. */
+private val BattingStats.highestText: String get() = "$highest${if (highestNotOut) "*" else ""}"
+
+/** No balls faced or bowled means no rate at all, not a rate of 0.00 (which would read as the best economy). */
+private fun BattingStats.strikeRateText(dash: String): String = if (balls == 0) dash else strikeRate.format2()
+
+private fun BowlingStats.economyText(dash: String): String = if (balls == 0) dash else economy.format2()
 
 /** Bars of runs per match, oldest on the left; fifties in the brand colour. */
 @Composable
@@ -369,11 +377,11 @@ private fun CompareTable(nameA: String, nameB: String, a: CareerStats, b: Career
         Res.string.profile_tab_matches to (a.matches to b.matches).map { "$it" },
         Res.string.stats_runs to (a.batting.runs to b.batting.runs).map { "$it" },
         Res.string.stats_average to (a.batting.average to b.batting.average).map { it?.format2() ?: dash },
-        Res.string.stats_strike_rate to (a.batting.strikeRate to b.batting.strikeRate).map { it.format2() },
-        Res.string.stats_highest to (a.batting.highest to b.batting.highest).map { "$it" },
+        Res.string.stats_strike_rate to (a.batting to b.batting).map { it.strikeRateText(dash) },
+        Res.string.stats_highest to (a.batting to b.batting).map { it.highestText },
         Res.string.stats_sixes to (a.batting.sixes to b.batting.sixes).map { "$it" },
         Res.string.stats_wickets to (a.bowling.wickets to b.bowling.wickets).map { "$it" },
-        Res.string.stats_economy to (a.bowling.economy to b.bowling.economy).map { it.format2() },
+        Res.string.stats_economy to (a.bowling to b.bowling).map { it.economyText(dash) },
         Res.string.stats_catches to (a.fielding.catches to b.fielding.catches).map { "$it" },
         Res.string.metric_mvp to (a.mvpTenths to b.mvpTenths).map { mvpText(it) },
     )
