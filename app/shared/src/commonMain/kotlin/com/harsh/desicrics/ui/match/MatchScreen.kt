@@ -517,6 +517,7 @@ private fun Scoreboard(
     val inningsName = stringResource(if (innings.number == 1) Res.string.match_innings_first else Res.string.match_innings_second)
     val rate = buildList {
         add(stringResource(Res.string.match_run_rate, innings.runRate.format2()))
+        innings.requiredRunRate?.let { add(stringResource(Res.string.match_required_rate, it.format2())) }
         if (innings.isPowerplay) add(stringResource(Res.string.match_powerplay))
         if (innings.isRevised) add(stringResource(Res.string.match_revised))
     }

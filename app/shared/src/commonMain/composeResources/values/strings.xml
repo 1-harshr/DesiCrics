@@ -307,6 +307,7 @@
     <string name="match_innings_second">2nd innings</string>
     <string name="match_overs_of">%1$s / %2$d ov</string>
     <string name="match_run_rate">CRR %1$s</string>
+    <string name="match_required_rate">RRR %1$s</string>
     <string name="match_target">Target %1$d</string>
     <plurals name="match_need">
         <item quantity="one">Need %1$d off %2$d ball</item>
