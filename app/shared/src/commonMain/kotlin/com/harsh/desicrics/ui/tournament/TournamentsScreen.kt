@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,6 +89,8 @@ fun TournamentsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var creating by rememberSaveable { mutableStateOf(false) }
+    // The ViewModel lives for the session, so a city changed in Edit profile reaches it here.
+    LaunchedEffect(city) { viewModel.followProfileCity(city) }
     // Coming back from a tournament just created, joined or changed.
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
