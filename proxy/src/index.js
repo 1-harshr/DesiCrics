@@ -10,7 +10,8 @@ const SERVER_PAGES = [/^\/overlay\//, /^\/m\/[^/]+\/overlay\.json$/, /^\/\.well-
 const PREVIEW_PAGES = [/^\/m\/[^/]+\/?$/, /^\/t\/[^/]+\/?$/, /^\/join\/[^/]+\/?$/];
 // Link-preview fetchers (WhatsApp, Facebook, Telegram, Slack, Discord, X, LinkedIn, iMessage and the like). They don't run
 // the web app's JavaScript, so they get the server's page for a shared link instead.
-const PREVIEW_BOTS = /WhatsApp|facebookexternalhit|Facebot|TelegramBot|Slackbot|Discordbot|Twitterbot|LinkedInBot|SkypeUriPreview|redditbot|Pinterest|vkShare|Embedly|iMessage/i;
+// Bot names only: in-app browsers (Pinterest, LinkedIn, Telegram) carry their app name and must still get the web app.
+const PREVIEW_BOTS = /WhatsApp|facebookexternalhit|Facebot|TelegramBot|Slackbot|Discordbot|Twitterbot|LinkedInBot|SkypeUriPreview|redditbot|Pinterestbot|Pinterest\/0\.|vkShare|Embedly|iMessage/i;
 
 /** A browser loading a page or one of the web app's files, rather than the app or the web app calling the API. */
 function isWebApp(request, url) {
