@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -343,7 +344,8 @@ fun ListCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 /**
  * One row of a [ListCard]: a [leading] mark (an [Avatar] or [IconTile]), the title and a subtitle, then
  * [trailing] content. Tappable rows end in a chevron unless [trailing] says otherwise. [divider] draws a
- * hairline above the row, inset past the leading mark.
+ * hairline above the row, inset past the leading mark. [titleDescription] is what screen readers say for a
+ * title that's a mark rather than words, e.g. "Rohan, on strike" for "Rohan *".
  */
 @Composable
 fun ListRow(
@@ -354,6 +356,7 @@ fun ListRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     divider: Boolean = false,
     titleColor: Color = DesiTheme.colors.ink,
+    titleDescription: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = DesiTheme.colors
@@ -371,7 +374,14 @@ fun ListRow(
         ) {
             leading?.invoke()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = DesiTheme.type.bodyStrong, color = titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    style = DesiTheme.type.bodyStrong,
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (titleDescription != null) Modifier.semantics { contentDescription = titleDescription } else Modifier,
+                )
                 if (subtitle != null) Text(subtitle, style = DesiTheme.type.caption, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             when {

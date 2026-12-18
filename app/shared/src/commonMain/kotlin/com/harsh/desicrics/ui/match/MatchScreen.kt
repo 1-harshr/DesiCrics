@@ -852,11 +852,11 @@ private fun ScoringPad(
         PadKey("0", "0", enabled = canScore), PadKey("1", "1", enabled = canScore),
         PadKey("2", "2", enabled = canScore), PadKey("3", "3", enabled = canScore),
         PadKey("4", "4", PadKeyStyle.Four, enabled = canScore), PadKey("6", "6", PadKeyStyle.Six, enabled = canScore),
-        PadKey("wd", stringResource(Res.string.scoring_key_wide), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("nb", stringResource(Res.string.scoring_key_no_ball), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("b", stringResource(Res.string.scoring_key_bye), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("lb", stringResource(Res.string.scoring_key_leg_bye), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("out", stringResource(Res.string.scoring_key_out), PadKeyStyle.Wicket, enabled = canScore),
+        PadKey("wd", stringResource(Res.string.scoring_key_wide), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_wide_description)),
+        PadKey("nb", stringResource(Res.string.scoring_key_no_ball), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_no_ball_description)),
+        PadKey("b", stringResource(Res.string.scoring_key_bye), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_bye_description)),
+        PadKey("lb", stringResource(Res.string.scoring_key_leg_bye), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_leg_bye_description)),
+        PadKey("out", stringResource(Res.string.scoring_key_out), PadKeyStyle.Wicket, enabled = canScore, description = stringResource(Res.string.scoring_key_out_description)),
         PadKey("undo", stringResource(Res.string.scoring_key_undo), PadKeyStyle.Utility, enabled = ui.canUndo),
     )
     Column(Modifier.fillMaxWidth().background(colors.surface)) {

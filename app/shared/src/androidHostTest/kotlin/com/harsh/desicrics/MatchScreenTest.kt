@@ -3,6 +3,10 @@ package com.harsh.desicrics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onLast
@@ -191,5 +195,13 @@ class MatchScreenTest {
         check(retired.isEmpty())
         compose.onNodeWithText("Retired hurt").performClick()
         check(retired == listOf("t0" to false)) { "Retired $retired" }
+    }
+
+    @Test
+    fun padKeysReadAsButtonsWithTheirFullNames() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        listOf("Wide", "No-ball", "Bye", "Leg bye", "Out").forEach { compose.onNodeWithContentDescription(it).assert(button) }
+        compose.onNodeWithText("6").assert(button)
     }
 }

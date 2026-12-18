@@ -330,6 +330,12 @@
     <string name="scoring_key_leg_bye">Lb</string>
     <string name="scoring_key_out">OUT</string>
     <string name="scoring_key_undo">Undo</string>
+    <!-- What screen readers say for the short key labels above. -->
+    <string name="scoring_key_wide_description">Wide</string>
+    <string name="scoring_key_no_ball_description">No-ball</string>
+    <string name="scoring_key_bye_description">Bye</string>
+    <string name="scoring_key_leg_bye_description">Leg bye</string>
+    <string name="scoring_key_out_description">Out</string>
     <string name="scoring_ball_wicket">W</string>
     <!-- A wicket after the batters completed runs, e.g. "1W" for a run out on the second run. -->
     <string name="scoring_ball_wicket_with_runs">%1$dW</string>
@@ -1728,6 +1734,8 @@
     <string name="simple_batting">Batting</string>
     <string name="simple_bowling">Bowling</string>
     <string name="simple_pick">Pick</string>
+    <string name="simple_on_strike_name">%1$s *</string>
+    <string name="simple_on_strike_description">%1$s, on strike</string>
     <string name="simple_this_over">This over</string>
     <string name="simple_batter_figures">%1$d (%2$d)</string>
     <string name="simple_bowler_figures">%1$d-%2$d (%3$s)</string>
