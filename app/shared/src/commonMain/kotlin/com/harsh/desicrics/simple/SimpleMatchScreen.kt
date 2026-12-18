@@ -51,11 +51,17 @@ import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchRules
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.resources.Res
+import com.harsh.desicrics.resources.match_must_retire
+import com.harsh.desicrics.resources.scoring_retire_not_out_hint
+import com.harsh.desicrics.resources.scoring_retire_not_out
+import com.harsh.desicrics.resources.scoring_over_limit_reached
+import com.harsh.desicrics.resources.scoring_bowled_last_over
 import com.harsh.desicrics.resources.simple_change_batter_hint
 import com.harsh.desicrics.resources.simple_change_batter
 import com.harsh.desicrics.resources.scoring_swap_ends_hint
@@ -110,6 +116,8 @@ import com.harsh.desicrics.resources.undo_event
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
 import com.harsh.desicrics.scoring.ScoringEngine
+import com.harsh.desicrics.scoring.DeliveryError
+import com.harsh.desicrics.scoring.bowlerRuleBreak
 import com.harsh.desicrics.scoring.dismissalRuleBreak
 import com.harsh.desicrics.model.RuleMode
 import com.harsh.desicrics.ui.match.MatchUiState
@@ -144,6 +152,7 @@ internal fun SimpleMatchScreen(
             onBowler = viewModel::selectBowler,
             onReplaceBowler = viewModel::replaceBowler,
             onSwapEnds = viewModel::swapEnds,
+            onRetire = { viewModel.retire(it, out = false) },
             onRuns = { viewModel.recordRuns(it) },
             onExtra = { viewModel.recordExtra(it, 0) },
             onWicket = { kind, out -> viewModel.recordWicket(kind, out, fielderId = null) },
@@ -165,6 +174,8 @@ internal class SimpleMatchActions(
     /** Someone else bowls from here on; a bowler not yet carried by a ball is just picked again. */
     val onReplaceBowler: (playerId: String) -> Unit,
     val onSwapEnds: () -> Unit,
+    /** Retired not out, for a batter the match's rules send off at a score. */
+    val onRetire: (playerId: String) -> Unit,
     val onRuns: (Int) -> Unit,
     /** A wide or no-ball with nothing else run. */
     val onExtra: (ExtraType) -> Unit,
@@ -179,9 +190,14 @@ internal class SimpleMatchActions(
 private enum class Pick { STRIKER, NON_STRIKER, BOWLER, REPLACE_BOWLER }
 
 /** What the scorer can do with a batter at the crease. */
-private enum class BatterOption { CHANGE, SWAP_ENDS }
+private enum class BatterOption { CHANGE, SWAP_ENDS, RETIRE }
 
 /** The ways out Simple mode offers; the rarer ones stay in Full mode. */
+/** Batters on the run limit who haven't retired yet; once they come back, the limit doesn't apply again. */
+private fun InningsState.mustRetire(rules: MatchRules): Set<String> =
+    if (rules.retireAtMode == RuleMode.OFF) emptySet()
+    else batters.filter { it.runs >= rules.retireAtRuns && it.retiredAtWickets == null }.map { it.player.id }.toSet()
+
 private val SimpleDismissals = listOf(
     DismissalKind.BOWLED, DismissalKind.CAUGHT, DismissalKind.RUN_OUT, DismissalKind.LBW, DismissalKind.STUMPED, DismissalKind.HIT_WICKET,
 )
@@ -215,12 +231,15 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
     var wicket by remember { mutableStateOf(false) }
     // The batter whose row was tapped, for what can be done with them.
     var batterOptions by remember { mutableStateOf<Pick?>(null) }
+    val mustRetire = innings.mustRetire(state.match.rules)
     fun optionsFor(pick: Pick): List<BatterOption> = buildList {
         if (!ui.canEdit) return@buildList
         // Only a pick no ball has carried yet can be changed; after that it's on the scorecard.
         val held = if (pick == Pick.STRIKER) innings.strikerId else innings.nonStrikerId
         if (held == null) add(BatterOption.CHANGE)
         if (ui.canSwapEnds) add(BatterOption.SWAP_ENDS)
+        // Simple mode has no retirements otherwise, but a match whose rules send a batter off at a score needs it.
+        if ((if (pick == Pick.STRIKER) ui.strikerId else ui.nonStrikerId) in mustRetire) add(BatterOption.RETIRE)
     }
     val scoring = ui.isScorer && !state.isComplete
     // The pick the scorer has to make before the next ball. It opens by itself once per gap.
@@ -253,6 +272,7 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
             Crease(
                 ui,
                 innings,
+                state.match.rules,
                 onPick = { pick -> picking = pick.takeIf { ui.canEdit } },
                 onOpen = { pick ->
                     when (pick) {
@@ -275,10 +295,26 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         val players = when (pick) {
             Pick.STRIKER -> innings.canComeIn.filter { it.id != ui.nonStrikerId }
             Pick.NON_STRIKER -> innings.canComeIn.filter { it.id != ui.strikerId }
-            Pick.BOWLER -> innings.bowlingTeam.players
-            Pick.REPLACE_BOWLER -> innings.bowlingTeam.players.filter { it.id != ui.bowlerId }
+            // Bowlers an enforced rule rules out aren't offered, as in Full mode.
+            Pick.BOWLER, Pick.REPLACE_BOWLER -> innings.bowlingTeam.players.filter {
+                state.bowlerRuleBreak(it.id)?.mode != RuleMode.ENFORCE && (pick == Pick.BOWLER || it.id != ui.bowlerId)
+            }
         }
-        PlayerSheet(pick, players, onPick = {
+        val bowledLast = stringResource(Res.string.scoring_bowled_last_over)
+        val allBowled = stringResource(Res.string.scoring_over_limit_reached)
+        // A warned rule just says why next to their name.
+        val notes = if (pick == Pick.BOWLER || pick == Pick.REPLACE_BOWLER) {
+            players.mapNotNull { player ->
+                when {
+                    state.bowlerRuleBreak(player.id)?.error == DeliveryError.BOWLER_OVER_LIMIT -> player.id to allBowled
+                    player.id == innings.previousOverBowlerId -> player.id to bowledLast
+                    else -> null
+                }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
+        PlayerSheet(pick, players, notes, onPick = {
             when (pick) {
                 Pick.STRIKER -> actions.onStriker(it.id)
                 Pick.NON_STRIKER -> actions.onNonStriker(it.id)
@@ -300,6 +336,7 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
             when (option) {
                 BatterOption.CHANGE -> picking = pick
                 BatterOption.SWAP_ENDS -> actions.onSwapEnds()
+                BatterOption.RETIRE -> actions.onRetire(player.id)
             }
         }, onDismiss = { batterOptions = null })
     }
@@ -403,8 +440,9 @@ private fun Header(state: MatchState, onBack: () -> Unit) {
 
 /** Both batters and the bowler, with a Pick button where someone's needed, then this over. */
 @Composable
-private fun Crease(ui: MatchUiState, innings: InningsState, onPick: (Pick) -> Unit, onOpen: (Pick) -> Unit, canOpen: (Pick) -> Boolean) {
+private fun Crease(ui: MatchUiState, innings: InningsState, rules: MatchRules, onPick: (Pick) -> Unit, onOpen: (Pick) -> Unit, canOpen: (Pick) -> Boolean) {
     val batting = stringResource(Res.string.simple_batting)
+    val mustRetire = innings.mustRetire(rules)
     fun batter(id: String?) = innings.batters.firstOrNull { it.player.id == id }
     ListCard {
         listOf(Pick.STRIKER to ui.strikerId, Pick.NON_STRIKER to ui.nonStrikerId).forEach { (pick, id) ->
@@ -415,7 +453,7 @@ private fun Crease(ui: MatchUiState, innings: InningsState, onPick: (Pick) -> Un
             val name = card?.player?.name ?: innings.battingTeam.players.firstOrNull { it.id == id }?.name
             Slot(
                 name = name,
-                role = batting,
+                role = if (id in mustRetire) stringResource(Res.string.match_must_retire, rules.retireAtRuns) else batting,
                 figures = card?.let { stringResource(Res.string.simple_batter_figures, it.runs, it.balls) },
                 onStrike = pick == Pick.STRIKER,
                 divider = pick != Pick.STRIKER,
@@ -512,7 +550,7 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
 }
 
 @Composable
-private fun PlayerSheet(pick: Pick, players: List<Player>, onPick: (Player) -> Unit, onDismiss: () -> Unit) {
+private fun PlayerSheet(pick: Pick, players: List<Player>, notes: Map<String, String>, onPick: (Player) -> Unit, onDismiss: () -> Unit) {
     val title = when (pick) {
         Pick.STRIKER -> Res.string.scoring_pick_striker
         Pick.NON_STRIKER -> Res.string.scoring_pick_non_striker
@@ -522,7 +560,7 @@ private fun PlayerSheet(pick: Pick, players: List<Player>, onPick: (Player) -> U
     DesiSheet(stringResource(title), onDismiss) {
         ListCard {
             players.forEachIndexed { index, player ->
-                ListRow(player.name, divider = index > 0, onClick = { onPick(player) })
+                ListRow(player.name, subtitle = notes[player.id], divider = index > 0, onClick = { onPick(player) })
             }
         }
     }
@@ -537,6 +575,7 @@ private fun OptionsSheet(title: String, options: List<BatterOption>, onPick: (Ba
                 val (label, hint) = when (option) {
                     BatterOption.CHANGE -> Res.string.simple_change_batter to Res.string.simple_change_batter_hint
                     BatterOption.SWAP_ENDS -> Res.string.scoring_swap_ends to Res.string.scoring_swap_ends_hint
+                    BatterOption.RETIRE -> Res.string.scoring_retire_not_out to Res.string.scoring_retire_not_out_hint
                 }
                 ListRow(stringResource(label), subtitle = stringResource(hint), divider = index > 0, onClick = { onPick(option) })
             }
@@ -586,7 +625,7 @@ internal fun simplePreviewUi(runs: List<Int> = listOf(1, 4, 0, 6, 1)): MatchUiSt
     )
 }
 
-internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {})
+internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {})
 
 @Preview
 @Composable
