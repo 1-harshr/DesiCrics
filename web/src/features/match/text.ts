@@ -27,6 +27,10 @@ export function dayLabel({ s }: ReturnType<typeof useText>, epochMillis: number,
   return new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" }).format(epochMillis);
 }
 
+/** Runs actually run or hit on a ball, without the wide or no-ball penalty, as `Delivery.runsRun` in :core. */
+export const runsRunOn = (d: Delivery): number =>
+  (d.runsOffBat ?? 0) + (d.extraRuns ?? 0) - (d.extra === "WIDE" || d.extra === "NO_BALL" ? (d.extraPenalty ?? 1) : 0);
+
 /** Two decimals, as the app's format2(). */
 export const format2 = (value: number) => value.toFixed(2);
 
@@ -102,11 +106,14 @@ export function useMatchText() {
       }
     };
 
-    /** How a ball looks in an over strip: "4", "W", "2wd", "nb", "1lb", "•". */
+    /** How a ball looks in an over strip: "4", "W", "1W" (a run out after a run), "2wd", "nb", "1lb", "•". */
     const ballFor = (d: Delivery): { kind: BallKind; text: string } => {
-      if (d.wicket) return { kind: "Wicket", text: s("scoring_ball_wicket") };
       const bat = d.runsOffBat ?? 0;
       const extraRuns = d.extraRuns ?? 0;
+      if (d.wicket) {
+        const runsRun = runsRunOn(d);
+        return { kind: "Wicket", text: runsRun > 0 ? s("scoring_ball_wicket_with_runs", runsRun) : s("scoring_ball_wicket") };
+      }
       if (!d.extra) {
         if (bat === 0) return { kind: "Dot", text: "•" };
         if (bat === 4) return { kind: "Four", text: "4" };
@@ -130,13 +137,12 @@ export function useMatchText() {
       const bat = d.runsOffBat ?? 0;
       const extraRuns = d.extraRuns ?? 0;
       const penalty = d.extraPenalty ?? 1;
-      const wideOrNoBall = d.extra === "WIDE" || d.extra === "NO_BALL";
       let event: string;
       if (d.wicket) {
         const kind = d.wicket.kind;
         const creditedToBowler = ["BOWLED", "CAUGHT", "LBW", "STUMPED", "HIT_WICKET"].includes(kind);
         const dismissal = dismissalText({ dismissal: { kind, bowler: creditedToBowler ? ball.bowler : null, fielder: ball.fielder }, retired: null });
-        const runsRun = bat + extraRuns - (wideOrNoBall ? penalty : 0);
+        const runsRun = runsRunOn(d);
         const out = ball.playerOut ?? "";
         event = runsRun > 0 ? p("commentary_out_after_runs", runsRun, runsRun, out, dismissal) : s("commentary_out", out, dismissal);
       } else if (d.extra === "WIDE") {
