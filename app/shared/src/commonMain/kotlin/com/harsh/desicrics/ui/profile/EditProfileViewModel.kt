@@ -6,10 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.api.ProfileError
 import com.harsh.desicrics.api.UpdateProfileRequest
 import com.harsh.desicrics.data.AuthRepository
+import com.harsh.desicrics.data.AuthUser
 import com.harsh.desicrics.data.UserRepository
 import com.harsh.desicrics.model.BattingStyle
 import com.harsh.desicrics.model.BowlingStyle
 import com.harsh.desicrics.model.PlayerRole
+import com.harsh.desicrics.model.UserProfile
+import com.harsh.desicrics.ui.teams.attempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +40,11 @@ data class ProfileFormState(
     val photoFailed: Boolean = false,
     val saving: Boolean = false,
     val error: ProfileFormError? = null,
+    /**
+     * The saved profile didn't load, so the fields are only a new user's defaults. Editing must not offer
+     * them as the user's own: saving would overwrite the real city, photo and styles.
+     */
+    val loadFailed: Boolean = false,
 )
 
 /** Backs both first-time onboarding and later profile edits. */
@@ -50,31 +58,21 @@ class EditProfileViewModel(
     val state: StateFlow<ProfileFormState> = _state
 
     init {
+        load()
+    }
+
+    private fun load() {
         viewModelScope.launch {
             val user = authRepository.currentUser ?: return@launch
-            val existing = runCatching { userRepository.getProfile() }.getOrNull()
-            _state.value = existing?.let {
-                ProfileFormState(
-                    loading = false,
-                    name = it.name,
-                    phone = it.phone,
-                    phoneVerified = user.phone != null && user.phone == it.phone,
-                    city = it.city,
-                    role = it.role,
-                    battingStyle = it.battingStyle,
-                    bowlingStyle = it.bowlingStyle,
-                    photoUrl = it.photoUrl,
-                )
-            } ?: ProfileFormState(
-                loading = false,
-                name = user.displayName ?: authRepository.displayNameHint.orEmpty(),
-                phone = user.phone.orEmpty(),
-                phoneVerified = user.phone != null,
-                // A new profile starts with the sign-in account's photo, e.g. from Google.
-                photoUrl = user.photoUrl,
-            )
-            _state.update { it.withDraft() }
+            val loaded = attempt { userRepository.getProfile() }
+            _state.value = startingForm(user, authRepository.displayNameHint, loaded).withDraft()
         }
+    }
+
+    /** Loads the profile again after it failed to. */
+    fun retry() {
+        _state.update { it.copy(loading = true, loadFailed = false) }
+        load()
     }
 
     fun update(transform: (ProfileFormState) -> ProfileFormState) = _state.update { transform(it).copy(error = null).also(::keepDraft) }
@@ -147,6 +145,34 @@ class EditProfileViewModel(
         }
     }
 }
+
+/**
+ * The form to start from: the saved profile, or a new one from the sign-in account when there is none.
+ * If the profile couldn't be loaded it's the new one too, marked [ProfileFormState.loadFailed]: right for
+ * onboarding, where the session already found no profile, but not for editing an existing one.
+ */
+internal fun startingForm(user: AuthUser, nameHint: String?, loaded: Result<UserProfile?>): ProfileFormState =
+    loaded.getOrNull()?.let {
+        ProfileFormState(
+            loading = false,
+            name = it.name,
+            phone = it.phone,
+            phoneVerified = user.phone != null && user.phone == it.phone,
+            city = it.city,
+            role = it.role,
+            battingStyle = it.battingStyle,
+            bowlingStyle = it.bowlingStyle,
+            photoUrl = it.photoUrl,
+        )
+    } ?: ProfileFormState(
+        loading = false,
+        name = user.displayName ?: nameHint.orEmpty(),
+        phone = user.phone.orEmpty(),
+        phoneVerified = user.phone != null,
+        // A new profile starts with the sign-in account's photo, e.g. from Google.
+        photoUrl = user.photoUrl,
+        loadFailed = loaded.isFailure,
+    )
 
 private fun ProfileFormState.toRequest() = UpdateProfileRequest(
     name = name.trim(),

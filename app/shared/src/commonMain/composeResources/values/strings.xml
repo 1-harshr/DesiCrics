@@ -1219,6 +1219,7 @@
     <string name="error_connection_body">Check that you're online, then try again. Nothing you've entered is lost.</string>
     <string name="error_team_title">This team didn't load</string>
     <string name="error_player_title">This player didn't load</string>
+    <string name="error_profile_title">Your profile didn't load</string>
     <string name="error_tournament_title">This tournament didn't load</string>
     <string name="error_match_title">This match didn't load</string>
     <string name="error_match_missing_title">This match isn't here</string>

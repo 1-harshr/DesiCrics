@@ -37,6 +37,7 @@ import com.harsh.desicrics.api.ProfileError
 import com.harsh.desicrics.designsystem.component.BrandHeader
 import com.harsh.desicrics.designsystem.component.BrandStatusBar
 import com.harsh.desicrics.designsystem.component.DesiTextField
+import com.harsh.desicrics.designsystem.component.ErrorState
 import com.harsh.desicrics.designsystem.component.FullScreenLoading
 import com.harsh.desicrics.designsystem.component.OptionCard
 import com.harsh.desicrics.designsystem.component.PhoneNumberField
@@ -82,6 +83,7 @@ fun EditProfileScreen(
         onBack = onBack,
         // A photo needs a profile to belong to, so it waits until after onboarding.
         onChangePhoto = if (isOnboarding) null else pickPhoto,
+        onRetry = viewModel::retry,
     )
 }
 
@@ -103,10 +105,25 @@ fun EditProfileContent(
     onSave: () -> Unit,
     onBack: (() -> Unit)?,
     onChangePhoto: (() -> Unit)? = null,
+    onRetry: () -> Unit = {},
 ) {
     val colors = DesiTheme.colors
     if (state.loading) {
         FullScreenLoading(Modifier.background(colors.bg))
+        return
+    }
+    if (state.loadFailed && !isOnboarding) {
+        // Not a blank form: saving one would wipe the profile the user already has.
+        Column(Modifier.fillMaxSize().background(colors.bg)) {
+            BrandStatusBar()
+            BrandHeader(title = stringResource(Res.string.profile_edit_title), subtitle = stringResource(Res.string.profile_setup_intro), onBack = onBack)
+            ErrorState(
+                stringResource(Res.string.error_profile_title),
+                stringResource(Res.string.error_connection_body),
+                Modifier.padding(DesiTheme.space.screen),
+                onRetry = onRetry,
+            )
+        }
         return
     }
     Column(Modifier.fillMaxSize().background(colors.bg).imePadding()) {
@@ -412,6 +429,18 @@ private fun EditProfileErrorPreview() = DesiTheme(darkTheme = false) {
         onSave = {},
         onBack = null,
     )
+}
+
+@Preview
+@Composable
+private fun EditProfileLoadFailedPreview() = DesiTheme(darkTheme = false) {
+    EditProfileContent(ProfileFormState(loading = false, loadFailed = true), isOnboarding = false, onUpdate = {}, onSave = {}, onBack = {})
+}
+
+@Preview
+@Composable
+private fun EditProfileLoadFailedDarkPreview() = DesiTheme(darkTheme = true) {
+    EditProfileContent(ProfileFormState(loading = false, loadFailed = true), isOnboarding = false, onUpdate = {}, onSave = {}, onBack = {})
 }
 
 @Preview
