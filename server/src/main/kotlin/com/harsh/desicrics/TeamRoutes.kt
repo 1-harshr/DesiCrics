@@ -24,6 +24,7 @@ import io.ktor.server.routing.route
 fun Route.teamRoutes(teams: TeamService) {
     route("/teams") {
         get("/mine") { call.respond(teams.mine(call.user)) }
+        get("/requested") { call.respond(teams.requested(call.user)) }
         get {
             val query = call.request.queryParameters["q"].orEmpty()
             call.respond(teams.browse(query, call.request.queryParameters["offset"]?.toLongOrNull() ?: 0))

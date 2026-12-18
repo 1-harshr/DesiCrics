@@ -21,6 +21,8 @@ enum class SettingsResult { CLAIMED, CLAIM_FAILED, SUPPORT_SENT, SUPPORT_FAILED,
 data class ProfileUiState(
     val matches: List<Match>? = null,
     val teams: List<TeamSummary>? = null,
+    /** Teams the user has asked to join, waiting on an admin. */
+    val requested: List<TeamSummary> = emptyList(),
     val loadFailed: Boolean = false,
     /** Placeholders a team made with this user's verified number, waiting to be claimed. */
     val claimable: List<PlayerSummary> = emptyList(),
@@ -43,8 +45,10 @@ class ProfileViewModel(
             val matches = attempt { teams.myMatches() }
             val myTeams = attempt { teams.myTeams() }
             val claimable = attempt { teams.claimable() }.getOrDefault(emptyList())
+            val requested = attempt { teams.requestedTeams() }.getOrNull()
             _state.update {
                 it.copy(
+                    requested = requested ?: it.requested,
                     matches = matches.getOrNull() ?: it.matches,
                     teams = myTeams.getOrNull() ?: it.teams,
                     loadFailed = matches.isFailure || myTeams.isFailure,

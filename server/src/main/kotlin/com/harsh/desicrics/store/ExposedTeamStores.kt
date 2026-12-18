@@ -417,6 +417,22 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
         if (e.isUniqueViolation()) false else throw e
     }
 
+    override suspend fun requestedBy(profileId: String): List<TeamSummary> = db.query {
+        val asked = TeamJoinRequestsTable.select(TeamJoinRequestsTable.teamId)
+            .where { TeamJoinRequestsTable.playerId eq profileId }
+            .map { it[TeamJoinRequestsTable.teamId] }
+        if (asked.isEmpty()) return@query emptyList()
+        val count = TeamMembersTable.playerId.count()
+        val sizes = TeamMembersTable.select(TeamMembersTable.teamId, count)
+            .where { TeamMembersTable.teamId inList asked }
+            .groupBy(TeamMembersTable.teamId)
+            .associate { it[TeamMembersTable.teamId] to it[count].toInt() }
+        TeamsTable.selectAll().where { TeamsTable.id inList asked }.orderBy(TeamsTable.name).map {
+            val id = it[TeamsTable.id]
+            TeamSummary(id, it[TeamsTable.name], it[TeamsTable.city], sizes[id] ?: 0, logoUrl = it[TeamsTable.logoUrl], code = it[TeamsTable.code])
+        }
+    }
+
     override suspend fun joinRequests(teamId: String): List<String> = db.query {
         TeamJoinRequestsTable.select(TeamJoinRequestsTable.playerId)
             .where { TeamJoinRequestsTable.teamId eq teamId }

@@ -193,6 +193,9 @@ interface TeamStore {
     /** Teams [profileId] belongs to, for removing them when the account is deleted. */
     suspend fun teamIdsOf(profileId: String): List<String>
 
+    /** Teams [profileId] has asked to join and is still waiting on, by name. */
+    suspend fun requestedBy(profileId: String): List<TeamSummary>
+
     /** False if they'd already asked. */
     suspend fun addJoinRequest(teamId: String, profileId: String, at: Long): Boolean
 

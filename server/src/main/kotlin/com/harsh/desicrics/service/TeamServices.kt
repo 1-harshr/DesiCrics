@@ -67,6 +67,9 @@ class TeamService(
 ) {
     suspend fun mine(user: FirebasePrincipal): List<TeamSummary> = teams.forPlayer(user.uid)
 
+    /** Teams the caller has asked to join and is waiting on. */
+    suspend fun requested(user: FirebasePrincipal): List<TeamSummary> = teams.requestedBy(user.uid)
+
     /** Every team, or those matching [query] by name or code, a page of [TEAM_PAGE] at a time. */
     suspend fun browse(query: String, offset: Long): List<TeamSummary> =
         teams.search(query.trim().take(60), TEAM_PAGE, offset.coerceAtLeast(0))

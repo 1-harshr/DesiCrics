@@ -161,9 +161,14 @@ class TeamsTest {
         client.setUpProfile("dev", name = "Dev")
         val team = client.createTeam("asha")
         client.post("/teams/${team.id}/join-requests") { bearerAuth("test-dev") }
+        // While they wait, the team is listed as one they've asked to join.
+        val waiting = client.get("/teams/requested") { bearerAuth("test-dev") }.body<List<TeamSummary>>()
+        assertEquals(listOf(team.id to 1), waiting.map { it.id to it.memberCount })
+        assertNull(waiting.single().myRole)
         val cancelled = client.delete("/teams/${team.id}/join-requests") { bearerAuth("test-dev") }.body<SavedTeam>()
         assertFalse(cancelled.requested)
         assertTrue(client.team("asha", team.id).joinRequests.isEmpty())
+        assertTrue(client.get("/teams/requested") { bearerAuth("test-dev") }.body<List<TeamSummary>>().isEmpty())
     }
 
     @Test

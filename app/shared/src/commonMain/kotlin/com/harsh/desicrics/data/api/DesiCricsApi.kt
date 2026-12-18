@@ -161,6 +161,8 @@ class DesiCricsApi(
 
     suspend fun myTeams(): List<TeamSummary> = call { get("$baseUrl/teams/mine", it) }.body()
 
+    suspend fun requestedTeams(): List<TeamSummary> = call { get("$baseUrl/teams/requested", it) }.body()
+
     /** Every team, or those matching [query] by name or code, a page at a time from [offset]. */
     suspend fun browseTeams(query: String, offset: Int): List<TeamSummary> =
         call { get("$baseUrl/teams") { it(); parameter("q", query); parameter("offset", offset) } }.body()
