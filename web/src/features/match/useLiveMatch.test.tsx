@@ -7,18 +7,21 @@ import { useLiveMatch } from "./useLiveMatch";
 
 class FakeSocket {
   static last: FakeSocket | null = null;
+  closed = false;
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   constructor(readonly url: string) {
     FakeSocket.last = this;
   }
-  close() {}
+  close() {
+    this.closed = true;
+  }
 }
 
 const players = (prefix: string) => [1, 2, 3].map((n) => ({ id: `${prefix}${n}`, name: `${prefix}${n}` }));
 const ball = (seq: number, runsOffBat: number): Delivery => ({ seq, innings: 1, strikerId: "a1", nonStrikerId: "a2", bowlerId: "b1", runsOffBat });
-const details = (deliveries: Delivery[]): MatchDetails => ({
+const details = (deliveries: Delivery[], status: "IN_PROGRESS" | "COMPLETED" = "IN_PROGRESS"): MatchDetails => ({
   match: {
     id: "m1",
     createdBy: "",
@@ -28,13 +31,14 @@ const details = (deliveries: Delivery[]): MatchDetails => ({
     oversPerInnings: 2,
     tossWinner: "A",
     tossDecision: "BAT",
-    status: "IN_PROGRESS",
+    status,
   },
   deliveries,
 });
 
 describe("useLiveMatch", () => {
   beforeEach(() => {
+    FakeSocket.last = null;
     vi.stubGlobal("WebSocket", FakeSocket);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(details([ball(0, 4)])))));
   });
@@ -56,5 +60,35 @@ describe("useLiveMatch", () => {
 
     expect(result.current.scorecard?.innings[0]?.scoreText).toBe("10/0");
     expect(result.current.reconnecting).toBe(false);
+  });
+
+  it("keeps following a match after its result, so an undone last ball shows up", async () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useLiveMatch("m1"), { wrapper });
+
+    await waitFor(() => expect(FakeSocket.last).not.toBeNull());
+    const socket = FakeSocket.last!;
+    act(() => {
+      socket.onopen?.();
+      socket.onmessage?.({ data: JSON.stringify(details([ball(0, 4), ball(1, 6)], "COMPLETED")) });
+    });
+    await waitFor(() => expect(result.current.details?.match.status).toBe("COMPLETED"));
+    expect(socket.closed).toBe(false);
+
+    act(() => socket.onmessage?.({ data: JSON.stringify(details([ball(0, 4)])) }));
+    await waitFor(() => expect(result.current.details?.match.status).toBe("IN_PROGRESS"));
+    expect(result.current.scorecard?.innings[0]?.scoreText).toBe("4/0");
+    expect(FakeSocket.last).toBe(socket);
+  });
+
+  it("only loads a match that had already finished when the page opened", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(details([ball(0, 4)], "COMPLETED")))));
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useLiveMatch("m1"), { wrapper });
+
+    await waitFor(() => expect(result.current.details?.match.status).toBe("COMPLETED"));
+    expect(FakeSocket.last).toBeNull();
   });
 });
