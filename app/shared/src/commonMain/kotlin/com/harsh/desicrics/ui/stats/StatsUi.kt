@@ -372,6 +372,7 @@ fun CompareScreen(profileId: String, name: String, onBack: () -> Unit, viewModel
                 item { StatsFilters(state.filter, viewModel::setFilter) }
             }
             if (state.failed) item { ErrorBanner(stringResource(Res.string.stats_load_failed)) }
+            if (state.loading) item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BallSpinner() } }
             if (pair != null && other != null) {
                 item { CompareTable(name, other.name, pair.first, pair.second) }
             }
