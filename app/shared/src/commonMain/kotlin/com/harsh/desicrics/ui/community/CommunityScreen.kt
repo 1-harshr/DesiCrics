@@ -68,7 +68,7 @@ import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.epochMillisAt
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dateLabel
 import com.harsh.desicrics.ui.text.pickerMoment
 import com.harsh.desicrics.util.nowMillis
 import com.harsh.desicrics.api.isIndianPhoneNumber
@@ -260,7 +260,7 @@ private fun PostCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s1)) {
                 Text(stringResource(post.kind.label), style = DesiTheme.type.bodyStrong, color = colors.ink)
                 Text(
-                    stringResource(Res.string.looking_for_by, post.team?.name ?: post.author.name, formatDayAndTime(post.date).substringBefore(' '), post.city),
+                    stringResource(Res.string.looking_for_by, post.team?.name ?: post.author.name, dateLabel(post.date), post.city),
                     style = DesiTheme.type.caption,
                     color = colors.muted,
                 )

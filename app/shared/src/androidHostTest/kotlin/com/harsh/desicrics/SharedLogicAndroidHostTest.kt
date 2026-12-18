@@ -29,7 +29,9 @@ import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.ui.newmatch.NewMatchFormState
 import com.harsh.desicrics.ui.newmatch.SideForm
 import com.harsh.desicrics.ui.teams.refusal
+import com.harsh.desicrics.ui.text.ClockTime
 import com.harsh.desicrics.ui.text.PickerMoment
+import com.harsh.desicrics.ui.text.clockTime
 import com.harsh.desicrics.ui.text.displayPhone
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.pickerMoment
@@ -107,6 +109,15 @@ class SharedLogicAndroidHostTest {
         assertEquals("a2", restored.strikerId)
         assertNull(restored.nonStrikerId)
         assertEquals(Selection(), Selection().withNewBatter(null, afterUndo))
+    }
+
+    @Test
+    fun timesReadOnATwelveHourClock() {
+        assertEquals(ClockTime(4, "30", pm = true), clockTime(16, 30))
+        assertEquals(ClockTime(9, "05", pm = false), clockTime(9, 5))
+        assertEquals(ClockTime(12, "00", pm = false), clockTime(0, 0))
+        assertEquals(ClockTime(12, "15", pm = true), clockTime(12, 15))
+        assertEquals(ClockTime(11, "59", pm = true), clockTime(23, 59))
     }
 
     @Test

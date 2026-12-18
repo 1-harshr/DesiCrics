@@ -52,7 +52,7 @@ import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.text.dayLabel
 import com.harsh.desicrics.ui.text.epochMillisAt
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dayAndTime
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.pickerMoment
 import com.harsh.desicrics.util.nowMillis
@@ -155,7 +155,7 @@ internal fun EntrySettingsSheet(tournament: Tournament, onSave: (EntrySettingsRe
         ListCard {
             ListRow(
                 title = stringResource(Res.string.entry_closes),
-                subtitle = closesAt?.let { formatDayAndTime(it) } ?: stringResource(Res.string.entry_closes_never),
+                subtitle = closesAt?.let { dayAndTime(it) } ?: stringResource(Res.string.entry_closes_never),
                 leading = { IconTile(DesiIcons.Calendar) },
                 trailing = if (closesAt == null) null else ({
                     TextButton(onClick = { closesAt = null }) {
@@ -178,7 +178,7 @@ internal fun entrySummary(t: Tournament): String = listOfNotNull(
     stringResource(Res.string.entry_summary, stringResource(t.teamEntry.label), stringResource(t.playerEntry.label)),
     t.maxTeams?.let { pluralStringResource(Res.plurals.entry_up_to_teams, it, it) },
     t.maxPlayers?.let { pluralStringResource(Res.plurals.entry_up_to_players, it, it) },
-    t.entryClosesAt?.let { stringResource(Res.string.entry_closes_on, formatDayAndTime(it)) },
+    t.entryClosesAt?.let { stringResource(Res.string.entry_closes_on, dayAndTime(it)) },
     stringResource(Res.string.entry_pool_mode_teams_short).takeIf { t.poolMode == PoolMode.TEAMS },
 ).joinToString(" · ")
 
