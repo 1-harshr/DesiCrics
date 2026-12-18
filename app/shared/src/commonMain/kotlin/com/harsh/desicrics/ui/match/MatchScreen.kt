@@ -39,7 +39,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -197,30 +200,37 @@ private val MatchTab.label
         MatchTab.OVERS -> Res.string.match_tab_overs
     }
 
-/** A choice the scorer is making in a bottom sheet. */
+/** A choice the scorer is making in a bottom sheet. Serializable, so an open sheet survives a rotation. */
+@Serializable
 private sealed interface ScoringSheet {
-    data object Striker : ScoringSheet
-    data object NonStriker : ScoringSheet
-    data object Bowler : ScoringSheet
-    data class Extra(val type: ExtraType) : ScoringSheet
-    data object Wicket : ScoringSheet
-    data class BatterOptions(val player: Player) : ScoringSheet
-    data object BowlerOptions : ScoringSheet
+    @Serializable data object Striker : ScoringSheet
+    @Serializable data object NonStriker : ScoringSheet
+    @Serializable data object Bowler : ScoringSheet
+    @Serializable data class Extra(val type: ExtraType) : ScoringSheet
+    @Serializable data object Wicket : ScoringSheet
+    @Serializable data class BatterOptions(val player: Player) : ScoringSheet
+    @Serializable data object BowlerOptions : ScoringSheet
     /** Who finishes the over in place of the current bowler. */
-    data object ReplaceBowler : ScoringSheet
-    data object MatchOptions : ScoringSheet
-    data object EndMatch : ScoringSheet
+    @Serializable data object ReplaceBowler : ScoringSheet
+    @Serializable data object MatchOptions : ScoringSheet
+    @Serializable data object EndMatch : ScoringSheet
     /** Asks before declaring, which ends the innings (or concedes the chase). */
-    data object Declare : ScoringSheet
-    data object Penalty : ScoringSheet
-    data object ReviseTarget : ScoringSheet
+    @Serializable data object Declare : ScoringSheet
+    @Serializable data object Penalty : ScoringSheet
+    @Serializable data object ReviseTarget : ScoringSheet
     /** Where a scoring shot went, for the wagon wheel. */
     /** Where [runs] off the bat went; [noBall] when they came off a no-ball. */
-    data class Zone(val runs: Int, val noBall: Boolean = false) : ScoringSheet
-    data object Share : ScoringSheet
+    @Serializable data class Zone(val runs: Int, val noBall: Boolean = false) : ScoringSheet
+    @Serializable data object Share : ScoringSheet
     /** The share studio, opened on [initial] (a content key) or on the score. */
-    data class ShareCard(val initial: String? = null) : ScoringSheet
+    @Serializable data class ShareCard(val initial: String? = null) : ScoringSheet
 }
+
+/** Keeps the open sheet across a rotation, so a ball half-recorded in it isn't lost. */
+private val ScoringSheetSaver = Saver<ScoringSheet?, String>(
+    save = { sheet -> sheet?.let { Json.encodeToString(ScoringSheet.serializer(), it) } },
+    restore = { Json.decodeFromString(ScoringSheet.serializer(), it) },
+)
 
 /**
  * The scoring screen without its ViewModel, so previews and tests can render any state: a green
@@ -249,10 +259,10 @@ fun MatchContent(ui: MatchUiState, actions: MatchActions) {
 private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: MatchActions) {
     // A finished match has nothing live to follow, so it opens on its scorecard.
     var tab by rememberSaveable { mutableStateOf(if (state.isComplete) MatchTab.SCORECARD else MatchTab.LIVE) }
-    var sheet by remember { mutableStateOf<ScoringSheet?>(null) }
+    var sheet by rememberSaveable(stateSaver = ScoringSheetSaver) { mutableStateOf<ScoringSheet?>(null) }
     val innings = state.current
 
-    var undoSeq by remember { mutableStateOf<Int?>(null) }
+    var undoSeq by rememberSaveable { mutableStateOf<Int?>(null) }
     val askUndo = { undoSeq = ui.nextSeq }
     if (undoSeq == ui.nextSeq && ui.canUndo) {
         val ball = state.innings.flatMap { it.overs }.flatMap { it.balls }.lastOrNull { it.delivery.seq == ui.nextSeq - 1 }
