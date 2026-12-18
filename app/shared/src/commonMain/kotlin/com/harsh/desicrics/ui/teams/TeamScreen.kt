@@ -225,11 +225,13 @@ fun TeamScreen(
             close,
             stringResource(Res.string.team_remove_hint),
         ) {
-            GhostButton(
+            DestructiveButton(
                 stringResource(Res.string.team_remove),
                 { viewModel.remove(current.member.player.profileId); close() },
+                Modifier.fillMaxWidth(),
                 leadingIcon = DesiIcons.PersonRemove,
             )
+            GhostButton(stringResource(Res.string.common_cancel), close, Modifier.fillMaxWidth())
         }
     }
 }
