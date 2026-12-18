@@ -1725,4 +1725,6 @@
     <string name="simple_this_over">This over</string>
     <string name="simple_batter_figures">%1$d (%2$d)</string>
     <string name="simple_bowler_figures">%1$d-%2$d (%3$s)</string>
+    <string name="simple_change_batter">Change batter</string>
+    <string name="simple_change_batter_hint">Pick someone else. They haven't faced a ball yet.</string>
 </resources>

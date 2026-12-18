@@ -52,7 +52,12 @@ class SimpleMatchScreenTest {
     }
 
     private var undos = 0
-    private val actions = SimpleMatchActions({}, {}, {}, {}, {}, {}, { _, _ -> }, { undos++ }, {}, {}, {}, {})
+    private var swaps = 0
+    private val replaced = mutableListOf<String>()
+    private val actions = SimpleMatchActions(
+        onBack = {}, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ },
+        onRuns = {}, onExtra = {}, onWicket = { _, _ -> }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {},
+    )
 
     /** Undo names the ball and asks before taking it back (#88). */
     @Test
@@ -68,5 +73,34 @@ class SimpleMatchScreenTest {
         compose.onNodeWithText("Undo").performClick()
         compose.onAllNodesWithText("Undo").filter(hasClickAction())[1].performClick()
         assertEquals(1, undos)
+    }
+
+    /** A wrong opener can be changed before the first ball, and the openers can swap ends (#89). */
+    @Test
+    fun aPickedBatterCanBeChangedOrSwapped() {
+        val ui = simplePreviewUi(emptyList()).copy(selection = Selection(strikerId = "a0", nonStrikerId = "a1", bowlerId = "b0"))
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(ui, actions) } }
+        compose.onNodeWithText("Rohan *").performClick()
+        compose.onNodeWithText("Change batter").performClick()
+        compose.onNodeWithText("Who's on strike?").assertExists()
+        compose.onNodeWithText("Kabir").assertExists()
+    }
+
+    @Test
+    fun battersInPlayCanSwapEndsButNotBeChanged() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("Aarav *").performClick()
+        compose.onNodeWithText("Change batter").assertDoesNotExist()
+        compose.onNodeWithText("Swap ends").performClick()
+        assertEquals(1, swaps)
+    }
+
+    @Test
+    fun theBowlerCanBeChanged() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("Dev").performClick()
+        compose.onNodeWithText("Change bowler").assertExists()
+        compose.onNodeWithText("Esha").performClick()
+        assertEquals(listOf("b1"), replaced)
     }
 }

@@ -5,6 +5,8 @@ import com.harsh.desicrics.data.api.ApiException
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchEvent
+import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
@@ -16,6 +18,7 @@ import com.harsh.desicrics.navigation.TournamentRoute
 import com.harsh.desicrics.navigation.routeFor
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.components.publicCodeIn
+import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.ui.match.stillValid
 import com.harsh.desicrics.ui.text.thisOver
@@ -31,7 +34,9 @@ import io.ktor.http.HttpStatusCode
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SharedLogicAndroidHostTest {
 
@@ -119,6 +124,33 @@ class SharedLogicAndroidHostTest {
         // A wide to start the next over is that over's first ball.
         val wide = Delivery(6, 1, "a0", "a1", "b1", extra = ExtraType.WIDE, extraRuns = 1)
         assertEquals(listOf(wide), ScoringEngine.compute(match, over + wide).current.thisOver("b1"))
+    }
+
+    /** Batters picked before the first ball swap ends between themselves; once in, the swap is recorded (#89). */
+    @Test
+    fun battersChangeEndsOnlyWhenBothAreInTheSameWay() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        fun ui(deliveries: List<Delivery>, selection: Selection) =
+            MatchUiState(loading = false, match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries), isScorer = true, selection = selection)
+
+        val picked = ui(emptyList(), Selection(strikerId = "a0", nonStrikerId = "a1", bowlerId = "b0"))
+        assertTrue(picked.canSwapEnds)
+        assertEquals(Selection(strikerId = "a1", nonStrikerId = "a0", bowlerId = "b0"), picked.swappedPicks)
+        // One opener picked: nothing to swap with.
+        assertFalse(ui(emptyList(), Selection(strikerId = "a0")).canSwapEnds)
+
+        val single = Delivery(0, 1, "a0", "a1", "b0", runsOffBat = 1)
+        val inPlay = ui(listOf(single), Selection())
+        assertTrue(inPlay.canSwapEnds)
+        assertNull(inPlay.swappedPicks)
+
+        // Rohan out, Kabir picked to replace him next to Aarav, who's been in: the swap waits for a ball.
+        val wicket = Delivery(1, 1, "a1", "a0", "b0", wicket = Wicket(DismissalKind.BOWLED, "a1"))
+        val newBatter = ui(listOf(single, wicket), Selection(strikerId = "a2"))
+        assertFalse(newBatter.canSwapEnds)
+        assertNull(newBatter.swappedPicks)
     }
 
     @Test
