@@ -395,7 +395,7 @@ internal fun TournamentContent(
                 TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam, entry.withdrawTeam)
                 TournamentTab.PLAYERS -> Players(state, onSheet, entry, onOpenPlayer)
                 TournamentTab.STATS -> {
-                    details.playerOfTournament?.let { best -> PlayerOfTournament(best, onOpenPlayer) }
+                    details.playerOfTournament?.let { best -> PlayerOfTournament(best, decided = details.championId != null, onOpenPlayer) }
                     Stats(details.keyStats, onOpenPlayer)
                     ActionTile(DesiIcons.Leaderboard, stringResource(Res.string.tournament_leaderboard), onLeaderboard, Modifier.fillMaxWidth())
                 }
@@ -404,9 +404,9 @@ internal fun TournamentContent(
     }
 }
 
-/** The tournament's best player by MVP points, as a highlighted card. */
+/** The tournament's best player by MVP points, as a highlighted card: player of the tournament once it's decided, until then the leader so far. */
 @Composable
-private fun PlayerOfTournament(best: StatLeader, onOpenPlayer: (String) -> Unit) {
+private fun PlayerOfTournament(best: StatLeader, decided: Boolean, onOpenPlayer: (String) -> Unit) {
     val colors = DesiTheme.colors
     Row(
         Modifier.fillMaxWidth().clip(DesiTheme.radius.md).background(colors.brandSoft)
@@ -417,7 +417,8 @@ private fun PlayerOfTournament(best: StatLeader, onOpenPlayer: (String) -> Unit)
     ) {
         IconTile(DesiIcons.Star, size = 48.dp, tint = colors.onBrand, container = colors.brand)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(Res.string.tournament_player_of_tournament_title).uppercase(), style = DesiTheme.type.label, color = colors.brand)
+            val title = if (decided) Res.string.tournament_player_of_tournament_title else Res.string.tournament_mvp_leader_title
+            Text(stringResource(title).uppercase(), style = DesiTheme.type.label, color = colors.brand)
             Text(best.name, style = DesiTheme.type.titleMd, color = colors.ink)
             if (best.team.isNotBlank()) Text(best.team, style = DesiTheme.type.caption, color = colors.muted)
         }
