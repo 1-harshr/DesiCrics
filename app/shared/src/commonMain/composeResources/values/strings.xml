@@ -880,6 +880,8 @@
     <string name="entry_card_invited_hint">The organisers want you to play. Accept to join as a player.</string>
     <string name="entry_card_team_invited">Your team is invited</string>
     <string name="entry_card_team_invited_hint">The organisers invited %1$s. Accept to enter.</string>
+    <string name="entry_card_team_pending">Sent to the organiser</string>
+    <string name="entry_card_team_pending_hint">%1$s is waiting for an organiser to confirm it.</string>
     <string name="entry_accept">Accept</string>
     <string name="entry_leave">Leave the tournament</string>
     <string name="entry_withdraw">Withdraw</string>

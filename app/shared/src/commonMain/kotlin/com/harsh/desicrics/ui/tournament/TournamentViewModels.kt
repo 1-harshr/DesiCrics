@@ -175,6 +175,9 @@ data class TournamentUiState(
     /** Teams the caller runs that an organiser invited, waiting for them to accept. */
     val myInvites: List<TournamentTeam> get() = details?.tournament?.teams.orEmpty().filter { it.status == EntryStatus.INVITED && runs(it.teamId) }
 
+    /** Teams the caller registered that an organiser hasn't confirmed yet. */
+    val myPendingTeams: List<TournamentTeam> get() = details?.tournament?.teams.orEmpty().filter { it.status == EntryStatus.PENDING && runs(it.teamId) }
+
     /**
      * Teams that aren't in yet. Organisers can enter any team, so they also get what they searched for;
      * anyone else can only register a team they run.

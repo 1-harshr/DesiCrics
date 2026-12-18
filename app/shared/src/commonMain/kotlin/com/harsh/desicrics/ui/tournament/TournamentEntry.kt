@@ -207,7 +207,8 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
     val me = state.myEntry
     val invites = state.myInvites
     val offers = state.offersToMe
-    if (state.isOrganiser || (me == null && invites.isEmpty() && !state.canEnterTeam && !state.canJoinAsPlayer)) return
+    val pendingTeams = state.myPendingTeams
+    if (state.isOrganiser || (me == null && invites.isEmpty() && pendingTeams.isEmpty() && !state.canEnterTeam && !state.canJoinAsPlayer)) return
     val colors = DesiTheme.colors
     DesiCard(Modifier.fillMaxWidth(), padding = DesiTheme.space.s4) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
@@ -218,6 +219,8 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
                     me?.status == EntryStatus.INVITED -> Res.string.entry_card_invited to stringResource(Res.string.entry_card_invited_hint)
                     offers.isNotEmpty() -> Res.string.entry_card_offers to stringResource(Res.string.entry_card_offers_hint)
                     invites.isNotEmpty() -> Res.string.entry_card_team_invited to stringResource(Res.string.entry_card_team_invited_hint, invites.joinToString { it.name })
+                    me == null && pendingTeams.isNotEmpty() ->
+                        Res.string.entry_card_team_pending to stringResource(Res.string.entry_card_team_pending_hint, pendingTeams.joinToString { it.name })
                     me == null -> Res.string.entry_card_open to stringResource(
                         when {
                             state.canEnterTeam && state.canJoinAsPlayer -> Res.string.entry_card_open_both
