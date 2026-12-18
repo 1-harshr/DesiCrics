@@ -82,7 +82,11 @@ internal fun SimpleNewMatchScreen(
         onOvers = { overs -> viewModel.update { it.copy(overs = overs) } },
         onTossWinner = { side -> viewModel.update { it.copy(tossWinner = side) } },
         onTossDecision = { decision -> viewModel.update { it.copy(tossDecision = decision) } },
-        onStart = { viewModel.create(onCreated, startNow = true) },
+        onStart = { typed ->
+            // A name typed but not entered is still a player: people type the last one and tap Start.
+            typed.forEach { (side, name) -> viewModel.addPlayer(side, name) }
+            viewModel.create(onCreated, startNow = true)
+        },
         onBack = onBack,
     )
 }
@@ -97,17 +101,29 @@ internal fun SimpleNewMatchContent(
     onOvers: (Int) -> Unit,
     onTossWinner: (TeamSide) -> Unit,
     onTossDecision: (TossDecision) -> Unit,
-    onStart: () -> Unit,
+    /** Starts the match, with any player name typed but not yet added for each side. */
+    onStart: (typed: Map<TeamSide, String>) -> Unit,
     onBack: () -> Unit,
 ) {
     val space = DesiTheme.space
+    // The name being typed for each side, kept here so Start can add it.
+    var typedA by rememberSaveable { mutableStateOf("") }
+    var typedB by rememberSaveable { mutableStateOf("") }
     DesiScaffold(title = stringResource(Res.string.new_match_title), onBack = onBack) { padding ->
         Column(
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(space.screen),
             verticalArrangement = Arrangement.spacedBy(space.s5),
         ) {
             TeamSide.entries.forEach { side ->
-                TeamFields(side, form.side(side), onName = { onTeamName(side, it) }, onAdd = { onAddPlayer(side, it) }, onRemove = { onRemovePlayer(side, it) })
+                TeamFields(
+                    side,
+                    form.side(side),
+                    player = if (side == TeamSide.A) typedA else typedB,
+                    onPlayer = { if (side == TeamSide.A) typedA = it else typedB = it },
+                    onName = { onTeamName(side, it) },
+                    onAdd = { onAddPlayer(side, it) },
+                    onRemove = { onRemovePlayer(side, it) },
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
                 SectionHeader(stringResource(Res.string.new_match_section_overs))
@@ -141,19 +157,31 @@ internal fun SimpleNewMatchContent(
                 }
                 Text(text, style = DesiTheme.type.body, color = DesiTheme.colors.event.wicket)
             }
-            PrimaryButton(stringResource(Res.string.new_match_start), onClick = onStart, loading = form.saving, modifier = Modifier.fillMaxWidth())
+            PrimaryButton(stringResource(Res.string.new_match_start), onClick = {
+                val typed = mapOf(TeamSide.A to typedA, TeamSide.B to typedB).filterValues { it.isNotBlank() }
+                typedA = ""
+                typedB = ""
+                onStart(typed)
+            }, loading = form.saving, modifier = Modifier.fillMaxWidth())
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TeamFields(side: TeamSide, team: SideForm, onName: (String) -> Unit, onAdd: (String) -> Unit, onRemove: (Int) -> Unit) {
+private fun TeamFields(
+    side: TeamSide,
+    team: SideForm,
+    player: String,
+    onPlayer: (String) -> Unit,
+    onName: (String) -> Unit,
+    onAdd: (String) -> Unit,
+    onRemove: (Int) -> Unit,
+) {
     val space = DesiTheme.space
-    var player by rememberSaveable(side) { mutableStateOf("") }
     val add = {
         onAdd(player)
-        player = ""
+        onPlayer("")
     }
     Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
         SectionHeader(stringResource(side.placeholder))
@@ -172,7 +200,7 @@ private fun TeamFields(side: TeamSide, team: SideForm, onName: (String) -> Unit,
         }
         DesiTextField(
             value = player,
-            onValueChange = { player = it },
+            onValueChange = onPlayer,
             label = stringResource(Res.string.new_match_add_player),
             supportingText = stringResource(Res.string.simple_players_hint),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
