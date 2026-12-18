@@ -22,6 +22,7 @@ import com.harsh.desicrics.scoring.withScore
 import com.harsh.desicrics.ui.match.MatchActions
 import com.harsh.desicrics.ui.match.MatchContent
 import com.harsh.desicrics.ui.match.MatchUiState
+import com.harsh.desicrics.ui.match.ScoringError
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -101,5 +102,14 @@ class MatchScreenTest {
         compose.onNodeWithText("Declare the innings?").assertExists()
         compose.onNodeWithText("Declare").performClick()
         check(declared == 1)
+    }
+
+    @Test
+    fun aRefusedReopenSaysWhyOnTheFinishedMatch() {
+        // The scorer tried to reopen a tournament fixture whose next round has started (#74).
+        val refused = finished().let { it.copy(match = it.match!!.copy(scorerUid = "me"), isScorer = true, error = ScoringError.NextRoundStarted) }
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(refused, actions) } }
+        compose.onNodeWithText("Live").performClick()
+        compose.onNodeWithText("The next round has already started", substring = true).assertExists()
     }
 }

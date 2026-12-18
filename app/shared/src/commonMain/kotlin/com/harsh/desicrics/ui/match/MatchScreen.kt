@@ -236,7 +236,7 @@ fun MatchContent(ui: MatchUiState, actions: MatchActions) {
                 FixturePending(state.match, ui.fixture, actions.onStartFixture, actions.onBack, onEnd = { ending, winner, reason -> actions.onEndMatch(ending, winner, reason, true) })
             // A walkover or call-off: no ball was bowled, so there's no scorecard to show.
             ui.events.any { it is MatchEvent.EndMatch && it.beforeStart } && state.result != null ->
-                EndedBeforePlay(state.match, state.result!!, ui.canUndo, onUndo = actions.onUndo, onBack = actions.onBack)
+                EndedBeforePlay(state.match, state.result!!, ui.canUndo, onUndo = actions.onUndo, onBack = actions.onBack, error = ui.error, onDismissError = actions.onDismissError)
             else -> Scoring(ui, state, actions)
         }
     }
@@ -385,6 +385,8 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
                         leadingIcon = DesiIcons.History,
                     )
                 }
+                // The pad (and its error line) is gone once it's over, so a refused undo says why here.
+                if (state.isComplete) ui.error?.let { ScoringErrorBanner(it, actions.onDismissError) }
             }
             MatchTab.SCORECARD -> {
                 state.innings.forEach {
@@ -849,7 +851,7 @@ private fun ScoringPad(
 }
 
 @Composable
-private fun ScoringErrorBanner(error: ScoringError, onDismiss: () -> Unit) {
+internal fun ScoringErrorBanner(error: ScoringError, onDismiss: () -> Unit) {
     val text = when (error) {
         is ScoringError.Rejected -> stringResource(error.error.label)
         ScoringError.SaveFailed -> stringResource(Res.string.scoring_error_save_failed)
