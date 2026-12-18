@@ -142,10 +142,14 @@ data class Tournament(
 ) {
     val confirmedTeams: List<TournamentTeam> get() = teams.filter { it.status == EntryStatus.CONFIRMED }
 
-    /** The fewest confirmed teams it can start with. Best of three takes exactly two. */
+    /**
+     * The fewest confirmed teams it can start with. Best of three takes exactly two. A league needs at least
+     * [advance] teams in every group, so as many go through to the playoffs as were asked for.
+     */
     val teamsNeeded: Int
         get() = when (format) {
-            TournamentFormat.GROUPS_KNOCKOUT -> maxOf(format.minTeams, groups * 2)
+            TournamentFormat.GROUPS_KNOCKOUT -> maxOf(format.minTeams, groups * maxOf(2, advance))
+            TournamentFormat.ROUND_ROBIN -> maxOf(format.minTeams, advance)
             else -> format.minTeams
         }
 

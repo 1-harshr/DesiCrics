@@ -288,7 +288,8 @@ private fun CreateTournamentSheet(saving: Boolean, failed: Boolean, onCreate: (C
             )
         }
         if (advanceOptions.isNotEmpty()) {
-            SectionHeader(stringResource(Res.string.tournament_advance))
+            // In groups, that many go through from each group.
+            SectionHeader(stringResource(if (format == TournamentFormat.GROUPS_KNOCKOUT) Res.string.tournament_advance_per_group else Res.string.tournament_advance))
             val none = stringResource(Res.string.tournament_advance_none)
             ChoiceChips(advanceOptions, selected = advance, label = { if (it == 0) none else "$it" }, onSelect = { advance = it })
         }

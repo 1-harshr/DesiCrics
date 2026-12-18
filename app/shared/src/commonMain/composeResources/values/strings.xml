@@ -827,6 +827,7 @@
     <string name="tournament_groups_fewer">Fewer groups</string>
     <string name="tournament_groups_more">More groups</string>
     <string name="tournament_advance">Teams through to the playoffs</string>
+    <string name="tournament_advance_per_group">Teams through from each group</string>
     <string name="tournament_advance_none">None</string>
     <string name="entry_title">Who can enter</string>
     <string name="entry_teams">Teams</string>
