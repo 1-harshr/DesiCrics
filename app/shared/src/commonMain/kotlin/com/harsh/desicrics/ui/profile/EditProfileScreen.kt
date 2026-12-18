@@ -22,10 +22,20 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -74,12 +84,21 @@ fun EditProfileScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickPhoto = rememberImagePicker(viewModel::uploadPhoto)
+    // Saving shows "Saved" on the button for a moment before the screen closes.
+    var saved by rememberSaveable { mutableStateOf(false) }
+    if (saved) {
+        LaunchedEffect(Unit) {
+            delay(SAVED_PAUSE_MS)
+            onDone()
+        }
+    }
     LightStatusBarIcons()
     EditProfileContent(
         state = state,
         isOnboarding = isOnboarding,
         onUpdate = viewModel::update,
-        onSave = { viewModel.save(onDone) },
+        onSave = { viewModel.save { if (isOnboarding) onDone() else saved = true } },
+        saved = saved,
         onBack = onBack,
         // A photo needs a profile to belong to, so it waits until after onboarding.
         onChangePhoto = if (isOnboarding) null else pickPhoto,
@@ -89,6 +108,7 @@ fun EditProfileScreen(
 
 /** How far the player card hangs below the green header. */
 private val CardOverhang = 64.dp
+private const val SAVED_PAUSE_MS = 700L
 private const val PHONE_DIGITS = 10
 
 /**
@@ -106,6 +126,8 @@ fun EditProfileContent(
     onBack: (() -> Unit)?,
     onChangePhoto: (() -> Unit)? = null,
     onRetry: () -> Unit = {},
+    /** Just saved: the button says so while the screen closes. */
+    saved: Boolean = false,
 ) {
     val colors = DesiTheme.colors
     if (state.loading) {
@@ -126,10 +148,24 @@ fun EditProfileContent(
         }
         return
     }
+    // Leaving with unsaved edits asks first, from the back arrow and the system back alike.
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val asksFirst = onBack != null && !isOnboarding && !saved && state.hasChanges
+    val back: (() -> Unit)? = if (onBack == null) null else ({ if (asksFirst) confirmDiscard = true else onBack() })
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = asksFirst, onBackCompleted = { confirmDiscard = true })
+    if (confirmDiscard && onBack != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(Res.string.profile_discard_title)) },
+            text = { Text(stringResource(Res.string.profile_discard_body)) },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; onBack() }) { Text(stringResource(Res.string.profile_discard)) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(Res.string.common_cancel)) } },
+        )
+    }
     Column(Modifier.fillMaxSize().background(colors.bg).imePadding()) {
         BrandStatusBar()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Header(state, isOnboarding, onBack)
+            Header(state, isOnboarding, back)
             Column(
                 Modifier.padding(horizontal = DesiTheme.space.screen, vertical = DesiTheme.space.s6),
                 verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s8),
@@ -139,7 +175,7 @@ fun EditProfileContent(
                 GameSection(state, onUpdate)
             }
         }
-        SaveBar(state, isOnboarding, onSave)
+        SaveBar(state, isOnboarding, saved, onSave)
     }
 }
 
@@ -321,7 +357,7 @@ private fun Section(title: StringResource?, content: @Composable ColumnScope.() 
 
 /** Pinned under the form, above the keyboard. Errors that don't belong to a field show here. */
 @Composable
-private fun SaveBar(state: ProfileFormState, isOnboarding: Boolean, onSave: () -> Unit) {
+private fun SaveBar(state: ProfileFormState, isOnboarding: Boolean, saved: Boolean, onSave: () -> Unit) {
     val colors = DesiTheme.colors
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         HorizontalDivider(color = colors.line)
@@ -335,9 +371,16 @@ private fun SaveBar(state: ProfileFormState, isOnboarding: Boolean, onSave: () -
                 ErrorBanner(stringResource(Res.string.profile_error_save_failed))
             }
             PrimaryButton(
-                text = stringResource(if (isOnboarding) Res.string.profile_finish_setup else Res.string.profile_save),
-                onClick = onSave,
+                text = stringResource(
+                    when {
+                        saved -> Res.string.profile_saved
+                        isOnboarding -> Res.string.profile_finish_setup
+                        else -> Res.string.profile_save
+                    },
+                ),
+                onClick = { if (!saved) onSave() },
                 loading = state.saving,
+                leadingIcon = if (saved) DesiIcons.CheckCircle else null,
                 trailingIcon = if (isOnboarding) DesiIcons.Forward else null,
                 modifier = Modifier.fillMaxWidth(),
             )

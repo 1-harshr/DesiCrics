@@ -3,6 +3,7 @@ package com.harsh.desicrics
 import com.harsh.desicrics.data.AuthUser
 import com.harsh.desicrics.model.BowlingStyle
 import com.harsh.desicrics.model.UserProfile
+import com.harsh.desicrics.ui.profile.changedFrom
 import com.harsh.desicrics.ui.profile.startingForm
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,5 +38,26 @@ class EditProfileStartTest {
         val form = startingForm(user, null, Result.failure(RuntimeException("offline")))
         assertTrue(form.loadFailed)
         assertFalse(form.loading)
+    }
+}
+
+/** Which edits count as unsaved changes, for the "Discard your changes?" prompt (#112). */
+class EditProfileChangesTest {
+
+    private val loaded = startingForm(AuthUser("u1", null, null, null, null), null, Result.success(UserProfile("u1", "Rohan Iyer", city = "Pune")))
+
+    @Test
+    fun typingANewNameIsAChange() {
+        assertTrue(loaded.copy(name = "Rohan I").changedFrom(loaded))
+    }
+
+    @Test
+    fun aNewPhotoIsNotOneBecauseItSavesStraightAway() {
+        assertFalse(loaded.copy(photoUrl = "/images/new").changedFrom(loaded))
+    }
+
+    @Test
+    fun spacesAroundTheCityAreNotOne() {
+        assertFalse(loaded.copy(city = "Pune ").changedFrom(loaded))
     }
 }
