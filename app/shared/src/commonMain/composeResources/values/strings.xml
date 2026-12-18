@@ -1202,6 +1202,7 @@
     <string name="tournament_pending_short">Pending</string>
     <string name="table_qualify">Through to the next round</string>
     <string name="notifications_empty_title">You're all caught up</string>
+    <string name="notifications_empty_find">Find teams and players to follow</string>
     <string name="setup_lineup">Lineup</string>
     <string name="setup_saved_team">Saved team</string>
     <string name="setup_captain_tag">C</string>

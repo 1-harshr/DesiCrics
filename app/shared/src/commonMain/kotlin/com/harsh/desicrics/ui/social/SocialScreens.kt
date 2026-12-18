@@ -177,10 +177,11 @@ fun NotificationsScreen(
     onBack: () -> Unit,
     onOpenTeam: (String) -> Unit = {},
     onOpenTournament: (String) -> Unit = {},
+    onFind: (() -> Unit)? = null,
     viewModel: NotificationsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NotificationsContent(state, onOpenMatch, onBack, onRetry = viewModel::retry, onOpenTeam = onOpenTeam, onOpenTournament = onOpenTournament)
+    NotificationsContent(state, onOpenMatch, onBack, onRetry = viewModel::retry, onOpenTeam = onOpenTeam, onOpenTournament = onOpenTournament, onFind = onFind)
 }
 
 @Composable
@@ -191,6 +192,8 @@ fun NotificationsContent(
     onRetry: () -> Unit = {},
     onOpenTeam: (String) -> Unit = {},
     onOpenTournament: (String) -> Unit = {},
+    /** Somewhere to go from an empty inbox: finding teams and players to follow. */
+    onFind: (() -> Unit)? = null,
 ) {
     val space = DesiTheme.space
     DesiScaffold(title = stringResource(Res.string.notifications_title), onBack = onBack) { padding ->
@@ -204,7 +207,16 @@ fun NotificationsContent(
                 if (state.loadFailed) {
                     item { ErrorState(stringResource(Res.string.error_notifications_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true) }
                 } else if (state.notifications.isEmpty()) {
-                    item { EmptyState(DesiIcons.Notifications, stringResource(Res.string.notifications_empty_title), body = stringResource(Res.string.notifications_empty)) }
+                    item {
+                        EmptyState(
+                            DesiIcons.Notifications,
+                            stringResource(Res.string.notifications_empty_title),
+                            body = stringResource(Res.string.notifications_empty),
+                            action = onFind?.let { find ->
+                                { PrimaryButton(stringResource(Res.string.notifications_empty_find), find, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Search) }
+                            },
+                        )
+                    }
                 }
                 items(state.notifications, key = { it.id }) { n ->
                     // Team and tournament news point at those; everything else at a match.
@@ -394,4 +406,16 @@ private fun NotificationsPreview() = DesiTheme(darkTheme = true) {
         ),
         {}, {},
     )
+}
+
+@Preview
+@Composable
+private fun NotificationsEmptyPreview() = DesiTheme(darkTheme = false) {
+    NotificationsContent(NotificationsUiState(loading = false), {}, {}, onFind = {})
+}
+
+@Preview
+@Composable
+private fun NotificationsEmptyDarkPreview() = DesiTheme(darkTheme = true) {
+    NotificationsContent(NotificationsUiState(loading = false), {}, {}, onFind = {})
 }
