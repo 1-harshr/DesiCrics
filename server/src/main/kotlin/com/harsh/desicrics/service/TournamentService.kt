@@ -76,6 +76,8 @@ class TournamentService(
     private val notify: TournamentNotice = { _, _, _, _, _, _, _ -> },
     /** A player is confirmed in the pool, waiting for a team: the tournament's auction takes them too. */
     private val onPoolJoined: suspend (tournamentId: String, profileId: String) -> Unit = { _, _ -> },
+    /** The tournament's auction is under way, so its teams are fixed until it's over. */
+    private val auctionRunning: suspend (tournamentId: String) -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
 ) : MatchListener {
 
@@ -242,6 +244,7 @@ class TournamentService(
                 tell(team.admins() - user.uid, NotificationKind.ENTRY_CONFIRMED, tournament, team.name, TEAM)
             }
         } else {
+            if (entry.status == EntryStatus.CONFIRMED) requireNoAuction(tournamentId)
             tournaments.removeTeam(tournamentId, teamId)
             if (entry.status == EntryStatus.PENDING && team != null) {
                 tell(team.admins() - user.uid, NotificationKind.ENTRY_REJECTED, tournament, team.name, TEAM)
@@ -256,10 +259,18 @@ class TournamentService(
         val tournament = tournament(tournamentId)
         if (tournament.isOrganiser(user.uid)) return review(user, tournamentId, teamId, confirm = false)
         val team = requireTeamAdmin(user, tournament, teamId)
+        if (tournament.teams.firstOrNull { it.teamId == teamId }?.status == EntryStatus.CONFIRMED) requireNoAuction(tournamentId)
         tournaments.removeTeam(tournamentId, teamId)
         tell(tournament.organiserIds() - user.uid, NotificationKind.ENTRY_WITHDRAWN, tournament, team.name, TEAM)
         promote(tournamentId)
         return details(tournamentId)
+    }
+
+    /** A confirmed team bids in the auction once it starts, so it can't leave while the auction runs. */
+    private suspend fun requireNoAuction(tournamentId: String) {
+        if (auctionRunning(tournamentId)) {
+            throw ApiException(HttpStatusCode.Conflict, "The auction is running; teams can't leave until it's finished")
+        }
     }
 
     /** A team's admin accepts an organiser's invite; the team is in, with its members as its squad. */

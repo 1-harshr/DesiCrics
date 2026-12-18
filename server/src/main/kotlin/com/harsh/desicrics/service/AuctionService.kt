@@ -114,6 +114,12 @@ class AuctionService(
         }
     }
 
+    /** The tournament's auction has started and isn't finished: its teams are fixed. */
+    suspend fun running(tournamentId: String): Boolean {
+        val auctionId = auctions.idForTournament(tournamentId) ?: return false
+        return auctions.get(auctionId)?.status.let { it == AuctionStatus.LIVE || it == AuctionStatus.PAUSED }
+    }
+
     suspend fun forTournament(tournamentId: String): AuctionDetails =
         details(auctions.idForTournament(tournamentId) ?: throw ApiException(HttpStatusCode.NotFound, "This tournament has no auction"))
 

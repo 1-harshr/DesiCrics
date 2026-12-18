@@ -162,7 +162,7 @@ An auction fills tournament squads the way local IPL-style leagues do. Each team
 
 ### Setup (both modes)
 
-- An organiser **creates an auction for a tournament** before it starts. The auction's teams are the tournament's confirmed teams.
+- An organiser **creates an auction for a tournament** before it starts. The auction's teams are the tournament's confirmed teams, fixed when it starts: while it runs (live or paused) a confirmed team can't be removed or withdrawn.
 - **Purse:** the same budget for every team, in **points** with a label the organiser picks ("₹ lakh", "pts", "coins"). No real money moves through the app. **(default)**
 - **Squad limits:** the most players a team can buy, and the fewest it must end with.
 - **Player pool:** the organiser adds players from search, by code, or as new placeholders. Each one gets a **base price** and an optional **category** (for example Marquee, Batter, Bowler, All-rounder, Wicketkeeper). Players can also ask to be added from the tournament's public page. **(default)**

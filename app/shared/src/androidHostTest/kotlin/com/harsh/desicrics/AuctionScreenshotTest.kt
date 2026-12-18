@@ -168,6 +168,14 @@ class AuctionScreenshotTest {
         shoot("auction_hall") { AuctionContent(state, noActions) }
     }
 
+    /** A phone turned sideways, with the system bars taking some of its height: the price still shows in full. */
+    @Test
+    @Config(qualifiers = "w840dp-h340dp-xxhdpi")
+    fun auctionHallShortPhone() {
+        val state = AuctionUiState(myId = "me", loading = false, details = details(events = liveEvents()))
+        shoot("auction_hall_short") { AuctionContent(state, noActions) }
+    }
+
     @Test
     @Config(qualifiers = "w891dp-h411dp-xxhdpi")
     fun auctionHallBetweenLots() {

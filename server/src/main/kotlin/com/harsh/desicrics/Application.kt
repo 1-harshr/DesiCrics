@@ -96,6 +96,7 @@ fun Application.module(
     val tournaments = TournamentService(
         ExposedTournamentStore(database), matchStore, matches, teamStore, players, users, statsStore,
         onRescheduled = notifier::rescheduled, notify = notifier::tournamentNotice, onPoolJoined = auctions::addFromTournament,
+        auctionRunning = auctions::running,
     )
     // The live feed first, so watchers see a ball before anything slower runs.
     matches.listen(live)
