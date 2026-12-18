@@ -142,8 +142,7 @@ fun RemovableChip(text: String, removeLabel: String, onRemove: () -> Unit, modif
         Text(text, style = DesiTheme.type.body, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(
             Modifier
-                .padding(start = 2.dp)
-                .size(36.dp)
+                .size(DesiTheme.size.touchTarget)
                 .clip(DesiTheme.shapes.pill)
                 .clickable(role = Role.Button, onClick = onRemove),
             contentAlignment = Alignment.Center,

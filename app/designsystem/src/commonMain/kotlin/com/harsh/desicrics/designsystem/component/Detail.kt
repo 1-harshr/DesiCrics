@@ -160,15 +160,20 @@ fun Modifier.heroBackground(): Modifier {
 @Composable
 fun HeroIconButton(icon: DrawableResource, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = DesiTheme.colors
+    // The circle stays 40dp; the tap area around it is the full touch target.
     Box(
         modifier
-            .size(40.dp)
+            .size(DesiTheme.size.touchTarget)
             .clip(DesiTheme.shapes.pill)
-            .background(colors.onBrandStrong.copy(alpha = 0.14f))
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription, tint = colors.onBrandStrong, modifier = Modifier.size(DesiTheme.size.iconSmall))
+        Box(
+            Modifier.size(40.dp).clip(DesiTheme.shapes.pill).background(colors.onBrandStrong.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription, tint = colors.onBrandStrong, modifier = Modifier.size(DesiTheme.size.iconSmall))
+        }
     }
 }
 
@@ -288,7 +293,11 @@ fun SectionHeader(
         )
         if (action != null && onAction != null) {
             Row(
-                Modifier.clip(DesiTheme.shapes.pill).clickable(role = Role.Button, onClick = onAction).padding(horizontal = DesiTheme.space.s2, vertical = 6.dp),
+                Modifier
+                    .clip(DesiTheme.shapes.pill)
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .heightIn(min = DesiTheme.size.touchTarget)
+                    .padding(horizontal = DesiTheme.space.s2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(action, style = DesiTheme.type.button, color = colors.brand)
