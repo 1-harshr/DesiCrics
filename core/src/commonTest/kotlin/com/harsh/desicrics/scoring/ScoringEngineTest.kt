@@ -324,4 +324,19 @@ class ScoringEngineTest {
         assertEquals(5, state.innings.first().runs)
         assertEquals(6, state.current.target)
     }
+
+    @Test
+    fun chaseHasARequiredRunRate() {
+        // Strikers make 6 off their 2 overs; Royals need 7.
+        repeat(12) { i -> ball("a1", "a2", if (i < 6) "b1" else "b2", runs = if (i < 6) 1 else 0) }
+        assertNull(state().innings.first().requiredRunRate)
+        ball("b1", "b2", "a1", runs = 1, innings = 2)
+        val chase = state().current
+        assertEquals(2, chase.number)
+        // 6 needed off 11 balls.
+        assertEquals(6 * 6.0 / 11, chase.requiredRunRate)
+        repeat(3) { ball("b1", "b2", "a1", runs = 2, innings = 2) }
+        // Won: nothing left to need.
+        assertNull(state().current.requiredRunRate)
+    }
 }

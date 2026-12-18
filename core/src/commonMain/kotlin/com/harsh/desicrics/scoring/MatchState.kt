@@ -78,6 +78,9 @@ data class InningsState(
     val runsNeeded: Int? get() = target?.let { (it - runs).coerceAtLeast(0) }
     val ballsRemaining: Int get() = (maxBalls - legalBalls).coerceAtLeast(0)
 
+    /** Runs an over the chase still needs; null outside a chase, or once it's won or out of balls. */
+    val requiredRunRate: Double? get() = runsNeeded?.takeIf { it > 0 && ballsRemaining > 0 }?.let { it * 6.0 / ballsRemaining }
+
     /** Runs off the bat in each wagon wheel zone, for every batter or just [batterId]. */
     fun zoneRuns(batterId: String? = null): Map<FieldZone, Int> = overs.asSequence()
         .flatMap { it.balls }
