@@ -100,6 +100,7 @@ import com.harsh.desicrics.ui.home.HomeMatchCard
 import com.harsh.desicrics.ui.match.OptionsSheet
 import com.harsh.desicrics.ui.match.SheetOption
 import com.harsh.desicrics.ui.share.ShareStudio
+import com.harsh.desicrics.tournament.TournamentEngine
 import com.harsh.desicrics.ui.share.tournamentShareContents
 import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.stats.mvpText
@@ -446,10 +447,11 @@ private fun ColumnScope.Fixtures(
         TonalButton(stringResource(Res.string.tournament_add_fixture), onClick = onAdd, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Add)
     }
     if (details.fixtures.isEmpty()) EmptyState(DesiIcons.Calendar, stringResource(Res.string.tournament_no_fixtures))
-    // Latest round first: that's what's being played.
-    for ((_, round) in details.fixtures.groupBy { it.fixture!!.round }.toSortedMap(compareByDescending { it })) {
-        SectionHeader(stageText(round.first().fixture!!), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Calendar)
-        round.forEach { match ->
+    // Top seeds who skip the first round, listed with it so their captains know they're still in.
+    val byes = TournamentEngine.byes(t)
+    for (section in fixtureSections(details.fixtures)) {
+        SectionHeader(fixtureSectionText(section.first().fixture!!, t.groups), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Calendar)
+        section.forEach { match ->
             HomeMatchCard(match, isMine = false, onClick = { onOpenMatch(match.id) })
             if (match.status == MatchStatus.SCHEDULED) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
@@ -466,6 +468,15 @@ private fun ColumnScope.Fixtures(
                         }
                     }
                 }
+            }
+        }
+        if (byes.isNotEmpty() && section.first().fixture!!.round == 1) {
+            ListCard {
+                ListRow(
+                    title = stringResource(Res.string.tournament_byes_title),
+                    subtitle = byes.joinToString { it.name },
+                    leading = { IconTile(DesiIcons.Forward) },
+                )
             }
         }
     }

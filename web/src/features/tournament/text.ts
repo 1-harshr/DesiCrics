@@ -15,6 +15,13 @@ export const formatLabel: Record<TournamentFormat, StringKey> = {
 /** Groups are lettered: 0 is "A". */
 export const groupName = (group: number) => String.fromCharCode(65 + group);
 
+/** A Fixtures section's title, as the app's fixtureSectionText: "Group B · Matchday 2" or "Matchday 2" in a league, else the stage. */
+export function fixtureSectionText(text: ReturnType<typeof useText>, fixture: FixtureInfo, groups: number): string {
+  if (fixture.stage !== "LEAGUE") return stageText(text, fixture);
+  if (groups > 1 && fixture.group != null) return text.s("fixtures_group_matchday", groupName(fixture.group), fixture.round);
+  return text.s("fixtures_matchday", fixture.round);
+}
+
 /** "Group A", "Round 2", "Semi-final". */
 export function stageText({ s }: ReturnType<typeof useText>, fixture: FixtureInfo): string {
   switch (fixture.stage) {

@@ -2,6 +2,7 @@ package com.harsh.desicrics.ui.tournament
 
 import androidx.compose.runtime.Composable
 import com.harsh.desicrics.model.FixtureInfo
+import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.TournamentFormat
 import com.harsh.desicrics.resources.*
@@ -39,6 +40,32 @@ fun stageText(fixture: FixtureInfo): String = when (fixture.stage) {
     Stage.SEMIFINAL -> stringResource(Res.string.stage_semifinal)
     Stage.FINAL -> stringResource(Res.string.stage_final)
     Stage.MATCH -> stringResource(Res.string.stage_match, fixture.round)
+}
+
+/**
+ * A tournament's fixtures in the sections the Fixtures tab lists them in: latest round first (that's what's
+ * being played), and within a league round one section per group, in group order.
+ */
+internal fun fixtureSections(fixtures: List<Match>): List<List<Match>> {
+    data class Key(val round: Int, val group: Int)
+    return fixtures
+        .groupBy { match ->
+            val info = match.fixture!!
+            Key(info.round, if (info.stage == Stage.LEAGUE) info.group ?: 0 else 0)
+        }
+        .entries.sortedWith(compareByDescending<Map.Entry<Key, List<Match>>> { it.key.round }.thenBy { it.key.group })
+        .map { it.value }
+}
+
+/** A Fixtures tab section's title: "Group B · Matchday 2" or "Matchday 2" in a league, else the stage. */
+@Composable
+internal fun fixtureSectionText(fixture: FixtureInfo, groups: Int): String {
+    val group = fixture.group
+    return when {
+        fixture.stage != Stage.LEAGUE -> stageText(fixture)
+        groups > 1 && group != null -> stringResource(Res.string.fixtures_group_matchday, groupName(group), fixture.round)
+        else -> stringResource(Res.string.fixtures_matchday, fixture.round)
+    }
 }
 
 /** Groups are lettered: 0 is "A". */

@@ -60,7 +60,7 @@ object TournamentEngine {
         return when (tournament.format) {
             TournamentFormat.KNOCKOUT -> {
                 // Top seeds who had byes join the winners of round 1.
-                val byes = if (round == 1) teams.take(byeCount(teams.size)) else emptyList()
+                val byes = if (round == 1) byes(tournament) else emptyList()
                 knockoutRound(round + 1, (byes + latest.map { winner(tournament, it) }).sortedBy { it.seed })
             }
             TournamentFormat.ROUND_ROBIN, TournamentFormat.GROUPS_KNOCKOUT, TournamentFormat.BOX_LEAGUE -> {
@@ -85,6 +85,16 @@ object TournamentEngine {
                 else listOf(PlannedFixture(Stage.MATCH, round + 1, 1, teams[0].teamId, teams[1].teamId))
             TournamentFormat.CUSTOM -> emptyList()
         }
+    }
+
+    /**
+     * The top seeds who skip a knockout's first round, best first. Empty for other formats or a full
+     * bracket (2, 4, 8… teams).
+     */
+    fun byes(tournament: Tournament): List<TournamentTeam> {
+        if (tournament.format != TournamentFormat.KNOCKOUT) return emptyList()
+        val teams = tournament.confirmedTeams.sortedBy { it.seed }
+        return teams.take(byeCount(teams.size))
     }
 
     /**

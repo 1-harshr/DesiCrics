@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import { GetAppBanner } from "@/app/GetApp";
 import { api, ApiError } from "@/api/client";
-import type { Match, PointsRow, StatLeader, TournamentDetails } from "@/api/types";
+import type { Match, PointsRow, StatLeader, TournamentDetails, TournamentTeam } from "@/api/types";
 import {
   Avatar,
   Card,
@@ -16,6 +16,7 @@ import {
   HeroTitle,
   Icon,
   IconButton,
+  IconTile,
   ListCard,
   ListRow,
   Loading,
@@ -28,7 +29,7 @@ import { format2 } from "@/features/match/text";
 import { useShare } from "@/features/match/useShare";
 import { useMediaQuery, WIDE } from "@/designsystem/useMediaQuery";
 import { useText, type StringKey } from "@/i18n";
-import { formatLabel, groupName, stageText } from "./text";
+import { fixtureSectionText, formatLabel, groupName } from "./text";
 import styles from "./TournamentPage.module.css";
 
 /** Refreshes this often while a fixture is live, so tables and results keep up. */
@@ -208,7 +209,16 @@ function entryOpen({ tournament: t }: TournamentDetails): "teams" | "players" | 
   return teams && players ? "both" : teams ? "teams" : players ? "players" : null;
 }
 
-/** Latest round first, since that's what's being played. */
+/** The top seeds who skip a knockout's first round, as TournamentEngine.byes in core. */
+function byes({ tournament: t }: TournamentDetails): TournamentTeam[] {
+  if (t.format !== "KNOCKOUT") return [];
+  const teams = (t.teams ?? []).filter((team) => (team.status ?? "CONFIRMED") === "CONFIRMED").sort((a, b) => a.seed - b.seed);
+  let size = 1;
+  while (size < teams.length) size *= 2;
+  return teams.slice(0, size - teams.length);
+}
+
+/** Latest round first, since that's what's being played; a league round has a section per group. */
 function Fixtures({ details }: { details: TournamentDetails }) {
   const text = useText();
   const { s } = text;
@@ -216,22 +226,39 @@ function Fixtures({ details }: { details: TournamentDetails }) {
   if (!details.tournament.started) return <EmptyState icon="calendar_month" title={s("web_tournament_not_started")} />;
   if (fixtures.length === 0) return <EmptyState icon="calendar_month" title={s("tournament_no_fixtures")} />;
 
-  const rounds = new Map<number, Match[]>();
+  const skipped = byes(details);
+  const sections = new Map<string, { round: number; group: number; matches: Match[] }>();
   for (const match of fixtures) {
     const round = match.fixture?.round ?? 0;
-    rounds.set(round, [...(rounds.get(round) ?? []), match]);
+    const group = match.fixture?.stage === "LEAGUE" ? (match.fixture.group ?? 0) : 0;
+    const key = `${round}-${group}`;
+    const section = sections.get(key) ?? { round, group, matches: [] };
+    section.matches.push(match);
+    sections.set(key, section);
   }
   return (
     <>
-      {[...rounds.entries()]
-        .sort(([a], [b]) => b - a)
-        .map(([round, matches]) => (
-          <section key={round}>
-            <SectionHeader icon="calendar_month" title={matches[0]!.fixture ? stageText(text, matches[0]!.fixture) : s("tournament_tab_fixtures")} />
+      {[...sections.entries()]
+        .sort(([, a], [, b]) => b.round - a.round || a.group - b.group)
+        .map(([key, { round, matches }]) => (
+          <section key={key}>
+            <SectionHeader
+              icon="calendar_month"
+              title={matches[0]!.fixture ? fixtureSectionText(text, matches[0]!.fixture, details.tournament.groups ?? 1) : s("tournament_tab_fixtures")}
+            />
             <div className={styles.stack}>
               {matches.map((match) => (
                 <MatchListCard key={match.id} match={match} />
               ))}
+              {round === 1 && skipped.length > 0 && (
+                <ListCard>
+                  <ListRow
+                    leading={<IconTile icon="arrow_forward" />}
+                    title={s("tournament_byes_title")}
+                    subtitle={skipped.map((team) => team.name).join(", ")}
+                  />
+                </ListCard>
+              )}
             </div>
           </section>
         ))}
