@@ -62,6 +62,8 @@ data class CompareUiState(
     val other: PlayerSummary? = null,
     val query: String = "",
     val results: List<PlayerSummary> = emptyList(),
+    /** The player search didn't reach the server. */
+    val searchFailed: Boolean = false,
     val filter: StatsFilter = StatsFilter(),
     val stats: Pair<CareerStats, CareerStats>? = null,
     val failed: Boolean = false,
@@ -81,18 +83,19 @@ class CompareViewModel(
         _state.update { it.copy(query = query) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
-            _state.update { it.copy(results = emptyList()) }
+            _state.update { it.copy(results = emptyList(), searchFailed = false) }
             return
         }
         searchJob = viewModelScope.launch {
             delay(300)
-            val players = attempt { social.search(query) }.getOrNull()?.players.orEmpty().filter { it.profileId != profileId }
-            _state.update { it.copy(results = players) }
+            val result = attempt { social.search(query) }
+            val players = result.getOrNull()?.players.orEmpty().filter { it.profileId != profileId }
+            _state.update { it.copy(results = players, searchFailed = result.isFailure) }
         }
     }
 
     fun pick(other: PlayerSummary) {
-        _state.update { it.copy(other = other, query = "", results = emptyList()) }
+        _state.update { it.copy(other = other, query = "", results = emptyList(), searchFailed = false) }
         load()
     }
 

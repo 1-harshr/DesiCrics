@@ -121,7 +121,10 @@ fun SearchScreen(
                 )
             }
             val nothing = results.teams.isEmpty() && results.players.isEmpty() && results.matches.isEmpty()
-            if (state.query.trim().length >= 2 && !state.searching && nothing) {
+            if (state.failed && !state.searching) {
+                // Not "nothing matches": the search never reached the server, so don't suggest it doesn't exist.
+                item { ErrorState(stringResource(Res.string.error_search_title), stringResource(Res.string.error_connection_body), onRetry = viewModel::retry, compact = true) }
+            } else if (state.query.trim().length >= 2 && !state.searching && nothing) {
                 item { EmptyState(DesiIcons.Search, stringResource(Res.string.search_empty)) }
             }
             if (results.teams.isNotEmpty()) {

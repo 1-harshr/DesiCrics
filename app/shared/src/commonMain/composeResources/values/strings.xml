@@ -1224,6 +1224,8 @@
     <string name="error_teams_title">Your teams didn't load</string>
     <string name="error_tournaments_title">Tournaments didn't load</string>
     <string name="error_notifications_title">Notifications didn't load</string>
+    <string name="error_search_title">Couldn't search right now</string>
+    <string name="common_search_failed">Couldn't search. Check that you're online, then try again.</string>
     <string name="error_stats_title">Stats didn't load</string>
     <string name="error_community_title">This didn't load</string>
     <string name="error_feed_title">Matches didn't load</string>
