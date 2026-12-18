@@ -93,6 +93,7 @@ import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.scoring.DeliveryError
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
+import com.harsh.desicrics.scoring.Retirement
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.scoring.bowlerRuleBreak
 import com.harsh.desicrics.scoring.dismissalRuleBreak
@@ -266,7 +267,9 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     val askUndo = { undoSeq = ui.nextSeq }
     if (undoSeq == ui.nextSeq && ui.canUndo) {
         val ball = state.innings.flatMap { it.overs }.flatMap { it.balls }.lastOrNull { it.delivery.seq == ui.nextSeq - 1 }
-        val description = ball?.let { "${it.ballNumber} · ${commentaryText(it)}" } ?: stringResource(Res.string.undo_event)
+        val description = ball?.let { "${it.ballNumber} · ${commentaryText(it)}" }
+            ?: retirementText(state, ui.events.lastOrNull { it.seq == ui.nextSeq - 1 })
+            ?: stringResource(Res.string.undo_event)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { undoSeq = null },
             title = { Text(stringResource(Res.string.scoring_key_undo)) },
@@ -448,6 +451,22 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
     ui.pendingBall?.let { RuleWarningSheet(it, actions.onRecordPendingBall, actions.onDropPendingBall) }
     if (ui.handoverCode != null || ui.handoverFailed) HandoverSheet(ui.handoverCode?.code, actions.onDismissHandover)
     ScoringHaptics(ui)
+}
+
+/** What undoing [event] takes back, when it's a retirement: "Dinesh retired hurt". */
+@Composable
+private fun retirementText(state: MatchState, event: MatchEvent?): String? {
+    if (event !is MatchEvent.Retire) return null
+    val innings = state.innings.firstOrNull { it.number == event.innings } ?: return null
+    val card = innings.batters.firstOrNull { it.player.id == event.playerId }
+    val name = card?.player?.name ?: innings.battingTeam.players.firstOrNull { it.id == event.playerId }?.name ?: return null
+    // Hurt or not out is the engine's call, by the batter's score.
+    val text = when {
+        event.out -> Res.string.undo_retired_out
+        card?.retired == Retirement.NOT_OUT -> Res.string.undo_retired_not_out
+        else -> Res.string.undo_retired_hurt
+    }
+    return stringResource(text, name)
 }
 
 /**
