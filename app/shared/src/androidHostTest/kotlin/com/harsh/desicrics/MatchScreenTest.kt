@@ -1,6 +1,8 @@
 package com.harsh.desicrics
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
+import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.model.MatchEvent
@@ -101,5 +104,28 @@ class MatchScreenTest {
         compose.onNodeWithText("Declare the innings?").assertExists()
         compose.onNodeWithText("Declare").performClick()
         check(declared == 1)
+    }
+
+    @Test
+    fun wicketSheetAndItsChoicesSurviveARotation() {
+        var wicket: List<Any?>? = null
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> },
+            { kind, out, fielder, runs -> wicket = listOf(kind, out, fielder, runs) },
+            {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        val restore = StateRestorationTester(compose)
+        restore.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        // The non-striker is also on the crease card behind the sheet; the sheet's is the last one.
+        compose.onAllNodesWithText("Aarav").onLast().performClick()
+        compose.onNodeWithText("Farhan").performClick()
+
+        restore.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Wicket").assertExists()
+        compose.onNodeWithText("Out").performClick()
+        check(wicket == listOf(DismissalKind.RUN_OUT, "a1", "b1", 0)) { "Recorded $wicket" }
     }
 }
