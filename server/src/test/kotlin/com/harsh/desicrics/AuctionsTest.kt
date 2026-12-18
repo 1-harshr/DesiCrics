@@ -289,4 +289,24 @@ class AuctionsTest {
         assertEquals(room.teamB.id, t.entryOf("esha")!!.teamId)
         assertTrue(t.pool.isEmpty())
     }
+
+    @Test
+    fun teamsCannotLeaveWhileTheAuctionRuns() = apiTest { client ->
+        val room = client.room()
+        val id = client.createAuction(room).auction.id
+        client.addPlayer(id, AddAuctionPlayerRequest(profileId = "dev")).details()
+        client.act("asha", id, "start").details()
+        val path = "/tournaments/${room.tournamentId}/teams/${room.teamA.id}"
+
+        // Neither the organiser nor the team's admin can take it out mid-auction.
+        assertEquals(HttpStatusCode.Conflict, client.delete(path) { bearerAuth("test-asha") }.status)
+        assertEquals(HttpStatusCode.Conflict, client.delete(path) { bearerAuth("test-bilal") }.status)
+        client.act("asha", id, "pause").details()
+        assertEquals(HttpStatusCode.Conflict, client.delete(path) { bearerAuth("test-asha") }.status)
+        assertEquals(2, client.act("asha", id, "resume").details().teams.size)
+
+        // Once it's over, the teams are free again.
+        client.act("asha", id, "finish").details()
+        assertEquals(HttpStatusCode.OK, client.delete(path) { bearerAuth("test-asha") }.status)
+    }
 }
