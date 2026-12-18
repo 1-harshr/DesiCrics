@@ -202,7 +202,7 @@ internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int, b
  * how many runs were completed and whether they were off the bat, then the fielder if the dismissal has one.
  * Only the striker can be out any way but run out. [nonStriker] is null when the last batter is batting alone.
  * [dismissals] are the ways out the next ball allows, e.g. on a free hit only those a no-ball does; the kind of
- * ball narrows them further, e.g. stumped off a wide but not off a no-ball.
+ * ball narrows them further, e.g. stumped off a wide but not off a no-ball. [bowlerId] can't be the keeper for a stumping.
  */
 @Composable
 internal fun WicketSheet(
@@ -212,6 +212,7 @@ internal fun WicketSheet(
     onConfirm: (DismissalKind, playerOut: Player, fielder: Player?, runsCompleted: Int, ball: ExtraType?, runsAs: ExtraType?) -> Unit,
     onDismiss: () -> Unit,
     dismissals: List<DismissalKind> = DismissalKind.entries,
+    bowlerId: String? = null,
 ) {
     // Saveable, so the choices so far survive a rotation. Players are kept by ID.
     var ball by rememberSaveable { mutableStateOf<ExtraType?>(null) }
@@ -222,7 +223,9 @@ internal fun WicketSheet(
     var runs by rememberSaveable { mutableStateOf(0) }
     var runsAs by rememberSaveable { mutableStateOf<ExtraType?>(null) }
     var fielderId by rememberSaveable { mutableStateOf<String?>(null) }
-    val fielder = fielders.firstOrNull { it.id == fielderId }
+    // The bowler can take a catch or run someone out, but can't keep wicket to their own ball.
+    val choices = if (kind == DismissalKind.STUMPED) fielders.filter { it.id != bowlerId } else fielders
+    val fielder = choices.firstOrNull { it.id == fielderId }
 
     DesiSheet(stringResource(Res.string.scoring_wicket_title), onDismiss) {
         SectionHeader(stringResource(Res.string.scoring_wicket_ball))
@@ -287,7 +290,7 @@ internal fun WicketSheet(
             val label = if (kind == DismissalKind.STUMPED) Res.string.scoring_wicket_keeper else Res.string.scoring_wicket_fielder
             SectionHeader(stringResource(label), Modifier.padding(top = DesiTheme.space.s2))
             // Tap the selected fielder again to clear it.
-            ChoiceChips(fielders, selected = fielder, label = { it.name }, onSelect = { fielderId = if (fielder == it) null else it.id })
+            ChoiceChips(choices, selected = fielder, label = { it.name }, onSelect = { fielderId = if (fielder == it) null else it.id })
         }
         PrimaryButton(
             text = stringResource(Res.string.scoring_wicket_confirm),

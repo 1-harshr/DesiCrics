@@ -1135,6 +1135,7 @@ private fun ScoringSheets(
                 onDismiss = onClose,
                 // Ways out an enforced rule rules out (a free hit) aren't offered; a warned one asks on recording.
                 dismissals = DismissalKind.entries.filter { state.dismissalRuleBreak(it)?.mode != RuleMode.ENFORCE },
+                bowlerId = ui.bowlerId,
             )
         }
     }

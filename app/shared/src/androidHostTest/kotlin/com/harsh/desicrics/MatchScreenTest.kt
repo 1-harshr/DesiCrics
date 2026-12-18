@@ -247,4 +247,16 @@ class MatchScreenTest {
         compose.onNodeWithText("New batter coming in").assertExists()
         compose.onAllNodesWithText("Choose the striker").assertCountEquals(0)
     }
+
+    @Test
+    fun theBowlerIsntOfferedAsKeeperForAStumping() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        // Esha is bowling: on the crease card, and a fielder who can take a catch.
+        compose.onNodeWithText("Caught").performClick()
+        compose.onAllNodesWithText("Esha").assertCountEquals(2)
+        compose.onNodeWithText("Stumped").performClick()
+        compose.onAllNodesWithText("Esha").assertCountEquals(1)
+        compose.onNodeWithText("Farhan").assertExists()
+    }
 }
