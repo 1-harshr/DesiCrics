@@ -43,6 +43,8 @@ internal fun Throwable.refusal(): String? = (this as? ApiException)?.takeIf { it
 data class TeamsUiState(
     val loading: Boolean = true,
     val teams: List<TeamSummary> = emptyList(),
+    /** Teams the user has asked to join, waiting on an admin. */
+    val requested: List<TeamSummary> = emptyList(),
     val loadFailed: Boolean = false,
     /** A create or join is in flight. */
     val saving: Boolean = false,
@@ -61,10 +63,14 @@ data class TeamsUiState(
     val mine: List<TeamSummary>
         get() = query.trim().takeIf { it.isNotEmpty() }?.let { q -> teams.filter { it.name.contains(q, ignoreCase = true) || it.code == q } } ?: teams
 
+    /** The teams the caller is waiting on that match the search. */
+    val waiting: List<TeamSummary>
+        get() = query.trim().takeIf { it.isNotEmpty() }?.let { q -> requested.filter { it.name.contains(q, ignoreCase = true) || it.code == q } } ?: requested
+
     /** Everyone else's, which the caller can open to follow or ask to join. */
     val others: List<TeamSummary>
         get() {
-            val ids = teams.map { it.id }.toSet()
+            val ids = (teams + requested).map { it.id }.toSet()
             return browsed.filter { it.id !in ids }
         }
 }
@@ -84,6 +90,9 @@ class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
                 onSuccess = { teams -> _state.update { it.copy(loading = false, teams = teams, loadFailed = false) } },
                 onFailure = { _state.update { it.copy(loading = false, loadFailed = true) } },
             )
+        }
+        viewModelScope.launch {
+            attempt { repository.requestedTeams() }.getOrNull()?.let { requested -> _state.update { it.copy(requested = requested) } }
         }
         browse(reset = true)
     }
@@ -287,10 +296,11 @@ class TeamViewModel(
 
     fun newJoinCode() = act { repository.newJoinCode(teamId) }
 
-    /** For someone outside the team: asks its admins, or takes the request back. */
-    fun toggleJoinRequest() = act {
-        if (_state.value.team?.requested == true) repository.cancelJoinRequest(teamId) else repository.requestToJoin(teamId)
-    }
+    /** For someone outside the team: asks its admins to let them in. */
+    fun askToJoin() = act { repository.requestToJoin(teamId) }
+
+    /** Takes back a request to join; the screen asks first. */
+    fun withdrawJoinRequest() = act { repository.cancelJoinRequest(teamId) }
 
     fun acceptJoinRequest(profileId: String) = act { repository.acceptJoinRequest(teamId, profileId) }
 

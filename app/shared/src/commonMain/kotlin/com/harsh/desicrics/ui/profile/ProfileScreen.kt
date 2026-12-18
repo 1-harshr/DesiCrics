@@ -215,17 +215,25 @@ private fun ProfileContent(
                     matches.forEach { HomeMatchCard(it, isMine = it.scorerUid == profile.uid, onClick = { onOpenMatch(it.id) }) }
                 }
             }
-            ProfileTab.TEAMS -> ListTab(
-                state.teams, Res.string.teams_empty, state.loadFailed, DesiIcons.Shield, onRetry,
-                emptyAction = {
-                    // Somewhere to go from "make one, or join with a code".
-                    Column(verticalArrangement = Arrangement.spacedBy(space.s2)) {
-                        PrimaryButton(stringResource(Res.string.teams_create), onNewTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.GroupAdd)
-                        GhostButton(stringResource(Res.string.teams_join), onJoinTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.QrCode)
+            ProfileTab.TEAMS -> {
+                if (state.requested.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
+                        SectionHeader(stringResource(Res.string.teams_waiting), icon = DesiIcons.Clock)
+                        TeamList(state.requested, onOpenTeam, requested = true)
                     }
-                },
-            ) { teams ->
-                TeamList(teams, onOpenTeam)
+                }
+                ListTab(
+                    state.teams, Res.string.teams_empty, state.loadFailed, DesiIcons.Shield, onRetry,
+                    emptyAction = {
+                        // Somewhere to go from "make one, or join with a code".
+                        Column(verticalArrangement = Arrangement.spacedBy(space.s2)) {
+                            PrimaryButton(stringResource(Res.string.teams_create), onNewTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.GroupAdd)
+                            GhostButton(stringResource(Res.string.teams_join), onJoinTeam, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.QrCode)
+                        }
+                    },
+                ) { teams ->
+                    TeamList(teams, onOpenTeam)
+                }
             }
         }
     }

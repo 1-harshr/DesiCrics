@@ -143,7 +143,8 @@ fun TeamScreen(
             if (canManage) sheet = TeamSheet.Member(member) else if (!member.player.isPlaceholder) onOpenPlayer(member.player.profileId)
         },
         onFollow = viewModel::toggleFollow,
-        onToggleJoinRequest = viewModel::toggleJoinRequest,
+        onAskToJoin = viewModel::askToJoin,
+        onWithdrawRequest = viewModel::withdrawJoinRequest,
         onAcceptRequest = viewModel::acceptJoinRequest,
         onDeclineRequest = viewModel::declineJoinRequest,
         onChangeLogo = pickLogo,
@@ -248,7 +249,8 @@ fun TeamContent(
     onLeave: () -> Unit,
     onShareSquad: () -> Unit = {},
     onFollow: () -> Unit = {},
-    onToggleJoinRequest: () -> Unit = {},
+    onAskToJoin: () -> Unit = {},
+    onWithdrawRequest: () -> Unit = {},
     onAcceptRequest: (profileId: String) -> Unit = {},
     onDeclineRequest: (profileId: String) -> Unit = {},
     onChangeLogo: () -> Unit = {},
@@ -298,6 +300,21 @@ fun TeamContent(
             )
         }
         GhostButton(stringResource(Res.string.common_cancel), { confirmLeave = false; leaveTapped = false }, Modifier.fillMaxWidth())
+    }
+    // Taking a request back needs a second tap, so a stray one on "Requested" doesn't quietly undo it.
+    var confirmWithdraw by rememberSaveable { mutableStateOf(false) }
+    if (confirmWithdraw && team != null) DesiSheet(
+        stringResource(Res.string.team_withdraw_title, team.name),
+        { confirmWithdraw = false },
+        stringResource(Res.string.team_withdraw_hint),
+    ) {
+        DestructiveButton(
+            stringResource(Res.string.team_withdraw_action),
+            { confirmWithdraw = false; onWithdrawRequest() },
+            Modifier.fillMaxWidth(),
+            enabled = !state.saving,
+        )
+        GhostButton(stringResource(Res.string.common_cancel), { confirmWithdraw = false }, Modifier.fillMaxWidth())
     }
     if (team != null) LightStatusBarIcons()
     when {
@@ -353,7 +370,7 @@ fun TeamContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
                         HeroButton(
                             stringResource(if (team.requested) Res.string.team_requested else Res.string.team_ask_to_join),
-                            onToggleJoinRequest,
+                            { if (team.requested) confirmWithdraw = true else onAskToJoin() },
                             Modifier.weight(1f),
                             icon = if (team.requested) DesiIcons.Clock else DesiIcons.PersonAdd,
                             filled = !team.requested,
