@@ -85,8 +85,10 @@ class CommunityViewModel(
 
     fun close(postId: String) = act({}) { repository.close(postId) }
 
-    fun addEntry(name: String, phone: String, notes: String, onDone: () -> Unit) = act(onDone) {
-        repository.addEntry(DirectoryRequest(_state.value.directoryKind, name.trim(), _state.value.city.trim(), phone.trim(), notes.trim()))
+    /** Adds an entry, then shows its kind's list so the user sees it there. */
+    fun addEntry(kind: DirectoryKind, name: String, phone: String, notes: String, onDone: () -> Unit) = act(onDone) {
+        repository.addEntry(DirectoryRequest(kind, name.trim(), _state.value.city.trim(), phone.trim(), notes.trim()))
+        _state.update { it.copy(directoryKind = kind) }
     }
 
     fun removeEntry(id: String) = act({}) { repository.removeEntry(id) }
