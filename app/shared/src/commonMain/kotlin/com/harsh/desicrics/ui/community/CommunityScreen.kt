@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harsh.desicrics.designsystem.component.ChoiceChips
@@ -238,8 +239,8 @@ fun CommunityScreen(
         is CommunitySheet.Respond -> RespondSheet(current.post, myPhone, state.saving, state.actionFailed, onSend = { message, phone ->
             viewModel.respond(current.post.id, message, phone, onDone = close)
         }, onDismiss = close)
-        CommunitySheet.AddEntry -> AddEntrySheet(state.saving, state.actionFailed, onAdd = { name, phone, notes ->
-            viewModel.addEntry(name, phone, notes, onDone = close)
+        CommunitySheet.AddEntry -> AddEntrySheet(state.directoryKind, state.saving, state.actionFailed, onAdd = { kind, name, phone, notes ->
+            viewModel.addEntry(kind, name, phone, notes, onDone = close)
         }, onDismiss = close)
     }
 }
@@ -409,7 +410,15 @@ private fun RespondSheet(post: LookingForPost, myPhone: String, saving: Boolean,
 private const val MOBILE_DIGITS = 10
 
 @Composable
-private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, String, String) -> Unit, onDismiss: () -> Unit) {
+private fun AddEntrySheet(
+    initialKind: DirectoryKind,
+    saving: Boolean,
+    failed: Boolean,
+    onAdd: (DirectoryKind, String, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Asked, not taken from the tab behind the sheet, so an umpire added from Grounds isn't filed as a ground.
+    var kind by rememberSaveable { mutableStateOf(initialKind) }
     var name by rememberSaveable { mutableStateOf("") }
     // Digits only, without the country code, as on the profile.
     var phone by rememberSaveable { mutableStateOf("") }
@@ -419,7 +428,14 @@ private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, Stri
     val number = if (phone.isEmpty()) "" else prefix + phone
     val phoneValid = number.isEmpty() || isIndianPhoneNumber(number)
     DesiSheet(stringResource(Res.string.directory_add), onDismiss) {
-        DesiTextField(value = name, onValueChange = { name = it.take(100) }, label = stringResource(Res.string.directory_name))
+        SectionHeader(stringResource(Res.string.directory_kind))
+        ChoiceChips(DirectoryKind.entries, selected = kind, label = { stringResource(it.singular) }, onSelect = { kind = it })
+        DesiTextField(
+            value = name,
+            onValueChange = { name = it.take(100) },
+            label = stringResource(Res.string.directory_name),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+        )
         PhoneNumberField(
             value = phone,
             onValueChange = { phone = it },
@@ -435,7 +451,7 @@ private fun AddEntrySheet(saving: Boolean, failed: Boolean, onAdd: (String, Stri
             stringResource(Res.string.directory_save),
             onClick = {
                 checked = true
-                if (phoneValid) onAdd(name, number, notes)
+                if (phoneValid) onAdd(kind, name, number, notes)
             },
             enabled = name.isNotBlank(),
             loading = saving,
@@ -458,6 +474,14 @@ private val LookingForKind.label: StringResource
         LookingForKind.GROUND -> Res.string.looking_for_ground
         LookingForKind.UMPIRE -> Res.string.looking_for_umpire
         LookingForKind.SCORER -> Res.string.looking_for_scorer
+    }
+
+/** One of a kind, for the add sheet: "Ground" where the tab says "Grounds". */
+private val DirectoryKind.singular: StringResource
+    get() = when (this) {
+        DirectoryKind.GROUND -> Res.string.directory_kind_ground
+        DirectoryKind.UMPIRE -> Res.string.directory_kind_umpire
+        DirectoryKind.SCORER -> Res.string.directory_kind_scorer
     }
 
 private val DirectoryKind.label: StringResource

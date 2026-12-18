@@ -1153,6 +1153,10 @@
     <string name="directory_umpire">Umpires</string>
     <string name="directory_scorer">Scorers</string>
     <string name="directory_add">Add to the directory</string>
+    <string name="directory_kind">What are you adding?</string>
+    <string name="directory_kind_ground">Ground</string>
+    <string name="directory_kind_umpire">Umpire</string>
+    <string name="directory_kind_scorer">Scorer</string>
     <string name="directory_name">Name</string>
     <string name="directory_phone">Contact number (optional)</string>
     <string name="directory_phone_invalid">Enter a 10-digit mobile number</string>
