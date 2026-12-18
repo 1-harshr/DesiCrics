@@ -124,8 +124,10 @@ class Notifier(
      * opens the team.
      */
     suspend fun teamNotice(uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String) {
-        if (uids.isEmpty()) return
         val at = clock()
+        // Asking, taking it back and asking again tells the admins once a day, not each time.
+        val uids = if (kind == NotificationKind.TEAM_JOIN_REQUEST) uids - social.toldAboutTeam(uids, kind, teamId, playerName, at - JOIN_REQUEST_QUIET_MS) else uids
+        if (uids.isEmpty()) return
         social.addNotifications(
             uids.associateWith { Notification(UUID.randomUUID().toString(), kind, matchId = "", matchTitle = teamName, playerName = playerName, createdAt = at, teamId = teamId) },
         )
@@ -218,6 +220,8 @@ class Notifier(
     private companion object {
         val RUN_MILESTONES = listOf(50, 100)
         const val WICKET_MILESTONE = 5
+        /** How long after telling admins about someone's join request a fresh one from them stays quiet. */
+        const val JOIN_REQUEST_QUIET_MS = 24 * 60 * 60 * 1000L
         val log = LoggerFactory.getLogger(Notifier::class.java)
     }
 }

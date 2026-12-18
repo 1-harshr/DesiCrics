@@ -145,6 +145,11 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 }
             }
         }
+        // Now in those teams, so any request they'd made to join one is done with.
+        val joined = TeamMembersTable.select(TeamMembersTable.teamId).where { TeamMembersTable.playerId eq userId }.map { it[TeamMembersTable.teamId] }
+        if (joined.isNotEmpty()) {
+            TeamJoinRequestsTable.deleteWhere { (TeamJoinRequestsTable.playerId eq userId) and (TeamJoinRequestsTable.teamId inList joined) }
+        }
         MatchPlayersTable.update({ MatchPlayersTable.profileId eq placeholderId }) { it[profileId] = userId }
         // Their stats come too. A user and their own placeholder in one match can't happen: squads pick each person once.
         PlayerMatchLinesTable.update({ PlayerMatchLinesTable.profileId eq placeholderId }) { it[profileId] = userId }

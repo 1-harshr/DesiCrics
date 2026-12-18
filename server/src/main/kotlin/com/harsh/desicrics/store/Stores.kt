@@ -15,6 +15,7 @@ import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.LookingForKind
 import com.harsh.desicrics.model.Notification
+import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.OrganiserRole
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.PlayerMatchLine
@@ -216,6 +217,8 @@ interface SocialStore {
 
     suspend fun addNotifications(notifications: Map<String, Notification>)
     suspend fun notifications(uid: String, limit: Int): List<Notification>
+    /** Those of [uids] who were sent a [kind] notice about [playerName] and [teamId] at or after [since]. */
+    suspend fun toldAboutTeam(uids: Collection<String>, kind: NotificationKind, teamId: String, playerName: String, since: Long): Set<String>
     suspend fun unreadCount(uid: String): Int
     suspend fun markAllRead(uid: String, at: Long)
 

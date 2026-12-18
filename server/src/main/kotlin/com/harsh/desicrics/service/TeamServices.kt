@@ -155,6 +155,8 @@ class TeamService(
         if (!teams.addMember(teamId, profileId, TeamRole.MEMBER, clock())) {
             throw ApiException(HttpStatusCode.Conflict, "They're already in the team")
         }
+        // They're in now, so a request they'd made is done with.
+        teams.deleteJoinRequest(teamId, profileId)
         return get(user, teamId)
     }
 
@@ -209,7 +211,8 @@ class TeamService(
 
     /**
      * For a player who found the team by name but has no code: the admins are told and decide. Asking
-     * twice, or as a member, is harmless.
+     * twice, or as a member, is harmless; asking again soon after taking a request back doesn't tell the
+     * admins twice (see [com.harsh.desicrics.live.Notifier.teamNotice]).
      */
     suspend fun requestToJoin(user: FirebasePrincipal, teamId: String): SavedTeam {
         requireProfile(user)
