@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.api.CreateTournamentRequest
 import com.harsh.desicrics.api.EntrySettingsRequest
 import com.harsh.desicrics.data.AuctionRepository
-import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.TournamentRepository
 import com.harsh.desicrics.model.AuctionDetails
@@ -192,10 +191,10 @@ class TournamentViewModel(
     private val tournamentId: String,
     private val repository: TournamentRepository,
     private val teams: TeamRepository,
-    auth: AuthRepository,
     private val auctions: AuctionRepository,
+    myId: String?,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(TournamentUiState(myId = auth.currentUser?.uid))
+    private val _state = MutableStateFlow(TournamentUiState(myId = myId))
     val state: StateFlow<TournamentUiState> = _state
     private var searchJob: Job? = null
     private var teamSearchJob: Job? = null
@@ -211,6 +210,8 @@ class TournamentViewModel(
 
     /** Fixtures and tables move as matches are played, so the screen reloads when it comes back into view. */
     fun refresh() {
+        // With only the error on screen, Retry turns its button into a spinner until the answer is back.
+        _state.update { if (it.details == null) it.copy(loading = true) else it }
         viewModelScope.launch {
             attempt { repository.details(tournamentId) }.fold(
                 onSuccess = { details -> _state.update { it.copy(loading = false, details = details, loadFailed = false) } },

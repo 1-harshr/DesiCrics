@@ -314,12 +314,13 @@ internal fun TournamentContent(
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     if (details == null) {
         DesiScaffold(title = stringResource(Res.string.tournaments_title), onBack = onBack) { padding ->
-            if (state.loading) FullScreenLoading(Modifier.padding(padding))
+            if (state.loading && !state.loadFailed) FullScreenLoading(Modifier.padding(padding))
             else ErrorState(
                 stringResource(Res.string.error_tournament_title),
                 stringResource(Res.string.error_connection_body),
                 Modifier.padding(padding),
                 onRetry = onRetry,
+                retrying = state.loading,
             )
         }
         return

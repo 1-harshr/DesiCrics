@@ -153,7 +153,7 @@ fun TeamsContent(
                 )
             }
             if (state.loadFailed) {
-                item { ErrorState(stringResource(Res.string.error_teams_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, compact = true) }
+                item { ErrorState(stringResource(Res.string.error_teams_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, retrying = state.loading, compact = true) }
             }
             if (!searching && !state.loading && state.teams.isEmpty() && !state.loadFailed) {
                 item { EmptyState(DesiIcons.Shield, stringResource(Res.string.teams_empty_title), body = stringResource(Res.string.teams_empty)) }
