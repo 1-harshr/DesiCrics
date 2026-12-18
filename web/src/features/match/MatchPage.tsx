@@ -37,7 +37,7 @@ export function MatchPage() {
           <ErrorState
             missing={missing}
             title={s(missing ? "error_match_missing_title" : "error_match_title")}
-            body={s(missing ? "match_not_found" : "error_connection_body")}
+            body={s(missing ? "match_not_found" : "web_error_connection_body")}
             onRetry={missing ? undefined : live.retry}
           />
         </Page>

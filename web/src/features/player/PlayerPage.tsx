@@ -48,7 +48,7 @@ export function PlayerPage() {
         <ErrorState
           missing={missing}
           title={s(missing ? "web_player_missing_title" : "error_player_title")}
-          body={s(missing ? "web_not_found_body" : "error_connection_body")}
+          body={s(missing ? "web_not_found_body" : "web_error_connection_body")}
           onRetry={missing ? undefined : () => void query.refetch()}
         />
       </Page>
@@ -118,7 +118,7 @@ function PlayerView({ page }: { page: Page_ }) {
           </div>
           <div className={styles.stats}>
             {!career ? (
-              stats.isPending ? <Loading /> : <ErrorState compact title={s("web_player_stats_failed")} body={s("error_connection_body")} onRetry={() => void stats.refetch()} />
+              stats.isPending ? <Loading /> : <ErrorState compact title={s("web_player_stats_failed")} body={s("web_error_connection_body")} onRetry={() => void stats.refetch()} />
             ) : (career.matches ?? 0) === 0 ? (
               <EmptyState icon="insights" title={s("feed_empty")} />
             ) : (

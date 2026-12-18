@@ -37,7 +37,7 @@ export function HomePage() {
       {query.isPending ? (
         <Loading />
       ) : !feed ? (
-        <ErrorState title={s("error_feed_title")} body={s("error_connection_body")} onRetry={() => void query.refetch()} />
+        <ErrorState title={s("error_feed_title")} body={s("web_error_connection_body")} onRetry={() => void query.refetch()} />
       ) : (
         <>
           {query.isRefetchError && (
@@ -98,7 +98,7 @@ function RecentResults({ first, city }: { first: Match[]; city: string }) {
       </CardGrid>
       {more.error instanceof ApiError && (
         <div className={styles.banner}>
-          <ErrorBanner message={s("error_connection_body")} />
+          <ErrorBanner message={s("web_error_connection_body")} />
         </div>
       )}
       {!done && (
