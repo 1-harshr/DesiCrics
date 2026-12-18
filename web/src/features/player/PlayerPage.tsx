@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import type { CareerStats, FormatFilter, PlayerPage as Page_ } from "@/api/types";
 import {
   Avatar,
@@ -66,6 +67,7 @@ function PlayerView({ page }: { page: Page_ }) {
   const seasons = ["all", String(year), String(year - 1), String(year - 2)];
   const [season, setSeason] = useState("all");
   const player = page.player;
+  useDocumentTitle(player.name);
   const stats = useQuery({
     queryKey: ["public-player-stats", player.profileId, format, season],
     queryFn: ({ signal }) =>
