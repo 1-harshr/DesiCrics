@@ -119,6 +119,8 @@ data class MatchUiState(
     val handoverFailed: Boolean = false,
     /** For a tournament fixture that hasn't started: whether the caller can start it, and its two saved teams. */
     val fixture: FixtureSetup? = null,
+    /** The name of the tournament a fixture belongs to, once loaded, for the scoreboard. */
+    val tournamentName: String? = null,
 ) {
     val strikerId: String? get() = state?.current?.strikerId ?: selection.strikerId
     val nonStrikerId: String? get() = state?.current?.nonStrikerId ?: selection.nonStrikerId
@@ -191,6 +193,7 @@ class MatchViewModel(
                                 current.saving -> current
                                 else -> current.withSnapshot(snapshot).copy(offline = false).also {
                                     if (snapshot.match.status == MatchStatus.SCHEDULED) loadFixtureSetup(snapshot.match)
+                                    else snapshot.match.fixture?.let { loadTournamentName(it.tournamentId) }
                                 }
                             }
                         }
@@ -308,6 +311,25 @@ class MatchViewModel(
     }
 
     fun dismissHandover() = _state.update { it.copy(handoverCode = null, handoverFailed = false) }
+
+    private var tournamentNameRequested = false
+
+    /** Loads the fixture's tournament name for the scoreboard, once. Without it the scoreboard shows just the stage. */
+    private fun loadTournamentName(tournamentId: String) {
+        if (tournamentNameRequested) return
+        tournamentNameRequested = true
+        viewModelScope.launch {
+            try {
+                val name = tournaments.details(tournamentId).tournament.name
+                _state.update { it.copy(tournamentName = name) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Try again with the next snapshot.
+                tournamentNameRequested = false
+            }
+        }
+    }
 
     /** Loads what starting a scheduled fixture needs, once. */
     private fun loadFixtureSetup(match: Match) {
