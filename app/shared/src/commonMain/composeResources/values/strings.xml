@@ -1286,7 +1286,9 @@
     <string name="time_just_now">Just now</string>
     <string name="time_today">Today</string>
     <string name="time_yesterday">Yesterday</string>
-    <string name="time_day_month_time">%1$d %2$s, %3$s</string>
+    <string name="time_date_time">%1$s, %2$s</string>
+    <string name="time_clock_am">%1$d:%2$s am</string>
+    <string name="time_clock_pm">%1$d:%2$s pm</string>
     <plurals name="time_minutes_ago">
         <item quantity="one">%1$d min ago</item>
         <item quantity="other">%1$d min ago</item>

@@ -10,7 +10,7 @@ import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.designsystem.component.ErrorState
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dayAndTime
 import com.harsh.desicrics.ui.text.commentaryText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -353,7 +353,7 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         if (ui.saving || ui.reconciling) Text(stringResource(if (ui.saving) Res.string.score_saving else Res.string.score_checking), style = DesiTheme.type.caption)
         if (ui.offline) {
             ErrorBanner(
-                listOfNotNull(stringResource(Res.string.match_offline), ui.confirmedAt?.let { stringResource(Res.string.score_confirmed, formatDayAndTime(it)) }).joinToString(" "),
+                listOfNotNull(stringResource(Res.string.match_offline), ui.confirmedAt?.let { stringResource(Res.string.score_confirmed, dayAndTime(it)) }).joinToString(" "),
                 title = stringResource(Res.string.match_offline_title),
                 icon = DesiIcons.CloudOff,
                 warning = true,

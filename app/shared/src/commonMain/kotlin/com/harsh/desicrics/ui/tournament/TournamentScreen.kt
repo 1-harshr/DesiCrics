@@ -107,7 +107,7 @@ import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.pickerMoment
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dayAndTime
 import com.harsh.desicrics.ui.text.oversText
 import com.harsh.desicrics.util.format2
 import com.harsh.desicrics.util.nowMillis
@@ -454,7 +454,7 @@ private fun ColumnScope.Fixtures(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
                     Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
                     Text(
-                        match.scheduledAt?.let { formatDayAndTime(it) } ?: stringResource(Res.string.fixture_not_scheduled),
+                        match.scheduledAt?.let { dayAndTime(it) } ?: stringResource(Res.string.fixture_not_scheduled),
                         style = DesiTheme.type.caption,
                         color = DesiTheme.colors.muted,
                         modifier = Modifier.weight(1f),
