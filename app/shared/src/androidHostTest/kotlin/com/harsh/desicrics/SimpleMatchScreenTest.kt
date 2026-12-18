@@ -14,6 +14,9 @@ import com.harsh.desicrics.simple.SimpleMatchContent
 import com.harsh.desicrics.simple.SimplePreviewActions
 import com.harsh.desicrics.simple.simplePreviewUi
 import com.harsh.desicrics.ui.match.Selection
+import com.harsh.desicrics.model.MatchRules
+import com.harsh.desicrics.model.RuleMode
+import com.harsh.desicrics.scoring.ScoringEngine
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -54,8 +57,9 @@ class SimpleMatchScreenTest {
     private var undos = 0
     private var swaps = 0
     private val replaced = mutableListOf<String>()
+    private val retired = mutableListOf<String>()
     private val actions = SimpleMatchActions(
-        onBack = {}, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ },
+        onBack = {}, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ }, onRetire = { retired += it },
         onRuns = {}, onExtra = {}, onWicket = { _, _ -> }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {},
     )
 
@@ -102,5 +106,41 @@ class SimpleMatchScreenTest {
         compose.onNodeWithText("Change bowler").assertExists()
         compose.onNodeWithText("Esha").performClick()
         assertEquals(listOf("b1"), replaced)
+    }
+
+    /** Dev bowled the first over of a match where nobody bowls two in a row: the picker leaves him out (#159). */
+    @Test
+    fun theBowlerPickerFollowsTheMatchRules() {
+        val base = simplePreviewUi(listOf(1, 1, 1, 1, 1, 1))
+        val match = base.match!!.copy(rules = MatchRules(consecutiveOversMode = RuleMode.ENFORCE))
+        val ui = base.copy(match = match, state = ScoringEngine.compute(match, base.deliveries, emptyList()))
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(ui, actions) } }
+        // The picker opens by itself at the end of the over.
+        compose.onNodeWithText("Who's bowling?").assertExists()
+        compose.onNodeWithText("Esha").assertExists()
+        compose.onNodeWithText("Dev").assertDoesNotExist()
+    }
+
+    @Test
+    fun aWarnedRuleIsNotedNextToTheBowler() {
+        val base = simplePreviewUi(listOf(1, 1, 1, 1, 1, 1))
+        val match = base.match!!.copy(rules = MatchRules(consecutiveOversMode = RuleMode.WARN))
+        val ui = base.copy(match = match, state = ScoringEngine.compute(match, base.deliveries, emptyList()))
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(ui, actions) } }
+        compose.onNodeWithText("Bowled the last over").assertExists()
+    }
+
+    /** A batter the rules send off at a score can be retired, or no ball could be scored (#159). */
+    @Test
+    fun aBatterAtTheRetirementScoreCanRetire() {
+        val base = simplePreviewUi(listOf(6, 0))
+        val match = base.match!!.copy(rules = MatchRules(retireAtRuns = 5, retireAtMode = RuleMode.ENFORCE))
+        val ui = base.copy(match = match, state = ScoringEngine.compute(match, base.deliveries, emptyList()))
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(ui, actions) } }
+        compose.onNodeWithText("Reached 5 · must retire").assertExists()
+        // Rohan hit a six, then Aarav faced a dot: Rohan's at the other end.
+        compose.onNodeWithText("Rohan").performClick()
+        compose.onNodeWithText("Retired not out").performClick()
+        assertEquals(listOf("a0"), retired)
     }
 }
