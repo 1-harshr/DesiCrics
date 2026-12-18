@@ -29,11 +29,9 @@ import { format2 } from "@/features/match/text";
 import { useShare } from "@/features/match/useShare";
 import { useMediaQuery, WIDE } from "@/designsystem/useMediaQuery";
 import { useText, type StringKey } from "@/i18n";
+import { refreshInterval } from "./refresh";
 import { fixtureSectionText, formatLabel, groupName } from "./text";
 import styles from "./TournamentPage.module.css";
-
-/** Refreshes this often while a fixture is live, so tables and results keep up. */
-const LIVE_REFRESH_MS = 30_000;
 
 
 type Tab = "fixtures" | "table" | "teams" | "stats";
@@ -45,7 +43,7 @@ export function TournamentPage() {
   const query = useQuery({
     queryKey: ["public-tournament", tournamentId],
     queryFn: ({ signal }) => api<TournamentDetails>(`/public/tournaments/${encodeURIComponent(tournamentId)}`, { signal }),
-    refetchInterval: (q) => (q.state.data?.fixtures?.some((m) => m.status === "IN_PROGRESS") ? LIVE_REFRESH_MS : false),
+    refetchInterval: (q) => refreshInterval(q.state.data),
   });
 
   if (query.isPending) {
