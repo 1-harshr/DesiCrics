@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,11 +103,19 @@ fun TournamentsScreen(
         onCity = viewModel::setCity,
         onRefresh = { viewModel.refresh(pulled = true) },
     )
-    if (creating) {
+    // Keeps what was typed when the sheet is closed (a quick flick can close it), until a tournament is made.
+    val drafts = rememberSaveableStateHolder()
+    if (creating) drafts.SaveableStateProvider(CREATE_DRAFT) {
         CreateTournamentSheet(
             saving = state.saving,
             failed = state.createFailed,
-            onCreate = { request -> viewModel.create(request) { creating = false; onOpen(it) } },
+            onCreate = { request ->
+                viewModel.create(request) {
+                    creating = false
+                    drafts.removeState(CREATE_DRAFT)
+                    onOpen(it)
+                }
+            },
             onDismiss = {
                 creating = false
                 viewModel.clearError()
@@ -114,6 +123,8 @@ fun TournamentsScreen(
         )
     }
 }
+
+private const val CREATE_DRAFT = "create"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
