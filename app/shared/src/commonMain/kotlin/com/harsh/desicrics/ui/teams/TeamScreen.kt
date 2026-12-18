@@ -101,8 +101,12 @@ import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.harsh.desicrics.ui.components.jsonSaver
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
 
-/** What the team screen has open on top of it. */
+/** What the team screen has open on top of it; saved, so a sheet and what's typed in it survive rotation. */
+@Serializable
 private sealed interface TeamSheet {
     data object Add : TeamSheet
     data object Invite : TeamSheet
@@ -120,7 +124,7 @@ fun TeamScreen(
     viewModel: TeamViewModel = koinViewModel { parametersOf(teamId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var sheet by remember { mutableStateOf<TeamSheet?>(null) }
+    var sheet by rememberSaveable(stateSaver = jsonSaver(TeamSheet.serializer().nullable)) { mutableStateOf(null) }
     val share = rememberShareText()
     val pickLogo = rememberImagePicker { jpeg -> jpeg?.let(viewModel::uploadLogo) }
     val close = {
