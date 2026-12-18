@@ -202,7 +202,7 @@ internal class EntryActions(
  * entries are open, and afterwards where the caller stands as a player.
  */
 @Composable
-internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterTeam: () -> Unit) {
+internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterTeam: () -> Unit, onLeave: () -> Unit = actions.leave) {
     val t = state.details?.tournament ?: return
     val me = state.myEntry
     val invites = state.myInvites
@@ -260,7 +260,7 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
             }
         }
         if (me != null && me.status != EntryStatus.INVITED && !t.started) {
-            TextButton(onClick = actions.leave, enabled = !state.saving) {
+            TextButton(onClick = onLeave, enabled = !state.saving) {
                 Text(stringResource(Res.string.entry_leave), style = DesiTheme.type.button, color = colors.muted)
             }
         }
@@ -383,7 +383,7 @@ internal fun ColumnScope.Players(
                         }
                     }
                     if (canEdit) {
-                        TextButton(onClick = { onRemove(entry.player.profileId) }) {
+                        TextButton(onClick = { onSheet(TournamentSheet.Confirm(TournamentConfirm.RemovePlayer(entry))) }) {
                             Text(stringResource(Res.string.tournament_remove), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                         }
                     }

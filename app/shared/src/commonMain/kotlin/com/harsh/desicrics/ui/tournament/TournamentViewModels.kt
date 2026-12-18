@@ -240,7 +240,7 @@ class TournamentViewModel(
 
     fun acceptTeamInvite(teamId: String) = act { repository.acceptTeamInvite(tournamentId, teamId) }
 
-    fun withdrawTeam(teamId: String) = act { repository.withdrawTeam(tournamentId, teamId) }
+    fun withdrawTeam(teamId: String, onDone: () -> Unit = {}) = act(onDone) { repository.withdrawTeam(tournamentId, teamId) }
 
     fun acceptInvite() {
         val me = _state.value.myId ?: return
@@ -262,14 +262,14 @@ class TournamentViewModel(
     }
 
     /** The caller leaves the tournament as a player, or turns down an invite. */
-    fun leave() {
+    fun leave(onDone: () -> Unit = {}) {
         val me = _state.value.myId ?: return
-        act { repository.removePlayer(tournamentId, me) }
+        act(onDone) { repository.removePlayer(tournamentId, me) }
     }
 
-    fun review(teamId: String, confirm: Boolean) = act { repository.review(tournamentId, teamId, confirm) }
+    fun review(teamId: String, confirm: Boolean, onDone: () -> Unit = {}) = act(onDone) { repository.review(tournamentId, teamId, confirm) }
 
-    fun start() = act { repository.start(tournamentId) }
+    fun start(onDone: () -> Unit = {}) = act(onDone) { repository.start(tournamentId) }
 
     fun addFixture(teamAId: String, teamBId: String) = act { repository.addFixture(tournamentId, teamAId, teamBId) }
 
@@ -286,7 +286,7 @@ class TournamentViewModel(
 
     fun placePlayer(profileId: String, teamId: String?) = act { repository.placePlayer(tournamentId, profileId, teamId) }
 
-    fun removePlayer(profileId: String) = act { repository.removePlayer(tournamentId, profileId) }
+    fun removePlayer(profileId: String, onDone: () -> Unit = {}) = act(onDone) { repository.removePlayer(tournamentId, profileId) }
 
     /** Loads a team the caller runs, so they can add its members to its squad. */
     fun loadSquadSource(teamId: String?) {
@@ -334,12 +334,16 @@ class TournamentViewModel(
 
     fun clearError() = _state.update { it.copy(actionFailed = false) }
 
-    private fun act(call: suspend () -> TournamentDetails) {
+    /** Runs a change and shows the tournament it returns; [onDone] runs once it has gone through. */
+    private fun act(onDone: () -> Unit = {}, call: suspend () -> TournamentDetails) {
         if (_state.value.saving) return
         _state.update { it.copy(saving = true, actionFailed = false) }
         viewModelScope.launch {
             attempt { call() }.fold(
-                onSuccess = { details -> _state.update { it.copy(saving = false, details = details) } },
+                onSuccess = { details ->
+                    _state.update { it.copy(saving = false, details = details) }
+                    onDone()
+                },
                 onFailure = { _state.update { it.copy(saving = false, actionFailed = true) } },
             )
         }
