@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import com.harsh.desicrics.ui.share.SeasonShare
 import com.harsh.desicrics.ui.share.ShareStudio
 import androidx.compose.ui.Alignment
@@ -341,6 +342,7 @@ private fun FormChart(form: List<FormEntry>, onOpenMatch: ((String) -> Unit)?) {
 fun CompareScreen(profileId: String, name: String, onBack: () -> Unit, viewModel: CompareViewModel = koinViewModel { parametersOf(profileId) }) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val space = DesiTheme.space
+    val focus = LocalFocusManager.current
     DesiScaffold(title = stringResource(Res.string.compare_title), onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -356,7 +358,13 @@ fun CompareScreen(profileId: String, name: String, onBack: () -> Unit, viewModel
                     keyboardOptions = KeyboardOptions.Default,
                 )
             }
-            if (state.results.isNotEmpty()) item { PlayerList(state.results) { viewModel.pick(it) } }
+            if (state.results.isNotEmpty()) item {
+                PlayerList(state.results) {
+                    // Done typing: put the keyboard away so the table it would cover shows.
+                    focus.clearFocus()
+                    viewModel.pick(it)
+                }
+            }
             val pair = state.stats
             val other = state.other
             if (other != null) {
