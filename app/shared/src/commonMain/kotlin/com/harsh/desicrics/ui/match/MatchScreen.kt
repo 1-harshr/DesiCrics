@@ -217,6 +217,8 @@ private sealed interface ScoringSheet {
     @Serializable data object EndMatch : ScoringSheet
     /** Asks before declaring, which ends the innings (or concedes the chase). */
     @Serializable data object Declare : ScoringSheet
+    /** Asks before a retirement that leaves nobody to bat, so ends the innings. */
+    @Serializable data class ConfirmRetire(val player: Player, val out: Boolean) : ScoringSheet
     @Serializable data object Penalty : ScoringSheet
     @Serializable data object ReviseTarget : ScoringSheet
     /** Where a scoring shot went, for the wagon wheel. */
@@ -963,22 +965,22 @@ private fun ScoringSheets(
             )
         }
         is ScoringSheet.BatterOptions -> {
-            val card = innings.batters.firstOrNull { it.player.id == sheet.player.id }
-            // Not out either way; the engine tells a run-limit retirement from an injury by the score.
-            val atRunLimit = rules.retireAtMode != RuleMode.OFF && card != null && card.runs >= rules.retireAtRuns
-            val (retire, retireHint) = if (atRunLimit) Res.string.scoring_retire_not_out to Res.string.scoring_retire_not_out_hint
+            val (retire, retireHint) = if (atRunLimit(innings, rules, sheet.player.id)) Res.string.scoring_retire_not_out to Res.string.scoring_retire_not_out_hint
             else Res.string.scoring_retire_hurt to Res.string.scoring_retire_hurt_hint
+            // A retirement that leaves nobody to bat ends the innings, so that one asks first.
+            val retireNow = { out: Boolean ->
+                if (ui.retireEndsInnings(sheet.player.id, out)) {
+                    onSheet(ScoringSheet.ConfirmRetire(sheet.player, out))
+                } else {
+                    actions.onRetire(sheet.player.id, out)
+                    onClose()
+                }
+            }
             OptionsSheet(
                 title = sheet.player.name,
                 options = listOf(
-                    SheetOption(stringResource(retire), stringResource(retireHint)) {
-                        actions.onRetire(sheet.player.id, false)
-                        onClose()
-                    },
-                    SheetOption(stringResource(Res.string.scoring_retire_out), stringResource(Res.string.scoring_retire_out_hint)) {
-                        actions.onRetire(sheet.player.id, true)
-                        onClose()
-                    },
+                    SheetOption(stringResource(retire), stringResource(retireHint)) { retireNow(false) },
+                    SheetOption(stringResource(Res.string.scoring_retire_out), stringResource(Res.string.scoring_retire_out_hint)) { retireNow(true) },
                     SheetOption(stringResource(Res.string.scoring_swap_ends), stringResource(Res.string.scoring_swap_ends_hint)) {
                         actions.onSwapEnds()
                         onClose()
@@ -1019,6 +1021,20 @@ private fun ScoringSheets(
             confirmButton = { TextButton(onClick = { onClose(); actions.onDeclare() }) { Text(stringResource(Res.string.match_declare)) } },
             dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.common_cancel)) } },
         )
+        is ScoringSheet.ConfirmRetire -> {
+            val retire = when {
+                sheet.out -> Res.string.scoring_retire_out
+                atRunLimit(innings, rules, sheet.player.id) -> Res.string.scoring_retire_not_out
+                else -> Res.string.scoring_retire_hurt
+            }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = onClose,
+                title = { Text(stringResource(Res.string.scoring_retire_ends_innings_title)) },
+                text = { Text(stringResource(Res.string.scoring_retire_ends_innings, innings.battingTeam.name, innings.scoreText)) },
+                confirmButton = { TextButton(onClick = { onClose(); actions.onRetire(sheet.player.id, sheet.out) }) { Text(stringResource(retire)) } },
+                dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.common_cancel)) } },
+            )
+        }
         ScoringSheet.EndMatch -> EndMatchSheet(
             match = state.match,
             beforeStart = false,
@@ -1108,6 +1124,12 @@ private fun ScoringSheets(
             )
         }
     }
+}
+
+/** Retiring [playerId] now is a run-limit retirement, not out, rather than retired hurt; the engine tells them apart by the score. */
+private fun atRunLimit(innings: InningsState, rules: MatchRules, playerId: String): Boolean {
+    val card = innings.batters.firstOrNull { it.player.id == playerId }
+    return rules.retireAtMode != RuleMode.OFF && card != null && card.runs >= rules.retireAtRuns
 }
 
 @Composable

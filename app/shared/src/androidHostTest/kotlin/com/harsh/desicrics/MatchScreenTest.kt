@@ -19,6 +19,9 @@ import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchRules
+import com.harsh.desicrics.model.RetiredReturn
+import com.harsh.desicrics.model.RuleMode
 import com.harsh.desicrics.model.MatchEnding
 import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.Player
@@ -193,5 +196,31 @@ class MatchScreenTest {
         compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
         compose.onNodeWithText("Undo").performClick()
         compose.onNodeWithText("Rohan retired hurt").assertExists()
+    }
+
+    @Test
+    fun retiringTheLastBatterAsksBeforeEndingTheInnings() {
+        // Two batters, both in, and retired batters can't come back: retiring either ends the innings.
+        val pair = Team("Tigers", listOf(Player("t0", "Dinesh"), Player("t1", "Mohit")))
+        val rules = MatchRules(retiredReturn = RetiredReturn.NEVER, retiredReturnMode = RuleMode.ENFORCE)
+        val base = Match("m", "me", 0, pair, royals, 5, TeamSide.A, TossDecision.BAT, rules = rules, scorerUid = "me")
+        val deliveries = listOf(Delivery(0, 1, "t0", "t1", "b0", runsOffBat = 4))
+        val match = base.withScore(ScoringEngine.compute(base, deliveries))
+        val ui = MatchUiState(loading = false, match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries), isScorer = true)
+        check(ui.retireEndsInnings("t0", out = false))
+        check(!live().retireEndsInnings("a0", out = false)) { "Kabir is still to bat" }
+
+        val retired = mutableListOf<Pair<String, Boolean>>()
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, { id, out -> retired += id to out }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("Dinesh").performClick()
+        compose.onNodeWithText("Retired hurt").performClick()
+        compose.onNodeWithText("No one is left to bat, so this ends the Tigers innings at 4/0.").assertExists()
+        check(retired.isEmpty())
+        compose.onNodeWithText("Retired hurt").performClick()
+        check(retired == listOf("t0" to false)) { "Retired $retired" }
     }
 }
