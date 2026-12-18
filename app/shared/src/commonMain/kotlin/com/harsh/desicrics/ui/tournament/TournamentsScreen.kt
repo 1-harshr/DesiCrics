@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,11 +103,19 @@ fun TournamentsScreen(
         onCity = viewModel::setCity,
         onRefresh = { viewModel.refresh(pulled = true) },
     )
+    // Opens the new tournament once it's saved, even if the screen was recreated while it saved.
+    LaunchedEffect(state.created) {
+        state.created?.let { id ->
+            viewModel.createdOpened()
+            creating = false
+            onOpen(id)
+        }
+    }
     if (creating) {
         CreateTournamentSheet(
             saving = state.saving,
             failed = state.createFailed,
-            onCreate = { request -> viewModel.create(request) { creating = false; onOpen(it) } },
+            onCreate = viewModel::create,
             onDismiss = {
                 creating = false
                 viewModel.clearError()

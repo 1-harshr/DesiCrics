@@ -39,6 +39,8 @@ data class TournamentsUiState(
     val refreshing: Boolean = false,
     val saving: Boolean = false,
     val createFailed: Boolean = false,
+    /** The tournament just created, for the screen to open; see [com.harsh.desicrics.ui.newmatch.NewMatchFormState.created]. */
+    val created: String? = null,
 )
 
 class TournamentsViewModel(city: String, private val repository: TournamentRepository) : ViewModel() {
@@ -92,7 +94,8 @@ class TournamentsViewModel(city: String, private val repository: TournamentRepos
         }
     }
 
-    fun create(request: CreateTournamentRequest, onCreated: (String) -> Unit) {
+    /** Once saved, [TournamentsUiState.created] says which tournament to open. */
+    fun create(request: CreateTournamentRequest) {
         if (_state.value.saving) return
         if (request.validate() != null) {
             _state.update { it.copy(createFailed = true) }
@@ -101,14 +104,14 @@ class TournamentsViewModel(city: String, private val repository: TournamentRepos
         _state.update { it.copy(saving = true, createFailed = false) }
         viewModelScope.launch {
             val result = attempt { repository.create(request) }
-            _state.update { it.copy(saving = false, createFailed = result.isFailure) }
-            result.getOrNull()?.let {
-                // The new tournament is waiting in the list when the user comes back from it.
-                refresh()
-                onCreated(it.tournament.id)
-            }
+            _state.update { it.copy(saving = false, createFailed = result.isFailure, created = result.getOrNull()?.tournament?.id) }
+            // The new tournament is waiting in the list when the user comes back from it.
+            if (result.isSuccess) refresh()
         }
     }
+
+    /** The screen has opened [TournamentsUiState.created]. */
+    fun createdOpened() = _state.update { it.copy(created = null) }
 
     fun clearError() = _state.update { it.copy(createFailed = false) }
 }
@@ -133,6 +136,8 @@ data class TournamentUiState(
     /** The tournament's player auction, once loaded; null when it has none. */
     val auction: AuctionDetails? = null,
     val auctionSaving: Boolean = false,
+    /** The auction just set up, for the screen to open; survives the activity being recreated meanwhile. */
+    val auctionCreated: String? = null,
 ) {
     val isOrganiser: Boolean get() = details?.tournament?.isOrganiser(myId) == true
 
@@ -210,7 +215,10 @@ class TournamentViewModel(
     }
 
     /** Sets up the tournament's auction with the default rules, then opens it. */
-    fun createAuction(onCreated: (String) -> Unit) = auctionAct({ auctions.create(tournamentId) }, onDone = { onCreated(it.auction.id) })
+    fun createAuction() = auctionAct({ auctions.create(tournamentId) }, onDone = { auction -> _state.update { it.copy(auctionCreated = auction.auction.id) } })
+
+    /** The screen has opened [TournamentUiState.auctionCreated]. */
+    fun auctionOpened() = _state.update { it.copy(auctionCreated = null) }
 
     /** The caller asks to be put up in the auction, or takes the request back. */
     fun requestAuction(requested: Boolean) {

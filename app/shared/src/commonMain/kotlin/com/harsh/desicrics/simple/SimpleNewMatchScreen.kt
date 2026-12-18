@@ -74,6 +74,13 @@ internal fun SimpleNewMatchScreen(
 ) {
     val form by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.update { it.copy(rules = SimpleRules) } }
+    // Opens the match once it's saved, even if the screen was recreated while it saved.
+    LaunchedEffect(form.created) {
+        form.created?.let { matchId ->
+            viewModel.createdOpened()
+            onCreated(matchId)
+        }
+    }
     SimpleNewMatchContent(
         form = form,
         onTeamName = viewModel::setTeamName,
@@ -82,7 +89,7 @@ internal fun SimpleNewMatchScreen(
         onOvers = { overs -> viewModel.update { it.copy(overs = overs) } },
         onTossWinner = { side -> viewModel.update { it.copy(tossWinner = side) } },
         onTossDecision = { decision -> viewModel.update { it.copy(tossDecision = decision) } },
-        onStart = { viewModel.create(onCreated, startNow = true) },
+        onStart = { viewModel.create(startNow = true) },
         onBack = onBack,
     )
 }

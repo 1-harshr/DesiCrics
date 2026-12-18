@@ -37,6 +37,8 @@ data class ProfileFormState(
     val photoFailed: Boolean = false,
     val saving: Boolean = false,
     val error: ProfileFormError? = null,
+    /** Just saved, for the screen to close; survives the activity being recreated while saving. */
+    val saved: Boolean = false,
 )
 
 /** Backs both first-time onboarding and later profile edits. */
@@ -125,7 +127,8 @@ class EditProfileViewModel(
         return false
     }
 
-    fun save(onSaved: () -> Unit) {
+    /** Once saved, [ProfileFormState.saved] tells the screen to close. */
+    fun save() {
         val request = _state.value.toRequest()
         // Same check the server runs, for instant feedback.
         request.validate()?.let { error ->
@@ -136,7 +139,7 @@ class EditProfileViewModel(
         viewModelScope.launch {
             try {
                 userRepository.saveProfile(request)
-                onSaved()
+                _state.update { it.copy(saved = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -146,6 +149,9 @@ class EditProfileViewModel(
             }
         }
     }
+
+    /** The screen has closed after [ProfileFormState.saved]. */
+    fun savedHandled() = _state.update { it.copy(saved = false) }
 }
 
 private fun ProfileFormState.toRequest() = UpdateProfileRequest(

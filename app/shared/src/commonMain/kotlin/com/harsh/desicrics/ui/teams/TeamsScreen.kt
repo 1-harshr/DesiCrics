@@ -93,20 +93,28 @@ fun TeamsScreen(
         sheet = null
         viewModel.clearErrors()
     }
+    // Opens the team once it's made or found, even if the screen was recreated while that happened.
+    LaunchedEffect(state.opened) {
+        state.opened?.let { teamId ->
+            viewModel.teamOpened()
+            close()
+            onOpenTeam(teamId)
+        }
+    }
     when (sheet) {
         CREATE -> TeamDetailsSheet(
             title = stringResource(Res.string.teams_create_title),
             action = stringResource(Res.string.teams_create_action),
             saving = state.saving,
             failed = state.actionFailed,
-            onSave = { name, city -> viewModel.create(name, city) { close(); onOpenTeam(it) } },
+            onSave = viewModel::create,
             onDismiss = close,
         )
         JOIN -> JoinTeamSheet(
             initialCode = joinCode.orEmpty(),
             saving = state.saving,
             failed = state.joinFailed,
-            onJoin = { code -> viewModel.join(code) { close(); onOpenTeam(it) } },
+            onJoin = viewModel::join,
             onDismiss = close,
         )
     }

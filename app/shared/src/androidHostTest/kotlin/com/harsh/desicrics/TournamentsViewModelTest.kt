@@ -77,11 +77,13 @@ class TournamentsViewModelTest {
         val vm = viewModel()
         vm.awaitState { !it.loading }
         assertEquals(emptyList(), vm.state.value.tournaments)
-        var opened: String? = null
-        vm.create(CreateTournamentRequest(name = "QA Cup", format = TournamentFormat.KNOCKOUT, oversPerInnings = 10)) { opened = it }
+        vm.create(CreateTournamentRequest(name = "QA Cup", format = TournamentFormat.KNOCKOUT, oversPerInnings = 10))
         val state = vm.awaitState { it.tournaments.isNotEmpty() }
-        assertEquals("t1", opened)
+        // Which tournament to open waits in the state for the screen, so a rotation can't lose it.
+        assertEquals("t1", state.created)
         assertEquals(listOf("QA Cup"), state.tournaments.map { it.name })
+        vm.createdOpened()
+        assertEquals(null, vm.state.value.created)
     }
 
     @Test
