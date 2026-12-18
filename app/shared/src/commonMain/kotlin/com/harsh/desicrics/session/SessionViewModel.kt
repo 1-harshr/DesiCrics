@@ -57,7 +57,15 @@ class SessionViewModel(
      * app came back from the background reloaded the profile and threw away every open screen (#73).
      */
     val state: StateFlow<SessionState> = sessionStates(authRepository.authState, retries, userRepository::observeProfile, profileCache)
-        .onEach { if (it is SessionState.NeedsProfile) onboarding.start(it.user.uid) }
+        .onEach {
+            when (it) {
+                is SessionState.NeedsProfile -> onboarding.start(it.user.uid)
+                // Signed out partway (the first step offers another account): if this account finishes
+                // onboarding elsewhere, signing back in here mustn't send it through onboarding again.
+                SessionState.SignedOut -> onboarding.finish()
+                else -> Unit
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, SessionState.Loading)
 
     /** The account whose onboarding was started and not finished; the app goes back to it until it is. */
