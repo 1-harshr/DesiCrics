@@ -1275,6 +1275,7 @@
     <string name="home_error_body">Showing what we had. We'll keep trying in the background.</string>
     <string name="match_offline_title">Can't reach the server</string>
     <string name="scoring_error_save_title">That ball didn't save</string>
+    <string name="scoring_error_next_round_started">The next round has already started, so this result can't change.</string>
     <string name="scoring_error_rejected_title">Can't record that</string>
     <string name="feed_everyone">Everyone</string>
     <string name="feed_status_all">All</string>

@@ -91,6 +91,7 @@ import com.harsh.desicrics.resources.match_title
 import com.harsh.desicrics.resources.match_undo_last_ball
 import com.harsh.desicrics.resources.score_saving
 import com.harsh.desicrics.resources.scoring_error_save_failed
+import com.harsh.desicrics.resources.scoring_error_next_round_started
 import com.harsh.desicrics.resources.scoring_key_no_ball
 import com.harsh.desicrics.resources.scoring_key_out
 import com.harsh.desicrics.resources.scoring_key_undo
@@ -552,6 +553,7 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
                     is ScoringError.Rejected -> stringResource(error.error.label)
                     ScoringError.SaveFailed -> stringResource(Res.string.scoring_error_save_failed)
                     ScoringError.LoadFailed -> stringResource(Res.string.match_load_failed)
+                    ScoringError.NextRoundStarted -> stringResource(Res.string.scoring_error_next_round_started)
                 }
                 ErrorBanner(text, action = stringResource(Res.string.match_dismiss), onAction = actions.onDismissError)
             }

@@ -22,4 +22,4 @@ Phase 4 needs seven formats (knockout, round robin, groups plus knockouts, box l
 ## Consequences
 
 - A second server instance needs the per-tournament lock (two fixtures finishing together) moved into the database.
-- If the last ball of a finished fixture is undone after the next round already exists, that round isn't regenerated. An organiser can still score the replay. Blocking undo in that case is a possible follow-up.
+- Reopening a finished fixture (undoing its last ball or end, or putting a walkover back on the schedule) takes away the later rounds its result made (`TournamentEngine.madeAfter`) while none of them has started, and finishing it again makes them afresh. Once one has started, the undo is refused (`TournamentError.NEXT_ROUND_STARTED`). League fixtures are made up front, so reopening one only takes away the playoffs.
