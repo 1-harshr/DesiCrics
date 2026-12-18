@@ -167,7 +167,15 @@ private fun ChoiceRow(title: String, selected: Boolean, divider: Boolean, leadin
  * with a way to put it back on the schedule for whoever recorded it.
  */
 @Composable
-internal fun EndedBeforePlay(match: Match, result: MatchResult, canUndo: Boolean, onUndo: () -> Unit, onBack: () -> Unit) {
+internal fun EndedBeforePlay(
+    match: Match,
+    result: MatchResult,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
+    onBack: () -> Unit,
+    error: ScoringError? = null,
+    onDismissError: () -> Unit = {},
+) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -180,6 +188,8 @@ internal fun EndedBeforePlay(match: Match, result: MatchResult, canUndo: Boolean
                 color = colors.muted,
             )
             if (canUndo) GhostButton(stringResource(Res.string.end_reopen_fixture), onUndo, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
+            // Putting it back is refused once the next round it made has started.
+            error?.let { ScoringErrorBanner(it, onDismissError) }
         }
     }
 }

@@ -43,6 +43,7 @@ import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.model.ExtraType
 import kotlin.test.assertEquals
 import com.harsh.desicrics.ui.match.Selection
+import com.harsh.desicrics.ui.match.ScoringError
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -276,5 +277,14 @@ class MatchScreenTest {
         compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
         compose.onNodeWithText("Semi-final · Monsoon Knockout Cup").performClick()
         check(opened == listOf("t1")) { "Opened $opened" }
+    }
+
+    @Test
+    fun aRefusedReopenSaysWhyOnTheFinishedMatch() {
+        // The scorer tried to reopen a tournament fixture whose next round has started (#74).
+        val refused = finished().let { it.copy(match = it.match!!.copy(scorerUid = "me"), isScorer = true, error = ScoringError.NextRoundStarted) }
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(refused, actions) } }
+        compose.onNodeWithText("Live").performClick()
+        compose.onNodeWithText("The next round has already started", substring = true).assertExists()
     }
 }

@@ -311,6 +311,8 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         if (state.isComplete && ui.canUndo) {
             GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
         }
+        // The pad (and its error line) is gone once it's over, so a refused undo says why here.
+        if (state.isComplete) ui.error?.let { ScoringErrorLine(it, actions.onDismissError) }
     }
     if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
 
@@ -530,6 +532,17 @@ private fun Slot(name: String?, role: String, figures: String?, divider: Boolean
 
 /** The keys most games need: runs, wide, no-ball, out and undo. */
 @Composable
+private fun ScoringErrorLine(error: ScoringError, onDismiss: () -> Unit) {
+    val text = when (error) {
+        is ScoringError.Rejected -> stringResource(error.error.label)
+        ScoringError.SaveFailed -> stringResource(Res.string.scoring_error_save_failed)
+        ScoringError.LoadFailed -> stringResource(Res.string.match_load_failed)
+        ScoringError.NextRoundStarted -> stringResource(Res.string.scoring_error_next_round_started)
+    }
+    ErrorBanner(text, action = stringResource(Res.string.match_dismiss), onAction = onDismiss)
+}
+
+@Composable
 private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit, onUndo: () -> Unit) {
     val colors = DesiTheme.colors
     val canScore = ui.canScore
@@ -548,15 +561,7 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
             Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(DesiTheme.space.screen),
             verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
         ) {
-            ui.error?.let { error ->
-                val text = when (error) {
-                    is ScoringError.Rejected -> stringResource(error.error.label)
-                    ScoringError.SaveFailed -> stringResource(Res.string.scoring_error_save_failed)
-                    ScoringError.LoadFailed -> stringResource(Res.string.match_load_failed)
-                    ScoringError.NextRoundStarted -> stringResource(Res.string.scoring_error_next_round_started)
-                }
-                ErrorBanner(text, action = stringResource(Res.string.match_dismiss), onAction = actions.onDismissError)
-            }
+            ui.error?.let { ScoringErrorLine(it, actions.onDismissError) }
             if (!canScore && !ui.saving && ui.error == null) {
                 Text(stringResource(Res.string.match_pick_players_first), style = DesiTheme.type.body, color = colors.muted)
             }
