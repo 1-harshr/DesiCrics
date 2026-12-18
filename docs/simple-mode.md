@@ -41,6 +41,7 @@ The mode is stored **on the phone**, like the theme, not on the account **(defau
 
 ### Scoring
 - The batters, the bowler and this over, with pickers that open by themselves when someone's needed.
+- Tapping a batter swaps ends, or changes them if they haven't faced a ball yet; tapping the bowler changes the bowler.
 - Runs, wide, no-ball, out and undo. Out asks how, and for a run out, who.
 - When the match ends, the result.
 
