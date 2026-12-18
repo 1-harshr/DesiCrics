@@ -238,14 +238,21 @@ class MatchService(
         return next.also { announce(details, it) }
     }
 
-    /** A latecomer or substitute joins one side. Allowed at any point, even mid-innings. */
+    /**
+     * A latecomer or substitute joins one side. Allowed at any point, even mid-innings. Once that side's innings
+     * is over they field from then on but don't count for it, so it can't reopen.
+     */
     suspend fun addPlayer(user: FirebasePrincipal, matchId: String, request: AddPlayerRequest): MatchDetails {
         request.validationError()?.let { throw ApiException(HttpStatusCode.BadRequest, it) }
         val details = scorersMatch(user, matchId)
         if (details.match.team(request.side).players.size >= CreateMatchRequest.MAX_PLAYERS) {
             throw ApiException(HttpStatusCode.Conflict, MatchSetupError.TOO_MANY_PLAYERS.message)
         }
-        matches.addPlayer(matchId, request.side, Player(newId(), request.name.trim()))
+        val state = ScoringEngine.compute(details.match, details.deliveries, details.events)
+        val battingInnings = if (details.match.battingFirst == request.side) 1 else 2
+        val batted = state.innings.getOrNull(battingInnings - 1)?.takeIf { it.isComplete && (it.batters.isNotEmpty() || it.legalBalls > 0) }
+        val joinedInnings = if (batted != null) battingInnings + 1 else 1
+        matches.addPlayer(matchId, request.side, Player(newId(), request.name.trim(), joinedInnings = joinedInnings))
         // A bigger side can change whether an innings is over, so refresh the stored score too.
         val next = details(matchId).rescored()
         matches.updateScore(next.match)

@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
+import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.FieldZone
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchRules
@@ -61,6 +62,9 @@ class WagonWheelScoringTest {
 
     /** Every ball the screen recorded, as (runs, zone). */
     private val recorded = mutableListOf<Pair<Int, FieldZone?>>()
+
+    /** Every no-ball the screen recorded, as (runs, byes, zone). */
+    private val noBalls = mutableListOf<Triple<Int, Boolean, FieldZone?>>()
     private var ui by mutableStateOf(MatchUiState())
 
     /** One ball in, scored by this phone; each ball the screen records is added, so the screen moves on. */
@@ -77,7 +81,9 @@ class WagonWheelScoringTest {
                 recorded += runs to zone
                 ui = uiFor(ui.deliveries + Delivery(ui.nextSeq, 1, ui.strikerId!!, ui.nonStrikerId, "b0", runsOffBat = runs, zone = zone))
             },
-            {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {},
+            { type, runs, byes, zone -> if (type == ExtraType.NO_BALL) noBalls += Triple(runs, byes, zone) },
+            { _, _, _, _, _, _ -> },
             onUndo = { ui = uiFor(ui.deliveries.dropLast(1)) },
             {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
         )
@@ -142,6 +148,26 @@ class WagonWheelScoringTest {
         score(MatchRules())
         tapKey("4")
         assertEquals<List<Pair<Int, FieldZone?>>>(listOf(4 to null), recorded)
+        compose.onNode(sheetField).assertDoesNotExist()
+    }
+
+    @Test
+    fun runsOffTheBatOnANoBallAskWhereTheyWent() {
+        score(MatchRules.Relaxed)
+        tapKey("Nb")
+        tapKey("Nb+2")
+        assertEquals(0, noBalls.size)
+        tapZone("Cover")
+        assertEquals<List<Triple<Int, Boolean, FieldZone?>>>(listOf(Triple(2, false, FieldZone.COVER)), noBalls)
+    }
+
+    @Test
+    fun byesOffANoBallTakeNoZone() {
+        score(MatchRules.Relaxed)
+        tapKey("Nb")
+        tapKey("Byes")
+        tapKey("Nb+2")
+        assertEquals<List<Triple<Int, Boolean, FieldZone?>>>(listOf(Triple(2, true, null)), noBalls)
         compose.onNode(sheetField).assertDoesNotExist()
     }
 }

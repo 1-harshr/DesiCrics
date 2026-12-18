@@ -54,6 +54,11 @@ data class Player(
     val id: String,
     val name: String,
     val profileId: String? = null,
+    /**
+     * The first innings (1 or 2) they can bat in. A latecomer who joins after their side's innings is over
+     * fields from then on, but doesn't count for that innings, so it can't reopen.
+     */
+    val joinedInnings: Int = 1,
 )
 
 @Serializable

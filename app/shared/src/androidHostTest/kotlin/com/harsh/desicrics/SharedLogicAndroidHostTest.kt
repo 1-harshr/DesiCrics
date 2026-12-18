@@ -18,6 +18,9 @@ import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.components.publicCodeIn
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.ui.match.stillValid
+import com.harsh.desicrics.ui.match.withNewBatter
+import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.ui.newmatch.NewMatchFormState
@@ -86,6 +89,19 @@ class SharedLogicAndroidHostTest {
         assertEquals(PickerMoment(day, 18, 45), pickerMoment(epochMillisAt(day, 18, 45)))
         // Just after midnight, where the UTC day would be the one before east of Greenwich.
         assertEquals(PickerMoment(day, 0, 15), pickerMoment(epochMillisAt(day, 0, 15)))
+    }
+
+    @Test
+    fun undoingADeclarationPutsBackTheNewBatterItCarried() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val out = Delivery(0, 1, "a0", "a1", "b0", wicket = Wicket(DismissalKind.BOWLED, "a0"))
+        val afterUndo = ScoringEngine.compute(match, listOf(out)).current
+        val restored = Selection().withNewBatter("a2", afterUndo).stillValid(afterUndo, ballAdded = false)
+        assertEquals("a2", restored.strikerId)
+        assertNull(restored.nonStrikerId)
+        assertEquals(Selection(), Selection().withNewBatter(null, afterUndo))
     }
 
     @Test

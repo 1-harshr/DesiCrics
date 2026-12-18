@@ -164,8 +164,10 @@ class MatchActions(
     val onRuns: (Int, FieldZone?) -> Unit,
     val onHandover: () -> Unit,
     val onDismissHandover: () -> Unit,
-    val onExtra: (ExtraType, runs: Int) -> Unit,
-    val onWicket: (DismissalKind, playerOutId: String, fielderId: String?, runsCompleted: Int) -> Unit,
+    /** On a no-ball the runs are off the bat, with an optional [FieldZone], or run as byes. */
+    val onExtra: (ExtraType, runs: Int, byes: Boolean, zone: FieldZone?) -> Unit,
+    /** `ball` is a wide or no-ball the wicket fell off; `runsAs` says the completed runs were byes or leg byes. */
+    val onWicket: (DismissalKind, playerOutId: String, fielderId: String?, runsCompleted: Int, ball: ExtraType?, runsAs: ExtraType?) -> Unit,
     val onUndo: () -> Unit,
     val onDismissError: () -> Unit,
     val onRetire: (playerId: String, out: Boolean) -> Unit,
@@ -213,7 +215,8 @@ private sealed interface ScoringSheet {
     data object Penalty : ScoringSheet
     data object ReviseTarget : ScoringSheet
     /** Where a scoring shot went, for the wagon wheel. */
-    data class Zone(val runs: Int) : ScoringSheet
+    /** Where [runs] off the bat went; [noBall] when they came off a no-ball. */
+    data class Zone(val runs: Int, val noBall: Boolean = false) : ScoringSheet
     data object Share : ScoringSheet
     /** The share studio, opened on [initial] (a content key) or on the score. */
     data class ShareCard(val initial: String? = null) : ScoringSheet
@@ -263,7 +266,8 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         )
     }
     val crease = tab == MatchTab.LIVE && !state.isComplete
-    // With the wagon wheel on, runs ask where the ball went, with a Skip. Dots, extras and wickets take no zone.
+    // With the wagon wheel on, runs off the bat ask where the ball went, with a Skip, on a no-ball too. Dots, other
+    // extras and wickets take no zone.
     val wagonWheel = ui.match?.rules?.wagonWheel == true
     val scoreRuns: (Int) -> Unit = { runs ->
         if (!wagonWheel || runs == 0) actions.onRuns(runs, null) else sheet = ScoringSheet.Zone(runs)
@@ -276,7 +280,7 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         if (misheard) return@rememberSpeechInput
         when (command) {
             is VoiceCommand.Runs -> scoreRuns(command.runs)
-            is VoiceCommand.Extra -> actions.onExtra(command.type, command.runs)
+            is VoiceCommand.Extra -> actions.onExtra(command.type, command.runs, false, null)
             VoiceCommand.Wicket -> sheet = ScoringSheet.Wicket
             VoiceCommand.Undo -> if (ui.canUndo) askUndo()
             VoiceCommand.Unknown -> Unit
@@ -918,6 +922,7 @@ private fun ScoringSheets(
                 },
                 onDismiss = onClose,
                 onAddPlayer = { actions.onAddPlayer(innings.battingSide.other, it) },
+                empty = Res.string.scoring_no_bowlers,
             )
         }
         is ScoringSheet.BatterOptions -> {
@@ -1013,18 +1018,14 @@ private fun ScoringSheets(
             onDismiss = onClose,
         )
         is ScoringSheet.ShareCard -> ShareStudio(remember(state) { matchShareContents(state) }, onDismiss = onClose, initial = sheet.initial)
-        is ScoringSheet.Zone -> ZoneSheet(
-            runs = sheet.runs,
-            onPick = { zone ->
-                actions.onRuns(sheet.runs, zone)
+        is ScoringSheet.Zone -> {
+            val score = { zone: FieldZone? ->
+                if (sheet.noBall) actions.onExtra(ExtraType.NO_BALL, sheet.runs, false, zone) else actions.onRuns(sheet.runs, zone)
                 onClose()
-            },
+            }
             // Closing the sheet still scores the runs, just without a zone: the ball must never be lost.
-            onDismiss = {
-                actions.onRuns(sheet.runs, null)
-                onClose()
-            },
-        )
+            ZoneSheet(runs = sheet.runs, onPick = score, onDismiss = { score(null) })
+        }
         ScoringSheet.ReviseTarget -> ReviseTargetSheet(
             innings = innings,
             matchOvers = state.match.oversPerInnings,
@@ -1043,9 +1044,14 @@ private fun ScoringSheets(
             ),
             onDismiss = onClose,
         )
-        is ScoringSheet.Extra -> ExtraRunsSheet(sheet.type, rules.penalty(sheet.type), onPick = { runs ->
-            actions.onExtra(sheet.type, runs)
-            onClose()
+        is ScoringSheet.Extra -> ExtraRunsSheet(sheet.type, rules.penalty(sheet.type), onPick = { runs, byes ->
+            // Runs off the bat on a no-ball go on the wagon wheel like any others.
+            if (sheet.type == ExtraType.NO_BALL && !byes && runs > 0 && rules.wagonWheel) {
+                onSheet(ScoringSheet.Zone(runs, noBall = true))
+            } else {
+                actions.onExtra(sheet.type, runs, byes, null)
+                onClose()
+            }
         }, onDismiss = onClose)
         ScoringSheet.Wicket -> {
             val striker = batter(ui.strikerId)
@@ -1055,8 +1061,8 @@ private fun ScoringSheets(
                 striker = striker,
                 nonStriker = nonStriker,
                 fielders = innings.bowlingTeam.players,
-                onConfirm = { kind, out, fielder, runs ->
-                    actions.onWicket(kind, out.id, fielder?.id, runs)
+                onConfirm = { kind, out, fielder, runs, ball, runsAs ->
+                    actions.onWicket(kind, out.id, fielder?.id, runs, ball, runsAs)
                     onClose()
                 },
                 onDismiss = onClose,
@@ -1101,7 +1107,7 @@ private fun previewBalls(): List<Delivery> {
 private fun previewUi(deliveries: List<Delivery>, isScorer: Boolean = true) =
     MatchUiState(loading = false, match = PreviewMatch, deliveries = deliveries, state = ScoringEngine.compute(PreviewMatch, deliveries), isScorer = isScorer)
 
-private val PreviewActions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {})
+private val PreviewActions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _, _, _ -> }, { _, _, _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {})
 
 @Preview
 @Composable

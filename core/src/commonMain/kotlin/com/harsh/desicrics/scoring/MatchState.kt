@@ -94,13 +94,27 @@ data class InningsState(
 data class OverSummary(
     /** 1-based. */
     val number: Int,
+    /** Who started the over, if someone else had to finish it. */
     val bowler: Player,
     val balls: List<BallEvent>,
     val runs: Int,
+    /** Including batters who retired out during it. */
     val wickets: Int,
-    /** Innings total after the last ball of this over. */
+    /** Innings total after the last ball of this over, or the last retirement or declaration in it. */
     val scoreAfter: String,
+    /** Retirements and the declaration, in their place among the balls. One between overs goes with the next over. */
+    val notes: List<OverNote> = emptyList(),
 )
+
+/** Something recorded between balls that the over-by-over view shows in its place. */
+sealed interface OverNote {
+    /** How many of the over's balls came before it. */
+    val afterBalls: Int
+
+    data class Retired(override val afterBalls: Int, val player: Player, val how: Retirement) : OverNote
+
+    data class Declared(override val afterBalls: Int) : OverNote
+}
 
 /** A delivery with the players it involved, ready to describe. */
 data class BallEvent(

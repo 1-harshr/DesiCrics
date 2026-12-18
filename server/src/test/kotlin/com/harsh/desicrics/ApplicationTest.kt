@@ -298,6 +298,50 @@ class ApplicationTest {
     }
 
     @Test
+    fun aLatecomerForTheSideThatBattedFirstDoesntReopenItsInnings() = apiTest { client ->
+        client.setUpProfile("asha")
+        val match = client.createMatch("asha", overs = 5).match
+        val (a1, a2, a3) = match.teamA.players
+        val (b1, b2) = match.teamB.players
+        client.record("asha", match.id, Delivery(0, 1, a1.id, a2.id, b1.id, wicket = Wicket(DismissalKind.BOWLED, a1.id)))
+        client.record("asha", match.id, Delivery(1, 1, a3.id, a2.id, b1.id, wicket = Wicket(DismissalKind.BOWLED, a3.id)))
+
+        // The Strikers are all out; Zoya turns up to field in the chase.
+        val joined = client.post("/matches/${match.id}/players") {
+            bearerAuth("test-asha")
+            contentType(ContentType.Application.Json)
+            setBody(AddPlayerRequest(TeamSide.A, "Zoya"))
+        }.body<MatchDetails>()
+        val zoya = joined.match.teamA.players.last()
+        assertEquals(2, zoya.joinedInnings)
+        assertEquals(2, joined.match.innings.size)
+        assertTrue(joined.match.innings.first().allOut)
+
+        // She can bowl in the chase, which carries on.
+        val chase = Delivery(2, 2, b1.id, b2.id, zoya.id, runsOffBat = 1)
+        assertEquals(HttpStatusCode.OK, client.record("asha", match.id, chase).status)
+        assertEquals(2, client.get("/matches/${match.id}") { bearerAuth("test-asha") }.body<MatchDetails>().match.teamA.players.last().joinedInnings)
+    }
+
+    @Test
+    fun aDeclarationKeepsTheNewBatterWhoHadntFaced() = apiTest { client ->
+        client.setUpProfile("asha")
+        val match = client.createMatch("asha", overs = 5).match
+        val (a1, a2, a3) = match.teamA.players
+        val b1 = match.teamB.players.first()
+        client.record("asha", match.id, Delivery(0, 1, a1.id, a2.id, b1.id, wicket = Wicket(DismissalKind.BOWLED, a1.id)))
+        val declared = client.post("/matches/${match.id}/events") {
+            bearerAuth("test-asha")
+            contentType(ContentType.Application.Json)
+            setBody<MatchEvent>(MatchEvent.Declare(1, 1, newBatterId = a3.id))
+        }.body<MatchDetails>()
+        assertEquals(a3.id, (declared.events.single() as MatchEvent.Declare).newBatterId)
+        val first = ScoringEngine.compute(declared.match, declared.deliveries, declared.events).innings.first()
+        assertTrue(first.declared)
+        assertTrue(first.batters.any { it.player.id == a3.id && !it.isOut })
+    }
+
+    @Test
     fun scoringHandsOverWithACode() = apiTest { client ->
         client.setUpProfile("asha")
         client.setUpProfile("dev")

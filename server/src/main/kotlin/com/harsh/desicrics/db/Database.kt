@@ -151,6 +151,8 @@ object MatchPlayersTable : Table("match_players") {
     val profileId = varchar("profile_id", 128).nullable()
     val isCaptain = bool("is_captain")
     val isKeeper = bool("is_keeper")
+    /** See [com.harsh.desicrics.model.Player.joinedInnings]. */
+    val joinedInnings = integer("joined_innings").default(1)
     override val primaryKey = PrimaryKey(id)
 }
 

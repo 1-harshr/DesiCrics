@@ -17,8 +17,9 @@ import com.harsh.desicrics.model.TeamSide
  * the server and tests all agree on the score.
  *
  * The match's [com.harsh.desicrics.model.MatchRules] decide when an innings ends and who may come in;
- * whether a ball was allowed is [validate]'s job. Simplifications: no byes off a no-ball, and a run out
- * removes the dismissed batter from whichever end they finished at after the completed runs.
+ * whether a ball was allowed is [validate]'s job. Byes and leg byes off a no-ball count as no-ball extras, as
+ * the laws have it. Simplification: a run out removes the dismissed batter from whichever end they finished at
+ * after the completed runs.
  */
 object ScoringEngine {
 
@@ -73,7 +74,8 @@ object ScoringEngine {
         /** The latest rain revision that applies to this innings, if any. */
         revision: MatchEvent.ReviseTarget?,
     ): InningsState {
-        val battingTeam = match.team(battingSide)
+        // A latecomer who joined after this innings was over doesn't bat in it.
+        val battingTeam = match.team(battingSide).let { team -> team.copy(players = team.players.filter { it.joinedInnings <= number }) }
         val bowlingTeam = match.team(battingSide.other)
         val maxBalls = (revision?.overs ?: match.oversPerInnings) * 6
         val rules = match.rules
@@ -94,36 +96,67 @@ object ScoringEngine {
         var overRuns = 0
         var freeHit = false
         var declared = false
+        // Retirements and the declaration recorded between overs, waiting for the over they go with.
+        val pendingNotes = mutableListOf<OverNote>()
+        var pendingWickets = 0
+
+        /** Puts a note in the over in progress, or keeps it for the next one between overs. */
+        fun note(wicket: Boolean, make: (afterBalls: Int) -> OverNote) {
+            val over = overs.lastOrNull()?.takeIf { it.number == legalBalls / 6 + 1 }
+            if (over == null) {
+                pendingNotes += make(0)
+                if (wicket) pendingWickets++
+                return
+            }
+            overs[overs.lastIndex] = over.copy(
+                notes = over.notes + make(over.balls.size),
+                wickets = over.wickets + if (wicket) 1 else 0,
+                scoreAfter = "$runs/$wickets",
+            )
+        }
 
         for (item in timeline) {
             if (item is MatchEvent) {
                 when (item) {
                     is MatchEvent.Retire -> {
-                        batters[item.playerId]?.let { card ->
-                            val retirement = when {
-                                item.out -> Retirement.OUT
-                                rules.retireAtMode != RuleMode.OFF && card.runs >= rules.retireAtRuns -> Retirement.NOT_OUT
-                                else -> Retirement.HURT
-                            }
-                            batters[item.playerId] = card.copy(retired = retirement, retiredAtWickets = wickets)
+                        val card = batters[item.playerId]
+                        val retirement = when {
+                            item.out -> Retirement.OUT
+                            card != null && rules.retireAtMode != RuleMode.OFF && card.runs >= rules.retireAtRuns -> Retirement.NOT_OUT
+                            else -> Retirement.HURT
                         }
+                        if (card != null) batters[item.playerId] = card.copy(retired = retirement, retiredAtWickets = wickets)
                         if (item.out) wickets++
                         if (striker == item.playerId) striker = null
                         if (nonStriker == item.playerId) nonStriker = null
+                        note(item.out) { OverNote.Retired(it, battingTeam.player(item.playerId), retirement) }
                     }
                     is MatchEvent.SwapEnds -> striker = nonStriker.also { nonStriker = striker }
                     // The over carries on with the new bowler.
                     is MatchEvent.ReplaceBowler -> bowler = item.bowlerId
                     // Counted up front through penaltyRuns, since some belong to the other innings.
                     is MatchEvent.Penalty -> Unit
-                    is MatchEvent.Declare -> declared = true
+                    is MatchEvent.Declare -> {
+                        declared = true
+                        // A batter who had walked in but not faced a ball stays on the card as not out.
+                        item.newBatterId?.takeIf { striker == null || nonStriker == null }?.let { id ->
+                            val card = batters.getOrPut(id) { BatterCard(battingTeam.player(id)) }
+                            if (card.retired?.canReturn == true) batters[id] = card.copy(retired = null)
+                            if (striker == null) striker = id else nonStriker = id
+                        }
+                        note(wicket = false) { OverNote.Declared(it) }
+                    }
                     // Applied up front through revision, since a first-innings one shortens the chase too.
                     is MatchEvent.ReviseTarget -> Unit
                     is MatchEvent.EndMatch -> Unit
                 }
                 continue
             }
-            val d = item as Delivery
+            // The match is won the moment the winning run is completed, so a batter run out going for another
+            // isn't out: the chase finished first.
+            val d = (item as Delivery).let { ball ->
+                if (target != null && ball.wicket != null && runs + ball.totalRuns >= target) ball.copy(wicket = null) else ball
+            }
             if (overJustCompleted) {
                 currentOver.clear()
                 overJustCompleted = false
@@ -182,13 +215,21 @@ object ScoringEngine {
             val over = overs.lastOrNull()?.takeIf { it.number == overNumber }
             val updated = OverSummary(
                 number = overNumber,
-                bowler = bowlerCard.player,
+                // A bowler who finishes someone else's over doesn't take it over.
+                bowler = over?.bowler ?: bowlerCard.player,
                 balls = (over?.balls ?: emptyList()) + event,
                 runs = (over?.runs ?: 0) + d.totalRuns,
-                wickets = (over?.wickets ?: 0) + if (d.wicket != null) 1 else 0,
+                wickets = (over?.wickets ?: pendingWickets) + if (d.wicket != null) 1 else 0,
                 scoreAfter = "$runs/$wicketsAfter",
+                notes = over?.notes ?: pendingNotes.toList(),
             )
-            if (over == null) overs += updated else overs[overs.lastIndex] = updated
+            if (over == null) {
+                overs += updated
+                pendingNotes.clear()
+                pendingWickets = 0
+            } else {
+                overs[overs.lastIndex] = updated
+            }
 
             d.wicket?.let { wicket ->
                 wickets++
@@ -206,7 +247,8 @@ object ScoringEngine {
             }
 
             if (d.isLegal && legalBalls % 6 == 0) {
-                if (overRuns == 0) {
+                // Only a bowler who bowled the whole over gets a maiden for it.
+                if (overRuns == 0 && overs.last().balls.all { it.bowler.id == d.bowlerId }) {
                     bowlers.getValue(d.bowlerId).let { bowlers[d.bowlerId] = it.copy(maidens = it.maidens + 1) }
                 }
                 if (!alone) striker = nonStriker.also { nonStriker = striker }
@@ -215,6 +257,15 @@ object ScoringEngine {
                 overRuns = 0
                 overJustCompleted = true
             }
+        }
+
+        // Anything after the last ball goes with the last over.
+        overs.lastOrNull()?.takeIf { pendingNotes.isNotEmpty() }?.let { last ->
+            overs[overs.lastIndex] = last.copy(
+                notes = last.notes + pendingNotes.map { it.at(last.balls.size) },
+                wickets = last.wickets + pendingWickets,
+                scoreAfter = "$runs/$wickets",
+            )
         }
 
         val atCrease = setOfNotNull(striker, nonStriker)
@@ -290,6 +341,11 @@ object ScoringEngine {
             second.runs == par -> MatchResult.Tie
             else -> MatchResult(first.battingSide, par - second.runs, MarginUnit.RUNS)
         }
+    }
+
+    private fun OverNote.at(afterBalls: Int): OverNote = when (this) {
+        is OverNote.Retired -> copy(afterBalls = afterBalls)
+        is OverNote.Declared -> copy(afterBalls = afterBalls)
     }
 
     private fun Team.player(id: String): Player = players.firstOrNull { it.id == id } ?: Player(id, "Unknown")

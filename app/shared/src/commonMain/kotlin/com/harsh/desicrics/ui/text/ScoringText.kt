@@ -30,6 +30,8 @@ import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.scoring.BallEvent
 import com.harsh.desicrics.scoring.DeliveryError
 import com.harsh.desicrics.scoring.Dismissal
+import com.harsh.desicrics.scoring.OverNote
+import com.harsh.desicrics.scoring.Retirement
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -125,9 +127,14 @@ fun commentaryText(ball: BallEvent): String {
         d.extra == ExtraType.WIDE ->
             if (d.extraRuns <= d.extraPenalty) stringResource(Res.string.commentary_wide)
             else pluralStringResource(Res.plurals.commentary_wide_runs, d.extraRuns, d.extraRuns)
-        d.extra == ExtraType.NO_BALL ->
-            if (d.runsOffBat == 0) stringResource(Res.string.commentary_no_ball)
-            else pluralStringResource(Res.plurals.commentary_no_ball_runs, d.runsOffBat, d.runsOffBat)
+        d.extra == ExtraType.NO_BALL -> {
+            val byes = d.extraRuns - d.extraPenalty
+            when {
+                d.runsOffBat > 0 -> pluralStringResource(Res.plurals.commentary_no_ball_runs, d.runsOffBat, d.runsOffBat)
+                byes > 0 -> pluralStringResource(Res.plurals.commentary_no_ball_byes, byes, byes)
+                else -> stringResource(Res.string.commentary_no_ball)
+            }
+        }
         d.extra == ExtraType.BYE -> pluralStringResource(Res.plurals.commentary_byes, d.extraRuns, d.extraRuns)
         d.extra == ExtraType.LEG_BYE -> pluralStringResource(Res.plurals.commentary_leg_byes, d.extraRuns, d.extraRuns)
         d.runsOffBat == 4 -> stringResource(Res.string.commentary_four)
@@ -136,6 +143,20 @@ fun commentaryText(ball: BallEvent): String {
         else -> pluralStringResource(Res.plurals.commentary_runs, d.runsOffBat, d.runsOffBat)
     }
     return stringResource(Res.string.commentary_line, ball.bowler.name, ball.striker.name, event)
+}
+
+/** A retirement or the declaration, in the over-by-over commentary: "Rohan retired hurt", "Innings declared". */
+@Composable
+fun noteText(note: OverNote): String = when (note) {
+    is OverNote.Declared -> stringResource(Res.string.commentary_declared)
+    is OverNote.Retired -> stringResource(
+        when (note.how) {
+            Retirement.HURT -> Res.string.commentary_retired_hurt
+            Retirement.NOT_OUT -> Res.string.commentary_retired_not_out
+            Retirement.OUT -> Res.string.commentary_retired_out
+        },
+        note.player.name,
+    )
 }
 
 val FieldZone.label: StringResource

@@ -106,7 +106,7 @@ class ThemeScreenshotTest {
         return MatchUiState(loading = false, match = scored, deliveries = balls, state = ScoringEngine.compute(scored, balls), isScorer = true)
     }
 
-    private val actions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {})
+    private val actions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _, _, _ -> }, { _, _, _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {})
 
     @Test
     fun scoring() = shootEveryTheme("scoring") { MatchContent(match(), actions) }

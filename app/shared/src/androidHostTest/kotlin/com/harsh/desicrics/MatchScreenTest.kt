@@ -1,6 +1,9 @@
 package com.harsh.desicrics
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +25,9 @@ import com.harsh.desicrics.scoring.withScore
 import com.harsh.desicrics.ui.match.MatchActions
 import com.harsh.desicrics.ui.match.MatchContent
 import com.harsh.desicrics.ui.match.MatchUiState
+import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.ExtraType
+import kotlin.test.assertEquals
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -51,7 +57,11 @@ class MatchScreenTest {
     private val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
     private val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
     private var declared = 0
-    private val actions = MatchActions({}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, { declared++ }, { _, _ -> }, {}, {})
+    /** Wickets the screen recorded, as (dismissal, runs, ball, runs as). */
+    private val wickets = mutableListOf<List<Any?>>()
+    private val actions = MatchActions(
+        {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _, _, _ -> },
+        { kind, _, _, runs, ball, runsAs -> wickets += listOf(kind, runs, ball, runsAs) }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, { declared++ }, { _, _ -> }, {}, {})
 
     /** Two balls into the first innings, scored by this phone. */
     private fun live(): MatchUiState {
@@ -101,5 +111,27 @@ class MatchScreenTest {
         compose.onNodeWithText("Declare the innings?").assertExists()
         compose.onNodeWithText("Declare").performClick()
         check(declared == 1)
+    }
+
+    @Test
+    fun aStumpingOffAWideIsRecordedAsAWide() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Wide").performClick()
+        compose.onNodeWithText("Stumped").performClick()
+        compose.onNodeWithText("Out").performClick()
+        assertEquals(listOf(listOf<Any?>(DismissalKind.STUMPED, 0, ExtraType.WIDE, null)), wickets)
+    }
+
+    @Test
+    fun runsBeforeARunOutCanBeByes() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        // The chip in the sheet, not the run pad's key behind it.
+        compose.onAllNodes(hasText("1") and hasClickAction()).onLast().performClick()
+        compose.onNodeWithText("Byes").performClick()
+        compose.onNodeWithText("Out").performClick()
+        assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, 1, null, ExtraType.BYE)), wickets)
     }
 }

@@ -59,7 +59,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * A list of players to tap, e.g. the next batter or the bowler, with an optional note under each
  * ([notes] by player ID). [onAddPlayer], when given, lets the scorer add a latecomer or substitute who
- * then appears in the list.
+ * then appears in the list. [empty] says why nobody is listed.
  */
 @Composable
 internal fun PlayerSheet(
@@ -69,10 +69,11 @@ internal fun PlayerSheet(
     onDismiss: () -> Unit,
     notes: Map<String, String> = emptyMap(),
     onAddPlayer: ((name: String) -> Unit)? = null,
+    empty: StringResource = Res.string.scoring_no_players,
 ) {
     DesiSheet(title, onDismiss) {
         if (players.isEmpty()) {
-            EmptyState(DesiIcons.Teams, stringResource(Res.string.scoring_no_players))
+            EmptyState(DesiIcons.Teams, stringResource(empty))
         }
         Column(Modifier.fillMaxWidth().clip(DesiTheme.radius.md)) {
             players.forEach { player ->
@@ -144,9 +145,13 @@ internal fun OptionsSheet(title: String, options: List<SheetOption>, onDismiss: 
     }
 }
 
-/** Asks how many runs came off an extra, as a row of big keys. [penalty] is what a wide or no-ball adds itself. */
+/**
+ * Asks how many runs came off an extra, as a row of big keys. [penalty] is what a wide or no-ball adds itself.
+ * On a no-ball the runs can be off the bat or run as byes ([onPick]'s `byes`), which count as no-ball extras.
+ */
 @Composable
-internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int) -> Unit, onDismiss: () -> Unit) {
+internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int, byes: Boolean) -> Unit, onDismiss: () -> Unit) {
+    var byes by remember { mutableStateOf(false) }
     val (title, hint, options) = when (type) {
         ExtraType.WIDE -> Triple(
             Res.string.scoring_wide_title,
@@ -156,7 +161,7 @@ internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int) -
         ExtraType.NO_BALL -> Triple(
             Res.string.scoring_no_ball_title,
             if (penalty == 0) stringResource(Res.string.scoring_no_ball_hint_free) else pluralStringResource(Res.plurals.scoring_no_ball_hint, penalty, penalty),
-            listOf(0, 1, 2, 3, 4, 6),
+            if (byes) listOf(0, 1, 2, 3, 4) else listOf(0, 1, 2, 3, 4, 6),
         )
         ExtraType.BYE -> Triple(Res.string.scoring_bye_title, stringResource(Res.string.scoring_byes_hint), listOf(1, 2, 3, 4))
         ExtraType.LEG_BYE -> Triple(Res.string.scoring_leg_bye_title, stringResource(Res.string.scoring_byes_hint), listOf(1, 2, 3, 4))
@@ -175,37 +180,72 @@ internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int) -
         }
     }
     DesiSheet(stringResource(title), onDismiss, hint) {
+        if (type == ExtraType.NO_BALL) {
+            SectionHeader(stringResource(Res.string.scoring_runs_source))
+            SegmentedControl(
+                listOf(false, true),
+                selected = byes,
+                label = { stringResource(if (it) Res.string.scoring_runs_byes else Res.string.scoring_runs_off_bat) },
+                onSelect = { byes = it },
+            )
+        }
         RunPad(
             keys = options.mapIndexed { i, runs -> PadKey("$runs", labels[i]) },
-            onKey = { onPick(it.id.toInt()) },
+            onKey = { onPick(it.id.toInt(), byes) },
         )
     }
 }
 
 /**
- * How a batter got out: the dismissal, then (for a run out) who and how many runs were completed, then
- * the fielder if the dismissal has one. Only the striker can be out any way but run out. [nonStriker] is
- * null when the last batter is batting alone. [dismissals] are the ways out the next ball allows, e.g. on a
- * free hit only those a no-ball does.
+ * How a batter got out: the kind of ball (legal, wide or no-ball), the dismissal, then (for a run out) who and
+ * how many runs were completed and whether they were off the bat, then the fielder if the dismissal has one.
+ * Only the striker can be out any way but run out. [nonStriker] is null when the last batter is batting alone.
+ * [dismissals] are the ways out the next ball allows, e.g. on a free hit only those a no-ball does; the kind of
+ * ball narrows them further, e.g. stumped off a wide but not off a no-ball.
  */
 @Composable
 internal fun WicketSheet(
     striker: Player,
     nonStriker: Player?,
     fielders: List<Player>,
-    onConfirm: (DismissalKind, playerOut: Player, fielder: Player?, runsCompleted: Int) -> Unit,
+    onConfirm: (DismissalKind, playerOut: Player, fielder: Player?, runsCompleted: Int, ball: ExtraType?, runsAs: ExtraType?) -> Unit,
     onDismiss: () -> Unit,
     dismissals: List<DismissalKind> = DismissalKind.entries,
 ) {
+    var ball by remember { mutableStateOf<ExtraType?>(null) }
+    val possible = dismissals.filter { it.possibleOn(ball) }
     var kind by remember { mutableStateOf(dismissals.first()) }
     var out by remember { mutableStateOf(striker) }
     var runs by remember { mutableStateOf(0) }
+    var runsAs by remember { mutableStateOf<ExtraType?>(null) }
     var fielder by remember { mutableStateOf<Player?>(null) }
 
     DesiSheet(stringResource(Res.string.scoring_wicket_title), onDismiss) {
-        SectionHeader(stringResource(Res.string.scoring_wicket_how))
+        SectionHeader(stringResource(Res.string.scoring_wicket_ball))
+        SegmentedControl(
+            listOf(null, ExtraType.WIDE, ExtraType.NO_BALL),
+            selected = ball,
+            label = {
+                stringResource(
+                    when (it) {
+                        ExtraType.WIDE -> Res.string.scoring_wicket_ball_wide
+                        ExtraType.NO_BALL -> Res.string.scoring_wicket_ball_no_ball
+                        else -> Res.string.scoring_wicket_ball_legal
+                    },
+                )
+            },
+            onSelect = { picked ->
+                ball = picked
+                // Off a wide every run is a wide; switching keeps only a dismissal the new ball allows.
+                if (picked == ExtraType.WIDE) runsAs = null
+                if (!kind.possibleOn(picked)) {
+                    dismissals.firstOrNull { it.possibleOn(picked) }?.let { kind = it }
+                }
+            },
+        )
+        SectionHeader(stringResource(Res.string.scoring_wicket_how), Modifier.padding(top = DesiTheme.space.s2))
         ChoiceChips(
-            options = dismissals,
+            options = possible,
             selected = kind,
             label = { stringResource(it.label) },
             onSelect = {
@@ -220,6 +260,24 @@ internal fun WicketSheet(
         if (kind.allowsRuns) {
             SectionHeader(stringResource(Res.string.scoring_wicket_runs), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Swap)
             ChoiceChips(listOf(0, 1, 2, 3), selected = runs, label = { "$it" }, onSelect = { runs = it })
+            // Off a wide they're all wides; otherwise they may have been byes or leg byes.
+            if (runs > 0 && ball != ExtraType.WIDE) {
+                SectionHeader(stringResource(Res.string.scoring_runs_source), Modifier.padding(top = DesiTheme.space.s2))
+                SegmentedControl(
+                    listOf(null, ExtraType.BYE, ExtraType.LEG_BYE),
+                    selected = runsAs,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                ExtraType.BYE -> Res.string.scoring_runs_byes
+                                ExtraType.LEG_BYE -> Res.string.scoring_runs_leg_byes
+                                else -> Res.string.scoring_runs_off_bat
+                            },
+                        )
+                    },
+                    onSelect = { runsAs = it },
+                )
+            }
         }
         if (kind.hasFielder) {
             val label = if (kind == DismissalKind.STUMPED) Res.string.scoring_wicket_keeper else Res.string.scoring_wicket_fielder
@@ -231,7 +289,8 @@ internal fun WicketSheet(
             text = stringResource(Res.string.scoring_wicket_confirm),
             onClick = {
                 val playerOut = if (kind.strikerOnly || nonStriker == null) striker else out
-                onConfirm(kind, playerOut, fielder?.takeIf { kind.hasFielder }, if (kind.allowsRuns) runs else 0)
+                val completed = if (kind.allowsRuns) runs else 0
+                onConfirm(kind, playerOut, fielder?.takeIf { kind.hasFielder }, completed, ball, runsAs.takeIf { completed > 0 && ball != ExtraType.WIDE })
             },
             modifier = Modifier.fillMaxWidth().padding(top = DesiTheme.space.s2),
         )
