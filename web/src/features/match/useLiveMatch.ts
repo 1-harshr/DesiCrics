@@ -13,23 +13,28 @@ const POLICY_VIOLATION = 1008;
 /**
  * A match that keeps itself up to date: loaded once, then every change arrives over the public live feed as a
  * whole scorecard. If the socket drops it reconnects with backoff and polls in the meantime.
+ *
+ * A match already finished when the page opens is just loaded. One the page has seen before its result keeps
+ * following after it, because the scorer can still undo the last ball or a walkover and carry on.
  */
 export function useLiveMatch(matchId: string) {
   const queryClient = useQueryClient();
   const [connected, setConnected] = useState(false);
   // A socket that opened and then dropped, or never opened; not the first moments of connecting.
   const [dropped, setDropped] = useState(false);
+  // The match this page has seen not yet finished, so it keeps following it after the result.
+  const [followedId, setFollowedId] = useState<string | null>(null);
+  const following = followedId === matchId;
   const query = useQuery({
     queryKey: ["public-match", matchId],
     queryFn: ({ signal }) => api<MatchDetails>(`/public/matches/${encodeURIComponent(matchId)}`, { signal }),
-    refetchInterval: (q) => (!connected && q.state.data && q.state.data.match.status !== "COMPLETED" ? POLL_MS : false),
+    refetchInterval: !connected && following ? POLL_MS : false,
   });
 
-  const finished = query.data?.match.status === "COMPLETED";
-  const loaded = query.data != null;
+  if (query.data && query.data.match.status !== "COMPLETED" && !following) setFollowedId(matchId);
 
   useEffect(() => {
-    if (!loaded || finished) return;
+    if (!following) return;
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
@@ -61,7 +66,7 @@ export function useLiveMatch(matchId: string) {
       socket?.close();
       setConnected(false);
     };
-  }, [matchId, loaded, finished, queryClient]);
+  }, [matchId, following, queryClient]);
 
   const card = useMemo(() => (query.data ? scorecard(query.data) : null), [query.data]);
 
