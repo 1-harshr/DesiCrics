@@ -232,6 +232,26 @@ class TeamsTest {
     }
 
     @Test
+    fun theSameNewPlayerIsntAddedTwice() = apiTest { client ->
+        client.setUpProfile("asha")
+        val team = client.createTeam("asha")
+        suspend fun add(name: String, phone: String? = null) = client.post("/teams/${team.id}/members") {
+            bearerAuth("test-asha")
+            jsonBody(AddMemberRequest(placeholderName = name, placeholderPhone = phone))
+        }
+        assertEquals(HttpStatusCode.OK, add("Kedar Shah", "98765 43210").status)
+        // The same number, however it's written, is the same person.
+        assertEquals(HttpStatusCode.Conflict, add("Kedar Shah", "+91 9876543210").status)
+        assertEquals(HttpStatusCode.Conflict, add("Kedar", "09876543210").status)
+        // Without a number, the same name is.
+        assertEquals(HttpStatusCode.OK, add("Bilal").status)
+        assertEquals(HttpStatusCode.Conflict, add("bilal ").status)
+        // A different number is someone else.
+        assertEquals(HttpStatusCode.OK, add("Kedar Shah", "9876500000").status)
+        assertEquals(listOf("asha", "Kedar Shah", "Bilal", "Kedar Shah"), client.team("asha", team.id).members.map { if (it.player.isPlaceholder) it.player.name else it.player.profileId })
+    }
+
+    @Test
     fun claimingAPlaceholderMovesItsMatchesAndTeams() = apiTest { client ->
         client.setUpProfile("asha")
         val team = client.createTeam("asha")

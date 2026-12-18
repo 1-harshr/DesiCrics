@@ -578,7 +578,9 @@ private fun AddMemberSheet(
     val memberIds = state.team?.members.orEmpty().map { it.player.profileId }.toSet() + state.adding
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
-    var added by rememberSaveable { mutableStateOf(0) }
+    // Counts who actually joined since the sheet opened, so an add the server refused isn't counted.
+    val startCount = rememberSaveable { memberIds.size }
+    val added = (memberIds.size - startCount).coerceAtLeast(0)
     DesiSheet(stringResource(Res.string.team_add_title), onDismiss) {
         DesiTextField(
             value = state.searchQuery,
@@ -605,7 +607,7 @@ private fun AddMemberSheet(
                         if (inTeam) Tag(stringResource(Res.string.team_add_added), tone = TagTone.BRAND, icon = DesiIcons.CheckCircle)
                         else Icon(painterResource(DesiIcons.PersonAdd), null, tint = DesiTheme.colors.brand, modifier = Modifier.size(DesiTheme.size.iconSmall))
                     },
-                    onClick = if (inTeam) null else ({ onPick(player); added++ }),
+                    onClick = if (inTeam) null else ({ onPick(player) }),
                 )
             }
         }
@@ -628,7 +630,6 @@ private fun AddMemberSheet(
             stringResource(Res.string.team_add_placeholder_action, name.trim()),
             onClick = {
                 onPlaceholder(name.trim(), phone)
-                added++
                 name = ""
                 phone = ""
             },
