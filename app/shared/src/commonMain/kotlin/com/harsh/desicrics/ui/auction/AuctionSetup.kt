@@ -32,6 +32,7 @@ import com.harsh.desicrics.designsystem.component.ChoiceChips
 import com.harsh.desicrics.designsystem.component.DesiCard
 import com.harsh.desicrics.designsystem.component.DesiScaffold
 import com.harsh.desicrics.designsystem.component.DesiSheet
+import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.EmptyState
 import com.harsh.desicrics.designsystem.component.ErrorBanner
@@ -498,6 +499,11 @@ private fun PlayerSheet(details: AuctionDetails, player: AuctionPlayer, actions:
     val categories = (settings.categories + listOfNotNull(player.category)).distinctBy { it.lowercase() }
     val nobody = AuctionTeam("", stringResource(Res.string.auction_player_nobody))
     val valid = (base.toIntOrNull() ?: 0) >= 1 && (retainedBy == null || retainedPrice.toIntOrNull() != null)
+    var removing by rememberSaveable(player.profileId) { mutableStateOf(false) }
+    if (removing) {
+        RemovePlayerSheet(player, onConfirm = { actions.remove(player.profileId); onDismiss() }, onDismiss = { removing = false })
+        return
+    }
     DesiSheet(player.player.name, onDismiss, hint = playerLine(player).ifEmpty { null }) {
         NumberField(base, { base = it }, stringResource(Res.string.auction_rule_base), suffix = settings.purseLabel)
         SectionLabelText(stringResource(Res.string.auction_player_category))
@@ -523,12 +529,27 @@ private fun PlayerSheet(details: AuctionDetails, player: AuctionPlayer, actions:
         )
         GhostButton(
             stringResource(Res.string.auction_player_remove),
-            onClick = {
-                actions.remove(player.profileId)
-                onDismiss()
-            },
+            onClick = { removing = true },
             modifier = Modifier.fillMaxWidth(),
             leadingIcon = DesiIcons.PersonRemove,
         )
+    }
+}
+
+/** Taking a player out loses their base price, category and retention, so it asks first. */
+@Composable
+private fun RemovePlayerSheet(player: AuctionPlayer, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    DesiSheet(
+        stringResource(Res.string.auction_player_remove_title, player.player.name),
+        onDismiss,
+        hint = stringResource(Res.string.auction_player_remove_body),
+    ) {
+        DestructiveButton(
+            stringResource(Res.string.auction_player_remove_confirm),
+            onClick = onConfirm,
+            modifier = Modifier.fillMaxWidth(),
+            leadingIcon = DesiIcons.PersonRemove,
+        )
+        GhostButton(stringResource(Res.string.auction_keep), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }
