@@ -103,7 +103,7 @@ val viewModelModule = module {
     viewModel { (profileId: String) -> CompareViewModel(profileId, get(), get()) }
     viewModel { (tournamentId: String?) -> LeaderboardViewModel(tournamentId, get()) }
     viewModel { (city: String) -> CommunityViewModel(city, get(), get()) }
-    viewModel { (tournamentId: String) -> TournamentViewModel(tournamentId, get(), get(), get(), get()) }
+    viewModel { (tournamentId: String) -> TournamentViewModel(tournamentId, get(), get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModel { (auctionId: String) -> AuctionViewModel(auctionId, get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModelOf(::NotificationsViewModel)
     viewModel { (profileId: String, myId: String?) -> PlayerViewModel(profileId, get(), myId) }
