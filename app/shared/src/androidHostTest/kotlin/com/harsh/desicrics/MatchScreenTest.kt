@@ -30,6 +30,7 @@ import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
+import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.scoring.withScore
 import com.harsh.desicrics.ui.match.MatchActions
@@ -203,5 +204,16 @@ class MatchScreenTest {
         val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
         listOf("Wide", "No-ball", "Bye", "Leg bye", "Out").forEach { compose.onNodeWithContentDescription(it).assert(button) }
         compose.onNodeWithText("6").assert(button)
+    }
+
+    @Test
+    fun followersSeeANewBatterComingRatherThanTheScorersButton() {
+        val base = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "someone")
+        val deliveries = listOf(Delivery(0, 1, "a0", "a1", "b0", wicket = Wicket(DismissalKind.BOWLED, "a0")))
+        val match = base.withScore(ScoringEngine.compute(base, deliveries))
+        val ui = MatchUiState(loading = false, match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries))
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
+        compose.onNodeWithText("New batter coming in").assertExists()
+        compose.onAllNodesWithText("Choose the striker").assertCountEquals(0)
     }
 }

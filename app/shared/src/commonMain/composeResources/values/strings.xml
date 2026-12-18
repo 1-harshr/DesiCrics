@@ -315,6 +315,8 @@
     <string name="match_choose_non_striker">Choose the non-striker</string>
     <string name="match_choose_opening_bowler">Choose the opening bowler</string>
     <string name="match_choose_next_bowler">Choose the next bowler</string>
+    <string name="match_waiting_batter">New batter coming in</string>
+    <string name="match_waiting_bowler">Bowler coming on</string>
     <string name="match_on_strike">On strike</string>
     <string name="match_batter_score">%1$d (%2$d)</string>
     <string name="match_pick_players_first">Pick both batters and the bowler to start scoring.</string>
