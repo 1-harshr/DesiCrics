@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { GetAppBanner } from "@/app/GetApp";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { api, ApiError } from "@/api/client";
 import type { Match, PointsRow, StatLeader, TournamentDetails } from "@/api/types";
 import {
@@ -28,11 +29,9 @@ import { format2 } from "@/features/match/text";
 import { useShare } from "@/features/match/useShare";
 import { useMediaQuery, WIDE } from "@/designsystem/useMediaQuery";
 import { useText, type StringKey } from "@/i18n";
+import { refreshInterval } from "./refresh";
 import { formatLabel, groupName, stageText } from "./text";
 import styles from "./TournamentPage.module.css";
-
-/** Refreshes this often while a fixture is live, so tables and results keep up. */
-const LIVE_REFRESH_MS = 30_000;
 
 
 type Tab = "fixtures" | "table" | "teams" | "stats";
@@ -44,7 +43,7 @@ export function TournamentPage() {
   const query = useQuery({
     queryKey: ["public-tournament", tournamentId],
     queryFn: ({ signal }) => api<TournamentDetails>(`/public/tournaments/${encodeURIComponent(tournamentId)}`, { signal }),
-    refetchInterval: (q) => (q.state.data?.fixtures?.some((m) => m.status === "IN_PROGRESS") ? LIVE_REFRESH_MS : false),
+    refetchInterval: (q) => refreshInterval(q.state.data),
   });
 
   if (query.isPending) {
@@ -62,7 +61,7 @@ export function TournamentPage() {
           <ErrorState
             missing={missing}
             title={s(missing ? "web_tournament_missing_title" : "error_tournament_title")}
-            body={s(missing ? "web_not_found_body" : "error_connection_body")}
+            body={s(missing ? "web_not_found_body" : "web_error_connection_body")}
             onRetry={missing ? undefined : () => void query.refetch()}
           />
         </Page>
@@ -78,6 +77,7 @@ function TournamentView({ details }: { details: TournamentDetails }) {
   const { share, toast } = useShare();
   const wide = useMediaQuery(WIDE);
   const t = details.tournament;
+  useDocumentTitle(t.name);
   const fixtures = details.fixtures ?? [];
   const tables = details.tables ?? [];
   const confirmed = (t.teams ?? []).filter((team) => (team.status ?? "CONFIRMED") === "CONFIRMED");

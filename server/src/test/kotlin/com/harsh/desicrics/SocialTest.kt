@@ -174,6 +174,9 @@ class SocialTest {
         val html = page.bodyAsText()
         assertTrue("Strikers &lt;script&gt;" in html)
         assertTrue("http-equiv=\"refresh\"" in html)
+        // Link previews (WhatsApp and the like) name the match.
+        assertTrue("<meta property=\"og:title\" content=\"Strikers &lt;script&gt; vs " in html)
+        assertTrue("<meta property=\"og:description\" content=\"Live · " in html)
         assertEquals(HttpStatusCode.NotFound, client.get("/m/nope").status)
     }
 }

@@ -130,7 +130,9 @@ class TournamentsTest {
         assertEquals(3, done.fixtures.size)
         // Team 1 and Team 3 batters made fours; Team 3 also hit sixes.
         assertTrue(done.keyStats.mostSixes.first().team == "Team 3")
-        assertTrue(client.get("/t/${cup.tournament.id}").bodyAsText().contains("Weekend Cup"))
+        val page = client.get("/t/${cup.tournament.id}").bodyAsText()
+        assertTrue(page.contains("<meta property=\"og:title\" content=\"Weekend Cup\">"))
+        assertTrue(page.contains("Won by Team 3\">"))
 
         // The web app's public JSON, for anyone with the link, without account IDs.
         val public = client.get("/public/tournaments/${cup.tournament.id}").body<TournamentDetails>()

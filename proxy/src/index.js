@@ -6,11 +6,19 @@
 // Server pages a browser opens directly, which stay with the server.
 const SERVER_PAGES = [/^\/overlay\//, /^\/m\/[^/]+\/overlay\.json$/, /^\/\.well-known\//, /^\/images\//, /^\/health$/];
 
+// Shared links whose server page names the match or tournament in its title and Open Graph tags.
+const PREVIEW_PAGES = [/^\/m\/[^/]+\/?$/, /^\/t\/[^/]+\/?$/, /^\/join\/[^/]+\/?$/];
+// Link-preview fetchers (WhatsApp, Facebook, Telegram, Slack, Discord, X, LinkedIn, iMessage and the like). They don't run
+// the web app's JavaScript, so they get the server's page for a shared link instead.
+// Bot names only: in-app browsers (Pinterest, LinkedIn, Telegram) carry their app name and must still get the web app.
+const PREVIEW_BOTS = /WhatsApp|facebookexternalhit|Facebot|TelegramBot|Slackbot|Discordbot|Twitterbot|LinkedInBot|SkypeUriPreview|redditbot|Pinterestbot|Pinterest\/0\.|vkShare|Embedly|iMessage/i;
+
 /** A browser loading a page or one of the web app's files, rather than the app or the web app calling the API. */
 function isWebApp(request, url) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (request.headers.get("Upgrade")) return false;
   if (SERVER_PAGES.some((page) => page.test(url.pathname))) return false;
+  if (PREVIEW_BOTS.test(request.headers.get("User-Agent") ?? "") && PREVIEW_PAGES.some((page) => page.test(url.pathname))) return false;
   if (/^\/(assets|fonts)\//.test(url.pathname) || url.pathname === "/icon.svg") return true;
   return request.headers.get("Sec-Fetch-Mode") === "navigate" || (request.headers.get("Accept") ?? "").includes("text/html");
 }

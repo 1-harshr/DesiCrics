@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import type { PublicTeamPage } from "@/api/types";
 import { Avatar, CardGrid, EmptyState, ErrorState, Hero, HeroChips, HeroIdentity, HeroStats, HeroTitle, IconButton, ListCard, ListRow, Loading, Page, SectionHeader, Tag } from "@/designsystem/components";
 import { MatchListCard } from "@/features/match/MatchListCard";
@@ -25,7 +26,7 @@ export function TeamPage() {
         <ErrorState
           missing={missing}
           title={s(missing ? "web_team_missing_title" : "error_team_title")}
-          body={s(missing ? "web_not_found_body" : "error_connection_body")}
+          body={s(missing ? "web_not_found_body" : "web_error_connection_body")}
           onRetry={missing ? undefined : () => void query.refetch()}
         />
       </Page>
@@ -38,6 +39,7 @@ function TeamView({ page }: { page: PublicTeamPage }) {
   const { s, p } = useText();
   const { share, toast } = useShare();
   const team = page.team;
+  useDocumentTitle(team.name);
   const matches = page.matches ?? [];
   const r = { played: 0, won: 0, lost: 0, tied: 0, ...page.record };
   const against = page.against ?? [];
