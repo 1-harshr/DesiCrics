@@ -145,10 +145,16 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 }
             }
         }
+        // Now in those teams, so any request they'd made to join one is done with.
+        val joined = TeamMembersTable.select(TeamMembersTable.teamId).where { TeamMembersTable.playerId eq userId }.map { it[TeamMembersTable.teamId] }
+        if (joined.isNotEmpty()) {
+            TeamJoinRequestsTable.deleteWhere { (TeamJoinRequestsTable.playerId eq userId) and (TeamJoinRequestsTable.teamId inList joined) }
+        }
         MatchPlayersTable.update({ MatchPlayersTable.profileId eq placeholderId }) { it[profileId] = userId }
         // Their stats come too. A user and their own placeholder in one match can't happen: squads pick each person once.
         PlayerMatchLinesTable.update({ PlayerMatchLinesTable.profileId eq placeholderId }) { it[profileId] = userId }
         mergeAuctions(placeholderId, userId)
+        mergeTournaments(placeholderId, userId)
         PlayersTable.deleteWhere { PlayersTable.id eq placeholder[PlayersTable.id] }
         true
     }
@@ -168,6 +174,31 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 it[data] = row[AuctionEventsTable.data].replace(placeholderId, userId)
             }
         }
+    }
+
+    /**
+     * Tournament squads and pools, squad offers and the squad change log follow the player too. A user
+     * already in the same tournament keeps their own place, and an offer they already have from the same
+     * team is kept once.
+     */
+    private fun JdbcTransaction.mergeTournaments(placeholderId: String, userId: String) {
+        val userTournaments = TournamentPlayersTable.select(TournamentPlayersTable.tournamentId)
+            .where { TournamentPlayersTable.playerId eq userId }
+            .map { it[TournamentPlayersTable.tournamentId] }.toSet()
+        for (tournament in TournamentPlayersTable.select(TournamentPlayersTable.tournamentId).where { TournamentPlayersTable.playerId eq placeholderId }.map { it[TournamentPlayersTable.tournamentId] }) {
+            val theirs = (TournamentPlayersTable.tournamentId eq tournament) and (TournamentPlayersTable.playerId eq placeholderId)
+            if (tournament in userTournaments) TournamentPlayersTable.deleteWhere { theirs } else TournamentPlayersTable.update({ theirs }) { it[playerId] = userId }
+        }
+        val userOffers = TournamentSquadOffersTable.select(TournamentSquadOffersTable.tournamentId, TournamentSquadOffersTable.teamId)
+            .where { TournamentSquadOffersTable.playerId eq userId }
+            .map { it[TournamentSquadOffersTable.tournamentId] to it[TournamentSquadOffersTable.teamId] }.toSet()
+        for (row in TournamentSquadOffersTable.selectAll().where { TournamentSquadOffersTable.playerId eq placeholderId }.toList()) {
+            val key = row[TournamentSquadOffersTable.tournamentId] to row[TournamentSquadOffersTable.teamId]
+            val theirs = (TournamentSquadOffersTable.tournamentId eq key.first) and (TournamentSquadOffersTable.teamId eq key.second) and
+                (TournamentSquadOffersTable.playerId eq placeholderId)
+            if (key in userOffers) TournamentSquadOffersTable.deleteWhere { theirs } else TournamentSquadOffersTable.update({ theirs }) { it[playerId] = userId }
+        }
+        TournamentSquadChangesTable.update({ TournamentSquadChangesTable.playerId eq placeholderId }) { it[playerId] = userId }
     }
 
     override suspend fun anonymise(uid: String, at: Long) {
@@ -332,6 +363,16 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
         if (e.isUniqueViolation()) false else throw e
     }
 
+    override suspend fun hasPlaceholder(teamId: String, name: String, phone: String): Boolean = db.query {
+        val digits = normalisePhone(phone)
+        val same = if (digits.isNotEmpty()) PlayersTable.phone eq digits
+        else (PlayersTable.name.lowerCase() eq name.trim().lowercase()) and (PlayersTable.phone eq "")
+        TeamMembersTable.join(PlayersTable, JoinType.INNER, TeamMembersTable.playerId, PlayersTable.id)
+            .select(PlayersTable.id)
+            .where { (TeamMembersTable.teamId eq teamId) and PlayersTable.userUid.isNull() and PlayersTable.claimCode.isNotNull() and same }
+            .limit(1).any()
+    }
+
     override suspend fun setRole(teamId: String, profileId: String, role: TeamRole) {
         db.query {
             TeamMembersTable.update({ (TeamMembersTable.teamId eq teamId) and (TeamMembersTable.playerId eq profileId) }) {
@@ -374,6 +415,22 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
         true
     } catch (e: Exception) {
         if (e.isUniqueViolation()) false else throw e
+    }
+
+    override suspend fun requestedBy(profileId: String): List<TeamSummary> = db.query {
+        val asked = TeamJoinRequestsTable.select(TeamJoinRequestsTable.teamId)
+            .where { TeamJoinRequestsTable.playerId eq profileId }
+            .map { it[TeamJoinRequestsTable.teamId] }
+        if (asked.isEmpty()) return@query emptyList()
+        val count = TeamMembersTable.playerId.count()
+        val sizes = TeamMembersTable.select(TeamMembersTable.teamId, count)
+            .where { TeamMembersTable.teamId inList asked }
+            .groupBy(TeamMembersTable.teamId)
+            .associate { it[TeamMembersTable.teamId] to it[count].toInt() }
+        TeamsTable.selectAll().where { TeamsTable.id inList asked }.orderBy(TeamsTable.name).map {
+            val id = it[TeamsTable.id]
+            TeamSummary(id, it[TeamsTable.name], it[TeamsTable.city], sizes[id] ?: 0, logoUrl = it[TeamsTable.logoUrl], code = it[TeamsTable.code])
+        }
     }
 
     override suspend fun joinRequests(teamId: String): List<String> = db.query {

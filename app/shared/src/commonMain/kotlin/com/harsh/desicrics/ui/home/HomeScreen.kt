@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -114,15 +115,18 @@ fun HomeScreen(
     HomeContent(state, playerName, viewModel.currentUid, onNewMatch, onOpenMatch, onProfile, onTakeOver = { takingOver = true }, onTeams = onTeams,
         onSearch = onSearch, onNotifications = onNotifications, onTournaments = onTournaments,
         onLeaderboards = onLeaderboards, onCommunity = onCommunity, playerPhoto = playerPhoto, onRefresh = viewModel::refresh)
+    // Opens the match once this user scores it, even if the screen was recreated while that happened.
+    LaunchedEffect(takeOver.matchId) {
+        takeOver.matchId?.let { matchId ->
+            viewModel.resetTakeOver()
+            takingOver = false
+            onOpenMatch(matchId)
+        }
+    }
     if (takingOver) {
         TakeOverSheet(
             state = takeOver,
-            onSubmit = { code ->
-                viewModel.takeOver(code) { matchId ->
-                    takingOver = false
-                    onOpenMatch(matchId)
-                }
-            },
+            onSubmit = viewModel::takeOver,
             onDismiss = {
                 takingOver = false
                 viewModel.resetTakeOver()

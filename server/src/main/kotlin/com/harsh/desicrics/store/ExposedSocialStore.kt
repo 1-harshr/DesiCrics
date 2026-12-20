@@ -6,9 +6,11 @@ import com.harsh.desicrics.db.PushTokensTable
 import com.harsh.desicrics.db.query
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.Notification
+import com.harsh.desicrics.model.NotificationKind
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -94,6 +96,16 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
                 )
             }
     }
+
+    override suspend fun toldAboutTeam(uids: Collection<String>, kind: NotificationKind, teamId: String, playerName: String, since: Long): Set<String> =
+        if (uids.isEmpty()) emptySet() else db.query {
+            NotificationsTable.select(NotificationsTable.uid)
+                .where {
+                    (NotificationsTable.uid inList uids) and (NotificationsTable.kind eq kind) and (NotificationsTable.teamId eq teamId) and
+                        (NotificationsTable.playerName eq playerName) and (NotificationsTable.createdAt greaterEq since)
+                }
+                .map { it[NotificationsTable.uid] }.toSet()
+        }
 
     override suspend fun unreadCount(uid: String): Int = db.query {
         NotificationsTable.selectAll().where { (NotificationsTable.uid eq uid) and NotificationsTable.readAt.isNull() }.count().toInt()

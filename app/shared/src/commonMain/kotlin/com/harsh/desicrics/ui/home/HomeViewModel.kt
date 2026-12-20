@@ -29,8 +29,11 @@ data class HomeUiState(
     val isEmpty: Boolean get() = feed.mine.isEmpty() && feed.myRecent.isEmpty() && feed.live.isEmpty() && feed.upcoming.isEmpty() && feed.recent.isEmpty()
 }
 
-/** Taking over scoring from another phone with its handover code. */
-data class TakeOverState(val saving: Boolean = false, val failed: Boolean = false)
+/**
+ * Taking over scoring from another phone with its handover code. [matchId] is the match to open once
+ * this user is its scorer, kept here so it reaches the screen even if the activity was recreated.
+ */
+data class TakeOverState(val saving: Boolean = false, val failed: Boolean = false, val matchId: String? = null)
 
 class HomeViewModel(
     private val matchRepository: MatchRepository,
@@ -40,8 +43,8 @@ class HomeViewModel(
     private val _takeOver = MutableStateFlow(TakeOverState())
     val takeOver: StateFlow<TakeOverState> = _takeOver
 
-    /** Calls [onTaken] with the match to open once this user is its scorer. */
-    fun takeOver(code: String, onTaken: (matchId: String) -> Unit) {
+    /** Once this user is the scorer, [TakeOverState.matchId] says which match to open. */
+    fun takeOver(code: String) {
         if (_takeOver.value.saving) return
         _takeOver.value = TakeOverState(saving = true)
         viewModelScope.launch {
@@ -52,8 +55,7 @@ class HomeViewModel(
             } catch (e: Exception) {
                 null
             }
-            _takeOver.value = TakeOverState(failed = matchId == null)
-            matchId?.let(onTaken)
+            _takeOver.value = TakeOverState(failed = matchId == null, matchId = matchId)
         }
     }
 

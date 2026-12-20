@@ -93,11 +93,18 @@ fun EditProfileScreen(
         }
     }
     LightStatusBarIcons()
+    // Once saved (even if the screen was recreated while saving): onboarding moves on, an edit says "Saved" and closes.
+    LaunchedEffect(state.saved) {
+        if (state.saved) {
+            viewModel.savedHandled()
+            if (isOnboarding) onDone() else saved = true
+        }
+    }
     EditProfileContent(
         state = state,
         isOnboarding = isOnboarding,
         onUpdate = viewModel::update,
-        onSave = { viewModel.save { if (isOnboarding) onDone() else saved = true } },
+        onSave = viewModel::save,
         saved = saved,
         onBack = onBack,
         // A photo needs a profile to belong to, so it waits until after onboarding.

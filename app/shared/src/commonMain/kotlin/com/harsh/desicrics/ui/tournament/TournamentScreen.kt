@@ -174,6 +174,12 @@ fun TournamentScreen(
         viewModel.loadSquadSource(null)
     }
 
+    LaunchedEffect(state.auctionCreated) {
+        state.auctionCreated?.let { id ->
+            viewModel.auctionOpened()
+            onOpenAuction(id)
+        }
+    }
     TournamentContent(
         state = state,
         onBack = onBack,
@@ -186,7 +192,7 @@ fun TournamentScreen(
         onLeaderboard = onLeaderboard,
         onOpenTeam = onOpenTeam,
         onRetry = viewModel::refresh,
-        onAuction = { state.auction?.let { onOpenAuction(it.auction.id) } ?: viewModel.createAuction(onOpenAuction) },
+        onAuction = { state.auction?.let { onOpenAuction(it.auction.id) } ?: viewModel.createAuction() },
         onAskAuction = viewModel::requestAuction,
         entry = EntryActions(
             join = viewModel::joinAsPlayer,

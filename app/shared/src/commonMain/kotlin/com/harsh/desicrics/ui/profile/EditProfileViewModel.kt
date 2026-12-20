@@ -47,6 +47,8 @@ data class ProfileFormState(
     val loadFailed: Boolean = false,
     /** Something differs from the profile as loaded or last saved, so leaving would lose it. */
     val hasChanges: Boolean = false,
+    /** Just saved, for the screen to close; survives the activity being recreated while saving. */
+    val saved: Boolean = false,
 )
 
 /** Backs both first-time onboarding and later profile edits. */
@@ -134,7 +136,8 @@ class EditProfileViewModel(
         return false
     }
 
-    fun save(onSaved: () -> Unit) {
+    /** Once saved, [ProfileFormState.saved] tells the screen to close. */
+    fun save() {
         val request = _state.value.toRequest()
         // Same check the server runs, for instant feedback.
         request.validate()?.let { error ->
@@ -146,8 +149,7 @@ class EditProfileViewModel(
             try {
                 userRepository.saveProfile(request)
                 unchanged = _state.value
-                _state.update { it.copy(hasChanges = false) }
-                onSaved()
+                _state.update { it.copy(hasChanges = false, saved = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -157,6 +159,9 @@ class EditProfileViewModel(
             }
         }
     }
+
+    /** The screen has closed after [ProfileFormState.saved]. */
+    fun savedHandled() = _state.update { it.copy(saved = false) }
 }
 
 /**

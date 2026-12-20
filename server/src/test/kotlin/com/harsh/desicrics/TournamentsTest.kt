@@ -25,6 +25,9 @@ import com.harsh.desicrics.api.SquadRequest
 import com.harsh.desicrics.api.StartFixtureRequest
 import com.harsh.desicrics.api.TeamRequest
 import com.harsh.desicrics.api.AddMemberRequest
+import com.harsh.desicrics.api.ClaimRequest
+import com.harsh.desicrics.model.PlayerSummary
+import com.harsh.desicrics.model.SquadOffer
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.EntryPolicy
@@ -518,6 +521,44 @@ class TournamentsTest {
         assertEquals(listOf("Soon Cup", "Later Cup", "Undated Cup"), pune.map { it.name })
         assertEquals(false to true, pune.first().takesTeams to pune.first().takesPlayers)
         assertEquals(4, client.get("/tournaments/open") { bearerAuth("test-asha") }.body<List<TournamentSummary>>().size)
+    }
+
+    @Test
+    fun claimingAPlaceholderBringsItsTournamentPlacesAndOffers() = apiTest { client ->
+        for ((uid, name) in listOf("asha" to "Asha", "dev" to "Dev")) client.setUpProfile(uid, name = name)
+        val strikers = client.team("asha", "Strikers")
+        val kabir = client.post("/teams/${strikers.id}/members") {
+            bearerAuth("test-asha")
+            jsonBody(AddMemberRequest(placeholderName = "Kabir"))
+        }.body<SavedTeam>().members.single { it.player.isPlaceholder }
+        val zoya = client.post("/players/placeholder") {
+            bearerAuth("test-asha")
+            jsonBody(AddMemberRequest(placeholderName = "Zoya", placeholderPhone = "9000022222"))
+        }.body<PlayerSummary>()
+        val devs = client.team("dev", "Dev XI")
+        val cup = client.tournament(
+            "asha",
+            CreateTournamentRequest("Cup", format = TournamentFormat.KNOCKOUT, oversPerInnings = 5, playerEntry = EntryPolicy.OPEN, poolMode = PoolMode.TEAMS),
+        ).tournament
+        client.enter("asha", cup.id, strikers.id)
+        client.enter("asha", cup.id, devs.id)
+        // Kabir is in the Strikers' squad; Zoya waits in the pool with an offer from Dev XI.
+        assertEquals(strikers.id, client.details(cup.id).tournament.entryOf(kabir.player.profileId)!!.teamId)
+        client.addPlayer("asha", cup.id, AddTournamentPlayerRequest(profileId = zoya.profileId))
+        client.post("/tournaments/${cup.id}/players/${zoya.profileId}/offers") { bearerAuth("test-dev"); jsonBody(SquadOfferRequest(devs.id)) }
+
+        client.setUpProfile("kabir", name = "Kabir")
+        val claimedKabir = client.post("/players/claim") { bearerAuth("test-kabir"); jsonBody(ClaimRequest(code = kabir.claimCode)) }
+        assertEquals(HttpStatusCode.OK, claimedKabir.status)
+        client.setUpProfile("zoya", name = "Zoya", phone = "9000022222")
+        val claimedZoya = client.post("/players/claim") { bearerAuth("test-zoya.919000022222"); jsonBody(ClaimRequest(profileId = zoya.profileId)) }
+        assertEquals(HttpStatusCode.OK, claimedZoya.status)
+
+        val after = client.details(cup.id).tournament
+        assertEquals(strikers.id, after.entryOf("kabir")!!.teamId)
+        assertNull(after.entryOf(kabir.player.profileId))
+        assertNotNull(after.entryOf("zoya"))
+        assertEquals(listOf(SquadOffer("zoya", devs.id)), after.offers)
     }
 
     @Test

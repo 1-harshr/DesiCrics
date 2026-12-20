@@ -101,16 +101,24 @@ import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.harsh.desicrics.ui.components.jsonSaver
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
 
-/** What the team screen has open on top of it. */
-private sealed interface TeamSheet {
-    data object Add : TeamSheet
-    data object Invite : TeamSheet
-    data object Rename : TeamSheet
-    data class Member(val member: TeamMember) : TeamSheet
-    data class ConfirmRemove(val member: TeamMember) : TeamSheet
-    data object Squad : TeamSheet
+/** What the team screen has open on top of it; saved, so a sheet and what's typed in it survive rotation. */
+// Every case needs its own @Serializable too, or saving the open sheet throws.
+@Serializable
+internal sealed interface TeamSheet {
+    @Serializable data object Add : TeamSheet
+    @Serializable data object Invite : TeamSheet
+    @Serializable data object Rename : TeamSheet
+    @Serializable data class Member(val member: TeamMember) : TeamSheet
+    @Serializable data class ConfirmRemove(val member: TeamMember) : TeamSheet
+    @Serializable data object Squad : TeamSheet
 }
+
+/** Keeps the open [TeamSheet] across rotation and process death. */
+internal val TeamSheetSaver = jsonSaver(TeamSheet.serializer().nullable)
 
 @Composable
 fun TeamScreen(
@@ -120,7 +128,7 @@ fun TeamScreen(
     viewModel: TeamViewModel = koinViewModel { parametersOf(teamId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var sheet by remember { mutableStateOf<TeamSheet?>(null) }
+    var sheet by rememberSaveable(stateSaver = TeamSheetSaver) { mutableStateOf(null) }
     val share = rememberShareText()
     val pickLogo = rememberImagePicker { jpeg -> jpeg?.let(viewModel::uploadLogo) }
     val close = {
@@ -143,7 +151,8 @@ fun TeamScreen(
             if (canManage) sheet = TeamSheet.Member(member) else if (!member.player.isPlaceholder) onOpenPlayer(member.player.profileId)
         },
         onFollow = viewModel::toggleFollow,
-        onToggleJoinRequest = viewModel::toggleJoinRequest,
+        onAskToJoin = viewModel::askToJoin,
+        onWithdrawRequest = viewModel::withdrawJoinRequest,
         onAcceptRequest = viewModel::acceptJoinRequest,
         onDeclineRequest = viewModel::declineJoinRequest,
         onChangeLogo = pickLogo,
@@ -225,11 +234,13 @@ fun TeamScreen(
             close,
             stringResource(Res.string.team_remove_hint),
         ) {
-            GhostButton(
+            DestructiveButton(
                 stringResource(Res.string.team_remove),
                 { viewModel.remove(current.member.player.profileId); close() },
+                Modifier.fillMaxWidth(),
                 leadingIcon = DesiIcons.PersonRemove,
             )
+            GhostButton(stringResource(Res.string.common_cancel), close, Modifier.fillMaxWidth())
         }
     }
 }
@@ -246,7 +257,8 @@ fun TeamContent(
     onLeave: () -> Unit,
     onShareSquad: () -> Unit = {},
     onFollow: () -> Unit = {},
-    onToggleJoinRequest: () -> Unit = {},
+    onAskToJoin: () -> Unit = {},
+    onWithdrawRequest: () -> Unit = {},
     onAcceptRequest: (profileId: String) -> Unit = {},
     onDeclineRequest: (profileId: String) -> Unit = {},
     onChangeLogo: () -> Unit = {},
@@ -296,6 +308,21 @@ fun TeamContent(
             )
         }
         GhostButton(stringResource(Res.string.common_cancel), { confirmLeave = false; leaveTapped = false }, Modifier.fillMaxWidth())
+    }
+    // Taking a request back needs a second tap, so a stray one on "Requested" doesn't quietly undo it.
+    var confirmWithdraw by rememberSaveable { mutableStateOf(false) }
+    if (confirmWithdraw && team != null) DesiSheet(
+        stringResource(Res.string.team_withdraw_title, team.name),
+        { confirmWithdraw = false },
+        stringResource(Res.string.team_withdraw_hint),
+    ) {
+        DestructiveButton(
+            stringResource(Res.string.team_withdraw_action),
+            { confirmWithdraw = false; onWithdrawRequest() },
+            Modifier.fillMaxWidth(),
+            enabled = !state.saving,
+        )
+        GhostButton(stringResource(Res.string.common_cancel), { confirmWithdraw = false }, Modifier.fillMaxWidth())
     }
     if (team != null) LightStatusBarIcons()
     when {
@@ -351,7 +378,7 @@ fun TeamContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
                         HeroButton(
                             stringResource(if (team.requested) Res.string.team_requested else Res.string.team_ask_to_join),
-                            onToggleJoinRequest,
+                            { if (team.requested) confirmWithdraw = true else onAskToJoin() },
                             Modifier.weight(1f),
                             icon = if (team.requested) DesiIcons.Clock else DesiIcons.PersonAdd,
                             filled = !team.requested,
@@ -578,7 +605,9 @@ private fun AddMemberSheet(
     val memberIds = state.team?.members.orEmpty().map { it.player.profileId }.toSet() + state.adding
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
-    var added by rememberSaveable { mutableStateOf(0) }
+    // Counts who actually joined since the sheet opened, so an add the server refused isn't counted.
+    val startCount = rememberSaveable { memberIds.size }
+    val added = (memberIds.size - startCount).coerceAtLeast(0)
     DesiSheet(stringResource(Res.string.team_add_title), onDismiss) {
         DesiTextField(
             value = state.searchQuery,
@@ -609,7 +638,7 @@ private fun AddMemberSheet(
                         if (inTeam) Tag(stringResource(Res.string.team_add_added), tone = TagTone.BRAND, icon = DesiIcons.CheckCircle)
                         else Icon(painterResource(DesiIcons.PersonAdd), null, tint = DesiTheme.colors.brand, modifier = Modifier.size(DesiTheme.size.iconSmall))
                     },
-                    onClick = if (inTeam) null else ({ onPick(player); added++ }),
+                    onClick = if (inTeam) null else ({ onPick(player) }),
                 )
             }
         }
@@ -632,7 +661,6 @@ private fun AddMemberSheet(
             stringResource(Res.string.team_add_placeholder_action, name.trim()),
             onClick = {
                 onPlaceholder(name.trim(), phone)
-                added++
                 name = ""
                 phone = ""
             },
