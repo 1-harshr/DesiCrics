@@ -510,13 +510,33 @@ class TournamentService(
         return matches.endBeforeStart(user, matchId, request)
     }
 
-    /** When a fixture finishes, makes the next round if that completed one. */
+    /**
+     * When a fixture finishes, makes the next round if that completed one. When a finished one is reopened
+     * (an undo), takes away the rounds its result made, so finishing it again makes them afresh.
+     */
     override suspend fun changed(before: MatchDetails?, after: MatchDetails) {
         val tournamentId = after.match.fixture?.tournamentId ?: return
-        if (after.match.status != MatchStatus.COMPLETED || before?.match?.status == MatchStatus.COMPLETED) return
+        val finished = after.match.status == MatchStatus.COMPLETED
+        val wasFinished = before?.match?.status == MatchStatus.COMPLETED
+        if (finished == wasFinished) return
         advancing.getOrPut(tournamentId) { Mutex() }.withLock {
             val tournament = tournaments.get(tournamentId) ?: return
-            createFixtures(tournament, TournamentEngine.nextRound(tournament, matchStore.forTournament(tournamentId)))
+            val fixtures = matchStore.forTournament(tournamentId)
+            if (finished) createFixtures(tournament, TournamentEngine.nextRound(tournament, fixtures))
+            else matchStore.deleteScheduled(TournamentEngine.madeAfter(tournament, fixtures, after.match).map { it.id })
+        }
+    }
+
+    /**
+     * Before a finished fixture is reopened: refused once a fixture its result decided has started, since
+     * that one can't be unmade. [changed] takes away the ones still to play.
+     */
+    suspend fun checkReopen(match: Match) {
+        val tournamentId = match.fixture?.tournamentId ?: return
+        val tournament = tournaments.get(tournamentId) ?: return
+        val later = TournamentEngine.madeAfter(tournament, matchStore.forTournament(tournamentId), match)
+        if (later.any { it.status != MatchStatus.SCHEDULED }) {
+            throw ApiException(HttpStatusCode.Conflict, TournamentError.NEXT_ROUND_STARTED.message)
         }
     }
 

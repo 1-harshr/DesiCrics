@@ -88,6 +88,7 @@ import com.harsh.desicrics.model.KeyStats
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.PointsRow
+import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.StatLeader
 import com.harsh.desicrics.model.Tournament
 import com.harsh.desicrics.model.TournamentDetails
@@ -100,6 +101,7 @@ import com.harsh.desicrics.ui.home.HomeMatchCard
 import com.harsh.desicrics.ui.match.OptionsSheet
 import com.harsh.desicrics.ui.match.SheetOption
 import com.harsh.desicrics.ui.share.ShareStudio
+import com.harsh.desicrics.tournament.TournamentEngine
 import com.harsh.desicrics.ui.share.tournamentShareContents
 import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.stats.mvpText
@@ -395,7 +397,7 @@ internal fun TournamentContent(
                 TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam, entry.withdrawTeam)
                 TournamentTab.PLAYERS -> Players(state, onSheet, entry, onOpenPlayer)
                 TournamentTab.STATS -> {
-                    details.playerOfTournament?.let { best -> PlayerOfTournament(best, onOpenPlayer) }
+                    details.playerOfTournament?.let { best -> PlayerOfTournament(best, decided = details.championId != null, onOpenPlayer) }
                     Stats(details.keyStats, onOpenPlayer)
                     ActionTile(DesiIcons.Leaderboard, stringResource(Res.string.tournament_leaderboard), onLeaderboard, Modifier.fillMaxWidth())
                 }
@@ -404,9 +406,9 @@ internal fun TournamentContent(
     }
 }
 
-/** The tournament's best player by MVP points, as a highlighted card. */
+/** The tournament's best player by MVP points, as a highlighted card: player of the tournament once it's decided, until then the leader so far. */
 @Composable
-private fun PlayerOfTournament(best: StatLeader, onOpenPlayer: (String) -> Unit) {
+private fun PlayerOfTournament(best: StatLeader, decided: Boolean, onOpenPlayer: (String) -> Unit) {
     val colors = DesiTheme.colors
     Row(
         Modifier.fillMaxWidth().clip(DesiTheme.radius.md).background(colors.brandSoft)
@@ -417,7 +419,8 @@ private fun PlayerOfTournament(best: StatLeader, onOpenPlayer: (String) -> Unit)
     ) {
         IconTile(DesiIcons.Star, size = 48.dp, tint = colors.onBrand, container = colors.brand)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(Res.string.tournament_player_of_tournament_title).uppercase(), style = DesiTheme.type.label, color = colors.brand)
+            val title = if (decided) Res.string.tournament_player_of_tournament_title else Res.string.tournament_mvp_leader_title
+            Text(stringResource(title).uppercase(), style = DesiTheme.type.label, color = colors.brand)
             Text(best.name, style = DesiTheme.type.titleMd, color = colors.ink)
             if (best.team.isNotBlank()) Text(best.team, style = DesiTheme.type.caption, color = colors.muted)
         }
@@ -445,11 +448,24 @@ private fun ColumnScope.Fixtures(
         TonalButton(stringResource(Res.string.tournament_add_fixture), onClick = onAdd, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Add)
     }
     if (details.fixtures.isEmpty()) EmptyState(DesiIcons.Calendar, stringResource(Res.string.tournament_no_fixtures))
-    // Latest round first: that's what's being played.
-    for ((_, round) in details.fixtures.groupBy { it.fixture!!.round }.toSortedMap(compareByDescending { it })) {
-        SectionHeader(stageText(round.first().fixture!!), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Calendar)
-        round.forEach { match ->
+    // Top seeds who skip the first round, listed with it so their captains know they're still in.
+    val byes = TournamentEngine.byes(t)
+    for (section in fixtureSections(details.fixtures)) {
+        SectionHeader(fixtureSectionText(section.first().fixture!!, t.groups), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Calendar)
+        section.forEach { match ->
             HomeMatchCard(match, isMine = false, onClick = { onOpenMatch(match.id) })
+            // A tie, no result or call-off in a knockout: say who went through, and why.
+            TournamentEngine.throughOnSeed(t, match)?.let { team ->
+                val final = match.fixture?.stage == Stage.FINAL
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
+                    Icon(painterResource(DesiIcons.Info), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
+                    Text(
+                        stringResource(if (final) Res.string.fixture_champion_on_seed else Res.string.fixture_through_on_seed, team.name),
+                        style = DesiTheme.type.caption,
+                        color = DesiTheme.colors.muted,
+                    )
+                }
+            }
             if (match.status == MatchStatus.SCHEDULED) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
                     Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
@@ -465,6 +481,15 @@ private fun ColumnScope.Fixtures(
                         }
                     }
                 }
+            }
+        }
+        if (byes.isNotEmpty() && section.first().fixture!!.round == 1) {
+            ListCard {
+                ListRow(
+                    title = stringResource(Res.string.tournament_byes_title),
+                    subtitle = byes.joinToString { it.name },
+                    leading = { IconTile(DesiIcons.Forward) },
+                )
             }
         }
     }

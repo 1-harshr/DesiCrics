@@ -9,6 +9,8 @@ import com.harsh.desicrics.api.HandoverCode
 import com.harsh.desicrics.api.SquadRequest
 import com.harsh.desicrics.api.StartFixtureRequest
 import com.harsh.desicrics.api.MatchDetails
+import com.harsh.desicrics.api.TournamentError
+import com.harsh.desicrics.data.api.ApiException
 import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.data.SocialRepository
@@ -79,6 +81,8 @@ sealed interface ScoringError {
     data class Rejected(val error: DeliveryError) : ScoringError
     data object SaveFailed : ScoringError
     data object LoadFailed : ScoringError
+    /** A finished tournament fixture can't be reopened: a fixture its result decided has already started. */
+    data object NextRoundStarted : ScoringError
 }
 
 /**
@@ -549,7 +553,8 @@ class MatchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(saving = false, reconciling = true, error = ScoringError.SaveFailed) }
+                val error = if (e is ApiException && e.message == TournamentError.NEXT_ROUND_STARTED.message) ScoringError.NextRoundStarted else ScoringError.SaveFailed
+                _state.update { it.copy(saving = false, reconciling = true, error = error) }
                 refreshes.update { it + 1 }
             }
         }

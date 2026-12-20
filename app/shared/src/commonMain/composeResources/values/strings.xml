@@ -827,6 +827,7 @@
     <string name="tournament_groups_fewer">Fewer groups</string>
     <string name="tournament_groups_more">More groups</string>
     <string name="tournament_advance">Teams through to the playoffs</string>
+    <string name="tournament_advance_per_group">Teams through from each group</string>
     <string name="tournament_advance_none">None</string>
     <string name="entry_title">Who can enter</string>
     <string name="entry_teams">Teams</string>
@@ -964,6 +965,11 @@
     <string name="tournament_organisers">Organisers: %1$s</string>
     <string name="stage_league">League</string>
     <string name="stage_round">Round %1$d</string>
+    <string name="fixtures_matchday">Matchday %1$d</string>
+    <string name="tournament_byes_title">Bye to the next round</string>
+    <string name="fixture_through_on_seed">Through as the higher seed: %1$s</string>
+    <string name="fixture_champion_on_seed">Champions as the higher seed: %1$s</string>
+    <string name="fixtures_group_matchday">Group %1$s · Matchday %2$d</string>
     <string name="stage_quarterfinal">Quarter-final</string>
     <string name="stage_semifinal">Semi-final</string>
     <string name="stage_final">Final</string>
@@ -1236,6 +1242,7 @@
     <string name="tournament_eyebrow">Tournament</string>
     <string name="tournament_stat_played">Played</string>
     <string name="tournament_player_of_tournament_title">Player of the tournament</string>
+    <string name="tournament_mvp_leader_title">MVP leader so far</string>
     <string name="tournament_pending_short">Pending</string>
     <string name="table_qualify">Through to the next round</string>
     <string name="notifications_empty_title">You're all caught up</string>
@@ -1275,6 +1282,7 @@
     <string name="home_error_body">Showing what we had. We'll keep trying in the background.</string>
     <string name="match_offline_title">Can't reach the server</string>
     <string name="scoring_error_save_title">That ball didn't save</string>
+    <string name="scoring_error_next_round_started">The next round has already started, so this result can't change.</string>
     <string name="scoring_error_rejected_title">Can't record that</string>
     <string name="feed_everyone">Everyone</string>
     <string name="feed_status_all">All</string>
@@ -1310,6 +1318,8 @@
     <string name="end_walkover_hint">One team didn't turn up</string>
     <string name="end_called_off">Called off</string>
     <string name="end_called_off_hint">Nobody wins; a point each in a league</string>
+    <string name="end_called_off_hint_knockout">Nobody wins; the higher seed goes through</string>
+    <string name="end_knockout_seed_note">This is a knockout, so with no winner the higher seed goes through.</string>
     <string name="end_why">Why did it stop?</string>
     <string name="end_who_conceded">Who conceded?</string>
     <string name="end_who_turned_up">Who turned up?</string>

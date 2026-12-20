@@ -142,6 +142,7 @@ private class DemoSeed(private val database: Database, private val forUids: List
         matches.listen(Notifier(socialStore, LoggingPushSender, time))
         matches.listen(StatsProjector(statsStore, matchStore))
         matches.listen(tournaments)
+        matches.guardReopen(tournaments::checkReopen)
     }
 
     /** Skills by profile ID; guests get theirs made up per match player. */

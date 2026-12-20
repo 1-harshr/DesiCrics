@@ -72,6 +72,8 @@ internal fun EndMatchSheet(
     var reason by rememberSaveable { mutableStateOf<AbandonReason?>(null) }
     // For a concession the scorer picks who gave up; for a walkover, who turned up. Either way it's stored as the winner.
     var picked by rememberSaveable { mutableStateOf<TeamSide?>(null) }
+    // In a knockout nobody shares points: a match without a winner sends the higher seed through.
+    val knockout = match.fixture?.stage?.isKnockout == true
     DesiSheet(
         stringResource(if (beforeStart) Res.string.end_title_before else Res.string.end_title),
         onDismiss,
@@ -80,7 +82,13 @@ internal fun EndMatchSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
             OptionCard(
                 title = stringResource(if (beforeStart) Res.string.end_called_off else Res.string.end_no_result),
-                description = stringResource(if (beforeStart) Res.string.end_called_off_hint else Res.string.end_no_result_hint),
+                description = stringResource(
+                    when {
+                        !beforeStart -> Res.string.end_no_result_hint
+                        knockout -> Res.string.end_called_off_hint_knockout
+                        else -> Res.string.end_called_off_hint
+                    },
+                ),
                 icon = if (beforeStart) DesiIcons.CalledOff else DesiIcons.Rain,
                 selected = ending == MatchEnding.ABANDONED,
                 onClick = { ending = MatchEnding.ABANDONED; picked = null },
@@ -103,6 +111,7 @@ internal fun EndMatchSheet(
                         ChoiceRow(stringResource(option.label), option == reason, divider = index > 0, leading = { IconTile(option.icon, size = 36.dp) }) { reason = option }
                     }
                 }
+                if (knockout) Text(stringResource(Res.string.end_knockout_seed_note), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
             }
             null -> Unit
             else -> {
@@ -158,7 +167,15 @@ private fun ChoiceRow(title: String, selected: Boolean, divider: Boolean, leadin
  * with a way to put it back on the schedule for whoever recorded it.
  */
 @Composable
-internal fun EndedBeforePlay(match: Match, result: MatchResult, canUndo: Boolean, onUndo: () -> Unit, onBack: () -> Unit) {
+internal fun EndedBeforePlay(
+    match: Match,
+    result: MatchResult,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
+    onBack: () -> Unit,
+    error: ScoringError? = null,
+    onDismissError: () -> Unit = {},
+) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -171,6 +188,8 @@ internal fun EndedBeforePlay(match: Match, result: MatchResult, canUndo: Boolean
                 color = colors.muted,
             )
             if (canUndo) GhostButton(stringResource(Res.string.end_reopen_fixture), onUndo, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
+            // Putting it back is refused once the next round it made has started.
+            error?.let { ScoringErrorBanner(it, onDismissError) }
         }
     }
 }
