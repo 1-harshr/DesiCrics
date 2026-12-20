@@ -45,19 +45,35 @@ import com.harsh.desicrics.designsystem.component.PadKey
 import com.harsh.desicrics.designsystem.component.PadKeyStyle
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.RunPad
+import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchRules
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.resources.Res
+import com.harsh.desicrics.resources.share_result_action
+import com.harsh.desicrics.resources.simple_share_result_text
+import com.harsh.desicrics.resources.simple_done
+import com.harsh.desicrics.resources.match_must_retire
+import com.harsh.desicrics.resources.scoring_retire_not_out_hint
+import com.harsh.desicrics.resources.scoring_retire_not_out
+import com.harsh.desicrics.resources.scoring_over_limit_reached
+import com.harsh.desicrics.resources.scoring_bowled_last_over
+import com.harsh.desicrics.resources.simple_change_batter_hint
+import com.harsh.desicrics.resources.simple_change_batter
+import com.harsh.desicrics.resources.scoring_swap_ends_hint
+import com.harsh.desicrics.resources.scoring_swap_ends
+import com.harsh.desicrics.resources.scoring_change_bowler
 import com.harsh.desicrics.resources.common_back
 import com.harsh.desicrics.resources.common_cancel
+import com.harsh.desicrics.resources.common_joined
 import com.harsh.desicrics.resources.error_connection_body
 import com.harsh.desicrics.resources.error_match_missing_title
 import com.harsh.desicrics.resources.error_match_title
@@ -100,9 +116,14 @@ import com.harsh.desicrics.resources.scoring_key_wide_description
 import com.harsh.desicrics.resources.scoring_key_no_ball_description
 import com.harsh.desicrics.resources.scoring_key_out_description
 import com.harsh.desicrics.resources.simple_this_over
+import com.harsh.desicrics.resources.undo_event
+import com.harsh.desicrics.scoring.BatterCard
+import com.harsh.desicrics.scoring.BowlerCard
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
 import com.harsh.desicrics.scoring.ScoringEngine
+import com.harsh.desicrics.scoring.DeliveryError
+import com.harsh.desicrics.scoring.bowlerRuleBreak
 import com.harsh.desicrics.scoring.dismissalRuleBreak
 import com.harsh.desicrics.model.RuleMode
 import com.harsh.desicrics.ui.match.MatchUiState
@@ -110,7 +131,9 @@ import com.harsh.desicrics.ui.match.MatchViewModel
 import com.harsh.desicrics.ui.match.ScoringError
 import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
+import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.text.ballFor
+import com.harsh.desicrics.ui.text.commentaryText
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
 import org.jetbrains.compose.resources.painterResource
@@ -127,6 +150,13 @@ internal fun SimpleMatchScreen(
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     LightStatusBarIcons()
+    val shareText = rememberShareText()
+    val shareMessage = ui.state?.let { state ->
+        state.result?.let { result ->
+            val match = state.match
+            stringResource(Res.string.simple_share_result_text, stringResource(Res.string.match_title, match.teamA.name, match.teamB.name), resultText(match, result), viewModel.shareLink)
+        }
+    }
     SimpleMatchContent(
         ui,
         SimpleMatchActions(
@@ -134,6 +164,9 @@ internal fun SimpleMatchScreen(
             onStriker = viewModel::selectStriker,
             onNonStriker = viewModel::selectNonStriker,
             onBowler = viewModel::selectBowler,
+            onReplaceBowler = viewModel::replaceBowler,
+            onSwapEnds = viewModel::swapEnds,
+            onRetire = { viewModel.retire(it, out = false) },
             onRuns = { viewModel.recordRuns(it) },
             onExtra = { viewModel.recordExtra(it, 0) },
             onWicket = { kind, out -> viewModel.recordWicket(kind, out, fielderId = null) },
@@ -142,6 +175,7 @@ internal fun SimpleMatchScreen(
             onRetry = viewModel::retry,
             onRecordPending = viewModel::recordPendingBall,
             onDropPending = viewModel::dropPendingBall,
+            onShare = { shareMessage?.let(shareText) },
         ),
     )
 }
@@ -152,6 +186,11 @@ internal class SimpleMatchActions(
     val onStriker: (playerId: String) -> Unit,
     val onNonStriker: (playerId: String) -> Unit,
     val onBowler: (playerId: String) -> Unit,
+    /** Someone else bowls from here on; a bowler not yet carried by a ball is just picked again. */
+    val onReplaceBowler: (playerId: String) -> Unit,
+    val onSwapEnds: () -> Unit,
+    /** Retired not out, for a batter the match's rules send off at a score. */
+    val onRetire: (playerId: String) -> Unit,
     val onRuns: (Int) -> Unit,
     /** A wide or no-ball with nothing else run. */
     val onExtra: (ExtraType) -> Unit,
@@ -161,9 +200,19 @@ internal class SimpleMatchActions(
     val onRetry: () -> Unit,
     val onRecordPending: () -> Unit,
     val onDropPending: () -> Unit,
+    /** Sends the result and a link to the scorecard. */
+    val onShare: () -> Unit,
 )
 
-private enum class Pick { STRIKER, NON_STRIKER, BOWLER }
+private enum class Pick { STRIKER, NON_STRIKER, BOWLER, REPLACE_BOWLER }
+
+/** What the scorer can do with a batter at the crease. */
+private enum class BatterOption { CHANGE, SWAP_ENDS, RETIRE }
+
+/** Batters on the run limit who haven't retired yet; once they come back, the limit doesn't apply again. */
+private fun InningsState.mustRetire(rules: MatchRules): Set<String> =
+    if (rules.retireAtMode == RuleMode.OFF) emptySet()
+    else batters.filter { it.runs >= rules.retireAtRuns && it.retiredAtWickets == null }.map { it.player.id }.toSet()
 
 /** The ways out Simple mode offers; the rarer ones stay in Full mode. */
 private val SimpleDismissals = listOf(
@@ -197,6 +246,18 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
     val innings = state.current
     var picking by remember { mutableStateOf<Pick?>(null) }
     var wicket by remember { mutableStateOf(false) }
+    // The batter whose row was tapped, for what can be done with them.
+    var batterOptions by remember { mutableStateOf<Pick?>(null) }
+    val mustRetire = innings.mustRetire(state.match.rules)
+    fun optionsFor(pick: Pick): List<BatterOption> = buildList {
+        if (!ui.canEdit) return@buildList
+        // Only a pick no ball has carried yet can be changed; after that it's on the scorecard.
+        val held = if (pick == Pick.STRIKER) innings.strikerId else innings.nonStrikerId
+        if (held == null) add(BatterOption.CHANGE)
+        if (ui.canSwapEnds) add(BatterOption.SWAP_ENDS)
+        // Simple mode has no retirements otherwise, but a match whose rules send a batter off at a score needs it.
+        if ((if (pick == Pick.STRIKER) ui.strikerId else ui.nonStrikerId) in mustRetire) add(BatterOption.RETIRE)
+    }
     val scoring = ui.isScorer && !state.isComplete
     // The pick the scorer has to make before the next ball. It opens by itself once per gap.
     val needed = when {
@@ -215,34 +276,91 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         }
     }
 
+    // Undo names the ball and asks first, so one stray tap can't take back a wicket or reopen a finished match.
+    var undoSeq by remember { mutableStateOf<Int?>(null) }
+    val askUndo = { undoSeq = ui.nextSeq }
+
     Header(state, actions.onBack)
     Column(
         Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(DesiTheme.space.screen),
         verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
     ) {
-        if (!state.isComplete) Crease(ui, innings, onPick = { pick -> picking = pick.takeIf { ui.canEdit } })
+        if (!state.isComplete) {
+            Crease(
+                ui,
+                innings,
+                state.match.rules,
+                onPick = { pick -> picking = pick.takeIf { ui.canEdit } },
+                onOpen = { pick ->
+                    when (pick) {
+                        Pick.STRIKER, Pick.NON_STRIKER -> batterOptions = pick
+                        else -> picking = Pick.REPLACE_BOWLER
+                    }
+                },
+                canOpen = { pick -> if (pick == Pick.BOWLER) ui.canEdit else optionsFor(pick).isNotEmpty() },
+            )
+        }
         if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+        if (state.isComplete) {
+            state.innings.forEach { InningsSummary(it) }
+            PrimaryButton(stringResource(Res.string.simple_done), onClick = actions.onBack, modifier = Modifier.fillMaxWidth())
+            TonalButton(stringResource(Res.string.share_result_action), onClick = actions.onShare, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Share)
+        }
         if (state.isComplete && ui.canUndo) {
-            GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = actions.onUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
+            GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
         }
     }
-    if (scoring) Pad(ui, actions, onOut = { wicket = true })
+    if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
 
     picking?.let { pick ->
         val players = when (pick) {
             Pick.STRIKER -> innings.canComeIn.filter { it.id != ui.nonStrikerId }
             Pick.NON_STRIKER -> innings.canComeIn.filter { it.id != ui.strikerId }
-            Pick.BOWLER -> innings.bowlingTeam.players
+            // Bowlers an enforced rule rules out aren't offered, as in Full mode.
+            Pick.BOWLER, Pick.REPLACE_BOWLER -> innings.bowlingTeam.players.filter {
+                state.bowlerRuleBreak(it.id)?.mode != RuleMode.ENFORCE && (pick == Pick.BOWLER || it.id != ui.bowlerId)
+            }
         }
-        PlayerSheet(pick, players, onPick = {
+        val bowledLast = stringResource(Res.string.scoring_bowled_last_over)
+        val allBowled = stringResource(Res.string.scoring_over_limit_reached)
+        // A warned rule just says why next to their name.
+        val notes = if (pick == Pick.BOWLER || pick == Pick.REPLACE_BOWLER) {
+            players.mapNotNull { player ->
+                when {
+                    state.bowlerRuleBreak(player.id)?.error == DeliveryError.BOWLER_OVER_LIMIT -> player.id to allBowled
+                    player.id == innings.previousOverBowlerId -> player.id to bowledLast
+                    else -> null
+                }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
+        PlayerSheet(pick, players, notes, onPick = {
             when (pick) {
                 Pick.STRIKER -> actions.onStriker(it.id)
                 Pick.NON_STRIKER -> actions.onNonStriker(it.id)
                 Pick.BOWLER -> actions.onBowler(it.id)
+                Pick.REPLACE_BOWLER -> actions.onReplaceBowler(it.id)
             }
             picking = null
         }, onDismiss = { picking = null })
+    }
+    batterOptions?.let { pick ->
+        val player = innings.battingTeam.players.firstOrNull { it.id == if (pick == Pick.STRIKER) ui.strikerId else ui.nonStrikerId }
+        val options = optionsFor(pick)
+        if (player == null || options.isEmpty()) {
+            batterOptions = null
+            return@let
+        }
+        OptionsSheet(player.name, options, onPick = { option ->
+            batterOptions = null
+            when (option) {
+                BatterOption.CHANGE -> picking = pick
+                BatterOption.SWAP_ENDS -> actions.onSwapEnds()
+                BatterOption.RETIRE -> actions.onRetire(player.id)
+            }
+        }, onDismiss = { batterOptions = null })
     }
     if (wicket) {
         val batting = innings.battingTeam.players
@@ -257,6 +375,21 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
                 wicket = false
             }, onDismiss = { wicket = false })
         }
+    }
+    if (undoSeq == ui.nextSeq && ui.canUndo) {
+        val ball = state.innings.flatMap { it.overs }.flatMap { it.balls }.lastOrNull { it.delivery.seq == ui.nextSeq - 1 }
+        AlertDialog(
+            onDismissRequest = { undoSeq = null },
+            title = { Text(stringResource(Res.string.scoring_key_undo)) },
+            text = { Text(ball?.let { stringResource(Res.string.common_joined, it.ballNumber, commentaryText(it)) } ?: stringResource(Res.string.undo_event)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    undoSeq = null
+                    actions.onUndo()
+                }) { Text(stringResource(Res.string.scoring_key_undo)) }
+            },
+            dismissButton = { TextButton(onClick = { undoSeq = null }) { Text(stringResource(Res.string.common_cancel)) } },
+        )
     }
     ui.pendingBall?.let { pending ->
         AlertDialog(
@@ -329,30 +462,34 @@ private fun Header(state: MatchState, onBack: () -> Unit) {
 
 /** Both batters and the bowler, with a Pick button where someone's needed, then this over. */
 @Composable
-private fun Crease(ui: MatchUiState, innings: InningsState, onPick: (Pick) -> Unit) {
+private fun Crease(ui: MatchUiState, innings: InningsState, rules: MatchRules, onPick: (Pick) -> Unit, onOpen: (Pick) -> Unit, canOpen: (Pick) -> Boolean) {
     val batting = stringResource(Res.string.simple_batting)
+    val mustRetire = innings.mustRetire(rules)
     fun batter(id: String?) = innings.batters.firstOrNull { it.player.id == id }
     ListCard {
         listOf(Pick.STRIKER to ui.strikerId, Pick.NON_STRIKER to ui.nonStrikerId).forEach { (pick, id) ->
             // A last batter on their own leaves the other end empty, and that's not a gap to fill.
             if (pick == Pick.NON_STRIKER && id == null && ui.battingAlone) return@forEach
             val card = batter(id)
+            // A batter just picked has no card until they face a ball, but is in already.
+            val name = card?.player?.name ?: innings.battingTeam.players.firstOrNull { it.id == id }?.name
             Slot(
-                name = card?.player?.name,
-                role = batting,
+                name = name,
+                role = if (id in mustRetire) stringResource(Res.string.match_must_retire, rules.retireAtRuns) else batting,
                 figures = card?.let { stringResource(Res.string.simple_batter_figures, it.runs, it.balls) },
                 onStrike = pick == Pick.STRIKER,
                 divider = pick != Pick.STRIKER,
-                onPick = { onPick(pick) }.takeIf { ui.isScorer },
+                onClick = slotClick(filled = name != null, pick, ui.isScorer, onPick, onOpen, canOpen),
             )
         }
         val bowler = innings.bowlers.firstOrNull { it.player.id == ui.bowlerId }
+        val bowlerName = bowler?.player?.name ?: innings.bowlingTeam.players.firstOrNull { it.id == ui.bowlerId }?.name
         Slot(
-            name = bowler?.player?.name ?: innings.bowlingTeam.players.firstOrNull { it.id == ui.bowlerId }?.name,
+            name = bowlerName,
             role = stringResource(Res.string.simple_bowling),
             figures = bowler?.let { stringResource(Res.string.simple_bowler_figures, it.wickets, it.runs, it.oversText) },
             divider = true,
-            onPick = { onPick(Pick.BOWLER) }.takeIf { ui.isScorer },
+            onClick = slotClick(filled = bowlerName != null, Pick.BOWLER, ui.isScorer, onPick, onOpen, canOpen),
         )
     }
     val thisOver = innings.thisOver(ui.bowlerId)
@@ -364,11 +501,20 @@ private fun Crease(ui: MatchUiState, innings: InningsState, onPick: (Pick) -> Un
     }
 }
 
+/** An empty row picks someone; a filled one opens what can be changed, when there's anything. */
+private fun slotClick(filled: Boolean, pick: Pick, isScorer: Boolean, onPick: (Pick) -> Unit, onOpen: (Pick) -> Unit, canOpen: (Pick) -> Boolean): (() -> Unit)? =
+    when {
+        !filled -> if (isScorer) ({ onPick(pick) }) else null
+        canOpen(pick) -> ({ onOpen(pick) })
+        else -> null
+    }
+
+/** A batter or bowler, or Pick where nobody is in yet. [onClick] picks someone, or for a filled row, opens what can be changed. */
 @Composable
-private fun Slot(name: String?, role: String, figures: String?, divider: Boolean, onPick: (() -> Unit)?, onStrike: Boolean = false) {
+private fun Slot(name: String?, role: String, figures: String?, divider: Boolean, onClick: (() -> Unit)?, onStrike: Boolean = false) {
     val colors = DesiTheme.colors
     if (name == null) {
-        ListRow(stringResource(Res.string.simple_pick), subtitle = role, divider = divider, titleColor = colors.brand, onClick = onPick)
+        ListRow(stringResource(Res.string.simple_pick), subtitle = role, divider = divider, titleColor = colors.brand, onClick = onClick)
         return
     }
     ListRow(
@@ -377,12 +523,13 @@ private fun Slot(name: String?, role: String, figures: String?, divider: Boolean
         titleDescription = if (onStrike) stringResource(Res.string.simple_on_strike_description, name) else null,
         divider = divider,
         trailing = { if (figures != null) Text(figures, style = DesiTheme.type.data, color = colors.ink) },
+        onClick = onClick,
     )
 }
 
 /** The keys most games need: runs, wide, no-ball, out and undo. */
 @Composable
-private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit) {
+private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit, onUndo: () -> Unit) {
     val colors = DesiTheme.colors
     val canScore = ui.canScore
     val keys = listOf(
@@ -416,7 +563,7 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
                     "wd" -> actions.onExtra(ExtraType.WIDE)
                     "nb" -> actions.onExtra(ExtraType.NO_BALL)
                     "out" -> onOut()
-                    "undo" -> actions.onUndo()
+                    "undo" -> onUndo()
                     else -> actions.onRuns(key.id.toInt())
                 }
             })
@@ -425,16 +572,71 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
 }
 
 @Composable
-private fun PlayerSheet(pick: Pick, players: List<Player>, onPick: (Player) -> Unit, onDismiss: () -> Unit) {
+private fun PlayerSheet(pick: Pick, players: List<Player>, notes: Map<String, String>, onPick: (Player) -> Unit, onDismiss: () -> Unit) {
     val title = when (pick) {
         Pick.STRIKER -> Res.string.scoring_pick_striker
         Pick.NON_STRIKER -> Res.string.scoring_pick_non_striker
         Pick.BOWLER -> Res.string.scoring_pick_bowler
+        Pick.REPLACE_BOWLER -> Res.string.scoring_change_bowler
     }
     DesiSheet(stringResource(title), onDismiss) {
         ListCard {
             players.forEachIndexed { index, player ->
-                ListRow(player.name, divider = index > 0, onClick = { onPick(player) })
+                ListRow(player.name, subtitle = notes[player.id], divider = index > 0, onClick = { onPick(player) })
+            }
+        }
+    }
+}
+
+/** Who made the most runs, fewest balls breaking a tie, leaving out anyone who didn't face a ball. */
+internal fun InningsState.topBatters(count: Int = 3): List<BatterCard> =
+    batters.filter { it.balls > 0 || it.runs > 0 }.sortedWith(compareByDescending<BatterCard> { it.runs }.thenBy { it.balls }).take(count)
+
+/** Who took the most wickets, fewest runs breaking a tie. */
+internal fun InningsState.topBowlers(count: Int = 2): List<BowlerCard> =
+    bowlers.filter { it.legalBalls > 0 || it.runs > 0 }.sortedWith(compareByDescending<BowlerCard> { it.wickets }.thenBy { it.runs }).take(count)
+
+/** A finished innings in short: the score, its top batters, and the bowlers who did best against them. */
+@Composable
+private fun InningsSummary(innings: InningsState) {
+    val batters = innings.topBatters()
+    val bowlers = innings.topBowlers()
+    Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
+        Text(
+            stringResource(Res.string.match_first_innings_score, innings.battingTeam.name, innings.scoreText, innings.oversText).uppercase(),
+            style = DesiTheme.type.label,
+            color = DesiTheme.colors.muted,
+        )
+        if (batters.isEmpty() && bowlers.isEmpty()) return@Column
+        val batting = stringResource(Res.string.simple_batting)
+        val bowling = stringResource(Res.string.simple_bowling)
+        ListCard {
+            batters.forEachIndexed { index, card ->
+                SummaryRow(card.player.name, batting, stringResource(Res.string.simple_batter_figures, card.runs, card.balls), divider = index > 0)
+            }
+            bowlers.forEachIndexed { index, card ->
+                SummaryRow(card.player.name, bowling, stringResource(Res.string.simple_bowler_figures, card.wickets, card.runs, card.oversText), divider = index > 0 || batters.isNotEmpty())
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(name: String, role: String, figures: String, divider: Boolean) =
+    ListRow(name, subtitle = role, divider = divider, trailing = { Text(figures, style = DesiTheme.type.data, color = DesiTheme.colors.ink) })
+
+/** What can be done with a batter, each with a line on what it means. */
+@Composable
+private fun OptionsSheet(title: String, options: List<BatterOption>, onPick: (BatterOption) -> Unit, onDismiss: () -> Unit) {
+    DesiSheet(title, onDismiss) {
+        ListCard {
+            options.forEachIndexed { index, option ->
+                val (label, hint) = when (option) {
+                    BatterOption.CHANGE -> Res.string.simple_change_batter to Res.string.simple_change_batter_hint
+                    BatterOption.SWAP_ENDS -> Res.string.scoring_swap_ends to Res.string.scoring_swap_ends_hint
+                    BatterOption.RETIRE -> Res.string.scoring_retire_not_out to Res.string.scoring_retire_not_out_hint
+                }
+                ListRow(stringResource(label), subtitle = stringResource(hint), divider = index > 0, onClick = { onPick(option) })
             }
         }
     }
@@ -482,7 +684,7 @@ internal fun simplePreviewUi(runs: List<Int> = listOf(1, 4, 0, 6, 1)): MatchUiSt
     )
 }
 
-internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {})
+internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
 
 @Preview
 @Composable
