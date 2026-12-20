@@ -2,13 +2,15 @@ package com.harsh.desicrics.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.model.TodayFeed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +34,7 @@ data class TakeOverState(val saving: Boolean = false, val failed: Boolean = fals
 
 class HomeViewModel(
     private val matchRepository: MatchRepository,
-    authRepository: AuthRepository,
+    val currentUid: String?,
 ) : ViewModel() {
 
     private val _takeOver = MutableStateFlow(TakeOverState())
@@ -59,8 +61,6 @@ class HomeViewModel(
         _takeOver.value = TakeOverState()
     }
 
-    val currentUid: String? = authRepository.currentUser?.uid
-
     /** Feeds fetched by a pull to refresh, between the regular polls. */
     private val refreshed = MutableSharedFlow<Result<TodayFeed>>()
     private val refreshing = MutableStateFlow(false)
@@ -78,14 +78,23 @@ class HomeViewModel(
         }
     }
 
-    val state: StateFlow<HomeUiState> = merge(matchRepository.observeFeed(), refreshed)
-        // Keep showing the last feed we got if a later refresh fails.
-        .scan(HomeUiState()) { previous, result ->
-            result.fold(
-                onSuccess = { HomeUiState(loading = false, feed = it) },
-                onFailure = { previous.copy(loading = false, loadFailed = true) },
-            )
-        }
+    /** The feed on screen, kept while nobody watches so coming back to Home doesn't start empty. */
+    private var latest = HomeUiState()
+
+    val state: StateFlow<HomeUiState> = flow {
+        // Each restart (after more than 5 s away) carries on from the feed already shown.
+        emitAll(
+            merge(matchRepository.observeFeed(), refreshed)
+                // Keep showing the last feed we got if a later refresh fails.
+                .scan(latest) { previous, result ->
+                    result.fold(
+                        onSuccess = { HomeUiState(loading = false, feed = it) },
+                        onFailure = { previous.copy(loading = false, loadFailed = true) },
+                    )
+                }
+                .onEach { latest = it },
+        )
+    }
         .combine(refreshing) { state, pulling -> state.copy(refreshing = pulling) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 }

@@ -274,6 +274,7 @@ fun AppNavigation(
                     onBack = back,
                     onOpenTeam = { backStack.add(TeamRoute(it)) },
                     onOpenTournament = { backStack.add(TournamentRoute(it)) },
+                    onFind = { backStack.add(SearchRoute) },
                 )
             }
             entry<PlayerRoute> { route ->
