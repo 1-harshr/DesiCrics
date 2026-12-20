@@ -2,7 +2,6 @@ package com.harsh.desicrics.ui.text
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
-import kotlinx.datetime.number
 import com.harsh.desicrics.util.nowMillis
 import com.harsh.desicrics.resources.*
 import androidx.compose.runtime.Composable
@@ -10,28 +9,36 @@ import androidx.compose.runtime.Composable
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.format
-import kotlinx.datetime.format.char
 import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
-/** "23/11 16:30" in the phone's time zone: numbers only, so it reads the same in any language. */
-private val DayAndTime = LocalDateTime.Format {
-    day()
-    char('/')
-    monthNumber()
-    char(' ')
-    hour()
-    char(':')
-    minute()
+/** A clock time on a 12-hour dial: 16:05 is hour 4, minute "05", pm. */
+data class ClockTime(val hour: Int, val minute: String, val pm: Boolean)
+
+/** [hour] (0-23) and [minute] as people read a clock: midnight is 12 am, noon is 12 pm. */
+fun clockTime(hour: Int, minute: Int): ClockTime =
+    ClockTime(hour = (hour % 12).let { if (it == 0) 12 else it }, minute = minute.toString().padStart(2, '0'), pm = hour >= 12)
+
+/** "4:30 pm". */
+@Composable
+private fun clockLabel(local: LocalDateTime): String {
+    val clock = clockTime(local.hour, local.minute)
+    return stringResource(if (clock.pm) Res.string.time_clock_pm else Res.string.time_clock_am, clock.hour, clock.minute)
 }
 
+/**
+ * The one way the app writes a moment: "5 Dec, 4:30 pm" in the phone's time zone, with the year when it
+ * isn't this year ("5 Dec 2027, 4:30 pm"). Used for fixtures, deadlines and anything older than "Yesterday".
+ */
 @OptIn(ExperimentalTime::class)
-fun formatDayAndTime(epochMillis: Long): String =
-    Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).format(DayAndTime)
+@Composable
+fun dayAndTime(epochMillis: Long, now: Long = nowMillis()): String {
+    val local = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return stringResource(Res.string.time_date_time, dateLabel(epochMillis, now), clockLabel(local))
+}
 
 /**
  * A moment from a date picker's day (Material 3 gives UTC midnight) and a clock time, both meant in the
@@ -54,22 +61,9 @@ fun pickerMoment(epochMillis: Long): PickerMoment {
     return PickerMoment(day, local.hour, local.minute)
 }
 
-/** "19 Nov, 9:37" in the phone's time zone, for a moment read alongside "12 min ago". */
-@OptIn(ExperimentalTime::class)
-@Composable
-fun dayMonthAndTime(epochMillis: Long): String {
-    val local = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
-    return stringResource(
-        Res.string.time_day_month_time,
-        local.day,
-        stringArrayResource(Res.array.poster_months)[local.month.number - 1],
-        "${local.hour}:${local.minute.toString().padStart(2, '0')}",
-    )
-}
-
 /**
  * When something happened, the way people say it: "Just now", "12 min ago", "3 h ago", "Yesterday", and the
- * day and time beyond that ("19 Nov, 9:37"). [now] is passed in so tests and previews stay stable.
+ * day and time beyond that ("19 Nov, 9:37 am"). [now] is passed in so tests and previews stay stable.
  */
 @Composable
 fun relativeTime(epochMillis: Long, now: Long = nowMillis()): String {
@@ -79,11 +73,11 @@ fun relativeTime(epochMillis: Long, now: Long = nowMillis()): String {
         minutes < 60 -> pluralStringResource(Res.plurals.time_minutes_ago, minutes.toInt(), minutes.toInt())
         minutes < 24 * 60 -> pluralStringResource(Res.plurals.time_hours_ago, (minutes / 60).toInt(), (minutes / 60).toInt())
         minutes < 48 * 60 -> stringResource(Res.string.time_yesterday)
-        else -> dayMonthAndTime(epochMillis)
+        else -> dayAndTime(epochMillis, now)
     }
 }
 
-/** The day something happened: "Today", "Yesterday", or "16/11". */
+/** The day something happened: "Today", "Yesterday", or "16 Nov". */
 @OptIn(ExperimentalTime::class)
 @Composable
 fun dayLabel(epochMillis: Long, now: Long = nowMillis()): String {
@@ -93,7 +87,7 @@ fun dayLabel(epochMillis: Long, now: Long = nowMillis()): String {
     return when (today.toEpochDays() - day.toEpochDays()) {
         0L -> stringResource(Res.string.time_today)
         1L -> stringResource(Res.string.time_yesterday)
-        else -> formatDayAndTime(epochMillis).substringBefore(' ')
+        else -> dateLabel(epochMillis, now)
     }
 }
 
