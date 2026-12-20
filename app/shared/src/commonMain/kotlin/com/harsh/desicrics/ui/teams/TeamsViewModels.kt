@@ -77,6 +77,8 @@ class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
 
     /** The screen calls this each time it comes into view, the first time included. */
     fun refresh() {
+        // After a failure, Retry shows a spinner on its button until the answer is back.
+        _state.update { if (it.loadFailed) it.copy(loading = true) else it }
         viewModelScope.launch {
             attempt { repository.myTeams() }.fold(
                 onSuccess = { teams -> _state.update { it.copy(loading = false, teams = teams, loadFailed = false) } },

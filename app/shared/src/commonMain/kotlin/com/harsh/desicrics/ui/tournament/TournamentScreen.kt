@@ -5,6 +5,7 @@ import com.harsh.desicrics.designsystem.component.ErrorState
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -50,7 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -109,7 +111,7 @@ import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.epochMillisAt
 import com.harsh.desicrics.ui.text.pickerMoment
-import com.harsh.desicrics.ui.text.formatDayAndTime
+import com.harsh.desicrics.ui.text.dateLabel
 import com.harsh.desicrics.ui.text.oversText
 import com.harsh.desicrics.util.format2
 import com.harsh.desicrics.util.nowMillis
@@ -138,6 +140,8 @@ internal sealed interface TournamentSheet {
     /** Share the link or a poster. */
     data object Share : TournamentSheet
     data object Posters : TournamentSheet
+    /** Asks before an action that's hard to take back. */
+    data class Confirm(val action: TournamentConfirm) : TournamentSheet
 }
 
 @Composable
@@ -177,7 +181,7 @@ fun TournamentScreen(
         onOpenMatch = onOpenMatch,
         onOpenPlayer = onOpenPlayer,
         onSheet = { sheet = it },
-        onStart = viewModel::start,
+        onStart = { sheet = TournamentSheet.Confirm(TournamentConfirm.Start) },
         onReview = viewModel::review,
         onLeaderboard = onLeaderboard,
         onOpenTeam = onOpenTeam,
@@ -200,7 +204,11 @@ fun TournamentScreen(
     )
     when (val current = sheet) {
         null -> Unit
-        TournamentSheet.EnterTeam -> DesiSheet(stringResource(Res.string.tournament_add_team), close, fullHeight = state.isOrganiser) {
+        TournamentSheet.EnterTeam -> DesiSheet(
+            stringResource(if (state.isOrganiser) Res.string.tournament_add_team else Res.string.tournament_register_team),
+            close,
+            fullHeight = state.isOrganiser,
+        ) {
             var invite by remember { mutableStateOf(false) }
             if (state.isOrganiser) {
                 InviteChoice(invite, onSelect = { invite = it })
@@ -286,6 +294,20 @@ fun TournamentScreen(
         TournamentSheet.Posters -> state.details?.let { details ->
             ShareStudio(remember(details) { tournamentShareContents(details) }, onDismiss = close, title = stringResource(Res.string.poster_studio_title))
         }
+        is TournamentSheet.Confirm -> TournamentConfirmSheet(
+            current.action,
+            state,
+            onConfirm = {
+                when (val action = current.action) {
+                    TournamentConfirm.Start -> viewModel.start(close)
+                    is TournamentConfirm.RemovePlayer -> viewModel.removePlayer(action.entry.player.profileId, close)
+                    is TournamentConfirm.RemoveTeam -> viewModel.review(action.team.teamId, confirm = false, onDone = close)
+                    is TournamentConfirm.WithdrawTeam -> viewModel.withdrawTeam(action.team.teamId, close)
+                    TournamentConfirm.Leave -> viewModel.leave(close)
+                }
+            },
+            onDismiss = close,
+        )
     }
 }
 
@@ -314,12 +336,13 @@ internal fun TournamentContent(
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     if (details == null) {
         DesiScaffold(title = stringResource(Res.string.tournaments_title), onBack = onBack) { padding ->
-            if (state.loading) FullScreenLoading(Modifier.padding(padding))
+            if (state.loading && !state.loadFailed) FullScreenLoading(Modifier.padding(padding))
             else ErrorState(
                 stringResource(Res.string.error_tournament_title),
                 stringResource(Res.string.error_connection_body),
                 Modifier.padding(padding),
                 onRetry = onRetry,
+                retrying = state.loading,
             )
         }
         return
@@ -364,7 +387,7 @@ internal fun TournamentContent(
             }
         }
         if (state.actionFailed) ErrorBanner(stringResource(Res.string.tournament_action_failed))
-        EntryCard(state, entry, onEnterTeam = { onSheet(TournamentSheet.EnterTeam) })
+        EntryCard(state, entry, onEnterTeam = { onSheet(TournamentSheet.EnterTeam) }, onLeave = { onSheet(TournamentSheet.Confirm(TournamentConfirm.Leave)) })
         if (state.auction != null || (state.isOrganiser && !t.started)) AuctionCard(
             state.auction, state.myId, state.isOrganiser, state.auctionSaving, onAuction, onAskAuction,
             canAsk = !t.takesPlayers(nowMillis()) && state.myEntry == null,
@@ -394,7 +417,7 @@ internal fun TournamentContent(
                 TournamentTab.TABLE -> details.tables.forEachIndexed { group, table ->
                     PointsTable(table, if (details.tables.size > 1) group else null, t.advance) { fixtureTeam = it; tab = TournamentTab.FIXTURES }
                 }
-                TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam, entry.withdrawTeam)
+                TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam)
                 TournamentTab.PLAYERS -> Players(state, onSheet, entry, onOpenPlayer)
                 TournamentTab.STATS -> {
                     details.playerOfTournament?.let { best -> PlayerOfTournament(best, decided = details.championId != null, onOpenPlayer) }
@@ -466,15 +489,14 @@ private fun ColumnScope.Fixtures(
                     )
                 }
             }
-            if (match.status == MatchStatus.SCHEDULED) {
+            // The card already shows the time once there is one; this row is for organisers to set it.
+            if (match.status == MatchStatus.SCHEDULED && (isOrganiser || match.scheduledAt == null)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
-                    Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
-                    Text(
-                        match.scheduledAt?.let { formatDayAndTime(it) } ?: stringResource(Res.string.fixture_not_scheduled),
-                        style = DesiTheme.type.caption,
-                        color = DesiTheme.colors.muted,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (match.scheduledAt == null) {
+                        Icon(painterResource(DesiIcons.Clock), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
+                        Text(stringResource(Res.string.fixture_not_scheduled), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (isOrganiser) {
                         TextButton(onClick = { onSchedule(match) }) {
                             Text(stringResource(Res.string.fixture_reschedule), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
@@ -567,7 +589,6 @@ private fun ColumnScope.Teams(
     onStart: () -> Unit,
     onReview: (String, Boolean) -> Unit,
     onOpenTeam: (String) -> Unit,
-    onWithdraw: (String) -> Unit,
 ) {
     val t = state.details?.tournament ?: return
     if (state.isOrganiser && !t.started) {
@@ -597,7 +618,8 @@ private fun ColumnScope.Teams(
                 onReview,
                 divider = index > 0,
                 onClick = { onOpenTeam(team.teamId) },
-                onWithdraw = if (canWithdraw) ({ onWithdraw(team.teamId) }) else null,
+                onWithdraw = if (canWithdraw) ({ onSheet(TournamentSheet.Confirm(TournamentConfirm.WithdrawTeam(team))) }) else null,
+                onRemove = { onSheet(TournamentSheet.Confirm(TournamentConfirm.RemoveTeam(team))) },
             )
         }
     }
@@ -630,6 +652,7 @@ private fun EntryRow(
     divider: Boolean,
     onClick: () -> Unit,
     onWithdraw: (() -> Unit)? = null,
+    onRemove: () -> Unit = {},
 ) {
     val pending = team.status == EntryStatus.PENDING
     val invited = team.status == EntryStatus.INVITED
@@ -653,6 +676,8 @@ private fun EntryRow(
             } else if (invited) {
                 Tag(stringResource(Res.string.entry_invited_tag), tone = TagTone.BRAND, icon = DesiIcons.Mail)
             } else if (onWithdraw != null) {
+                // The caller's own request still says it's waiting for an organiser.
+                if (pending) Tag(stringResource(Res.string.tournament_pending_short), tone = TagTone.WARN, icon = DesiIcons.Clock)
                 TextButton(onClick = onWithdraw) {
                     Text(stringResource(Res.string.entry_withdraw), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                 }
@@ -664,8 +689,8 @@ private fun EntryRow(
                     Text(stringResource(Res.string.tournament_confirm), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
                 }
             } else if (canReview) {
-                // Before the start, organisers can take out a team they confirmed.
-                TextButton(onClick = { onReview(team.teamId, false) }) {
+                // Before the start, organisers can take out a team they confirmed, after a check.
+                TextButton(onClick = onRemove) {
                     Text(stringResource(Res.string.tournament_remove), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                 }
             } else if (pending) {
@@ -726,21 +751,61 @@ private fun AddFixtureSheet(teams: List<TournamentTeam>, onAdd: (String, String)
     }
 }
 
-/** A day and a time for a fixture, in the phone's time zone. */
+/**
+ * A day and a time for a match, in the phone's time zone: the day first, then the time typed in. Past days
+ * can't be picked, and neither can a time today that has gone by. The time is typed rather than dialled, so
+ * scrolling the sheet can't move it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleSheet(scheduledAt: Long?, onSave: (Long?) -> Unit, onDismiss: () -> Unit) {
-    // Start from the fixture's own day and time, so changing just one keeps the other.
+    val today = remember { pickerMoment(nowMillis()).dayUtcMillis }
+    // Start from the match's own day and time, so changing just one keeps the other; a day gone by starts empty.
     val current = scheduledAt?.let(::pickerMoment)
-    val date = rememberDatePickerState(initialSelectedDateMillis = current?.dayUtcMillis)
+    val date = rememberDatePickerState(
+        initialSelectedDateMillis = current?.dayUtcMillis?.takeIf { it >= today },
+        selectableDates = remember(today) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= today
+            }
+        },
+    )
     val time = rememberTimePickerState(initialHour = current?.hour ?: 9, initialMinute = current?.minute ?: 0)
+    var pickingTime by rememberSaveable { mutableStateOf(false) }
+    val day = date.selectedDateMillis
     DesiSheet(stringResource(Res.string.fixture_reschedule), onDismiss) {
-        DatePicker(date, title = null, headline = null, showModeToggle = false)
-        TimePicker(time)
+        if (!pickingTime || day == null) {
+            DatePicker(date, title = null, headline = null, showModeToggle = false)
+            PrimaryButton(
+                stringResource(Res.string.schedule_pick_time),
+                onClick = { pickingTime = true },
+                enabled = day != null,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = DesiIcons.ChevronRight,
+            )
+            return@DesiSheet
+        }
+        ListCard {
+            ListRow(
+                title = stringResource(Res.string.schedule_day),
+                subtitle = dateLabel(epochMillisAt(day, 12, 0)),
+                leading = { IconTile(DesiIcons.Calendar) },
+                trailing = {
+                    TextButton(onClick = { pickingTime = false }) {
+                        Text(stringResource(Res.string.schedule_change_day), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
+                    }
+                },
+                onClick = { pickingTime = false },
+            )
+        }
+        TimeInput(time, Modifier.align(Alignment.CenterHorizontally))
+        val at = epochMillisAt(day, time.hour, time.minute)
+        val gone = at < nowMillis()
+        if (gone) Text(stringResource(Res.string.schedule_time_passed), style = DesiTheme.type.caption, color = DesiTheme.colors.event.wicket)
         PrimaryButton(
             stringResource(Res.string.teams_save_action),
-            onClick = { date.selectedDateMillis?.let { onSave(epochMillisAt(it, time.hour, time.minute)) } },
-            enabled = date.selectedDateMillis != null,
+            onClick = { onSave(at) },
+            enabled = !gone,
             modifier = Modifier.fillMaxWidth(),
         )
     }

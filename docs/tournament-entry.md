@@ -40,6 +40,8 @@ A tournament has two kinds of entry, **teams** and **players**, and each has its
 
 `CONFIRMED`, `PENDING` (asked, waiting for an organiser), `INVITED` (asked by an organiser, waiting to accept) and `WAITLISTED`. Rejected and withdrawn entries are deleted, as rejected ones were before. A team or player can withdraw their own entry until the tournament starts.
 
+The app asks before anything that's hard to undo: withdrawing a team, leaving as a player, an organiser removing a confirmed team or a squad player, and starting the tournament (which also warns when the auction isn't finished, and that no auction can be set up afterwards). A team admin's own pending entry shows the Pending tag, and the top card says it went to the organiser.
+
 ### Tournament squads
 
 Each team in a tournament has a **squad**: the players who can play for it in this tournament.

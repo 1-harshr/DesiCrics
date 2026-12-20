@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.api.CreateTournamentRequest
 import com.harsh.desicrics.api.EntrySettingsRequest
 import com.harsh.desicrics.data.AuctionRepository
-import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.TournamentRepository
 import com.harsh.desicrics.model.AuctionDetails
@@ -176,6 +175,9 @@ data class TournamentUiState(
     /** Teams the caller runs that an organiser invited, waiting for them to accept. */
     val myInvites: List<TournamentTeam> get() = details?.tournament?.teams.orEmpty().filter { it.status == EntryStatus.INVITED && runs(it.teamId) }
 
+    /** Teams the caller registered that an organiser hasn't confirmed yet. */
+    val myPendingTeams: List<TournamentTeam> get() = details?.tournament?.teams.orEmpty().filter { it.status == EntryStatus.PENDING && runs(it.teamId) }
+
     /**
      * Teams that aren't in yet. Organisers can enter any team, so they also get what they searched for;
      * anyone else can only register a team they run.
@@ -192,10 +194,10 @@ class TournamentViewModel(
     private val tournamentId: String,
     private val repository: TournamentRepository,
     private val teams: TeamRepository,
-    auth: AuthRepository,
     private val auctions: AuctionRepository,
+    myId: String?,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(TournamentUiState(myId = auth.currentUser?.uid))
+    private val _state = MutableStateFlow(TournamentUiState(myId = myId))
     val state: StateFlow<TournamentUiState> = _state
     private var searchJob: Job? = null
     private var teamSearchJob: Job? = null
@@ -211,6 +213,8 @@ class TournamentViewModel(
 
     /** Fixtures and tables move as matches are played, so the screen reloads when it comes back into view. */
     fun refresh() {
+        // With only the error on screen, Retry turns its button into a spinner until the answer is back.
+        _state.update { if (it.details == null) it.copy(loading = true) else it }
         viewModelScope.launch {
             attempt { repository.details(tournamentId) }.fold(
                 onSuccess = { details -> _state.update { it.copy(loading = false, details = details, loadFailed = false) } },
@@ -252,7 +256,7 @@ class TournamentViewModel(
 
     fun acceptTeamInvite(teamId: String) = act { repository.acceptTeamInvite(tournamentId, teamId) }
 
-    fun withdrawTeam(teamId: String) = act { repository.withdrawTeam(tournamentId, teamId) }
+    fun withdrawTeam(teamId: String, onDone: () -> Unit = {}) = act(onDone) { repository.withdrawTeam(tournamentId, teamId) }
 
     fun acceptInvite() {
         val me = _state.value.myId ?: return
@@ -274,14 +278,14 @@ class TournamentViewModel(
     }
 
     /** The caller leaves the tournament as a player, or turns down an invite. */
-    fun leave() {
+    fun leave(onDone: () -> Unit = {}) {
         val me = _state.value.myId ?: return
-        act { repository.removePlayer(tournamentId, me) }
+        act(onDone) { repository.removePlayer(tournamentId, me) }
     }
 
-    fun review(teamId: String, confirm: Boolean) = act { repository.review(tournamentId, teamId, confirm) }
+    fun review(teamId: String, confirm: Boolean, onDone: () -> Unit = {}) = act(onDone) { repository.review(tournamentId, teamId, confirm) }
 
-    fun start() = act { repository.start(tournamentId) }
+    fun start(onDone: () -> Unit = {}) = act(onDone) { repository.start(tournamentId) }
 
     fun addFixture(teamAId: String, teamBId: String) = act { repository.addFixture(tournamentId, teamAId, teamBId) }
 
@@ -298,7 +302,7 @@ class TournamentViewModel(
 
     fun placePlayer(profileId: String, teamId: String?) = act { repository.placePlayer(tournamentId, profileId, teamId) }
 
-    fun removePlayer(profileId: String) = act { repository.removePlayer(tournamentId, profileId) }
+    fun removePlayer(profileId: String, onDone: () -> Unit = {}) = act(onDone) { repository.removePlayer(tournamentId, profileId) }
 
     /** Loads a team the caller runs, so they can add its members to its squad. */
     fun loadSquadSource(teamId: String?) {
@@ -346,12 +350,16 @@ class TournamentViewModel(
 
     fun clearError() = _state.update { it.copy(actionFailed = false) }
 
-    private fun act(call: suspend () -> TournamentDetails) {
+    /** Runs a change and shows the tournament it returns; [onDone] runs once it has gone through. */
+    private fun act(onDone: () -> Unit = {}, call: suspend () -> TournamentDetails) {
         if (_state.value.saving) return
         _state.update { it.copy(saving = true, actionFailed = false) }
         viewModelScope.launch {
             attempt { call() }.fold(
-                onSuccess = { details -> _state.update { it.copy(saving = false, details = details) } },
+                onSuccess = { details ->
+                    _state.update { it.copy(saving = false, details = details) }
+                    onDone()
+                },
                 onFailure = { _state.update { it.copy(saving = false, actionFailed = true) } },
             )
         }

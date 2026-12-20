@@ -28,6 +28,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestData
+import java.util.concurrent.CopyOnWriteArrayList
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -125,7 +126,7 @@ class AuctionViewModelTest {
 
     @Test
     fun theHallTapsATeamWithoutAnAmount() = runTest {
-        val requests = mutableListOf<HttpRequestData>()
+        val requests = CopyOnWriteArrayList<HttpRequestData>()
         val vm = viewModel(details(upWithBid), requests = requests)
         vm.awaitState { it.details != null }
         vm.bid("t2")
@@ -136,7 +137,7 @@ class AuctionViewModelTest {
 
     @Test
     fun anOwnerBidsTheAmountTheySaw() = runTest {
-        val requests = mutableListOf<HttpRequestData>()
+        val requests = CopyOnWriteArrayList<HttpRequestData>()
         val vm = viewModel(details(upWithBid, AuctionMode.ONLINE), myId = "o2", requests = requests)
         vm.awaitState { it.details != null }
         assertEquals(listOf("t2"), vm.state.value.myTeams.map { it.teamId })
@@ -148,7 +149,7 @@ class AuctionViewModelTest {
 
     @Test
     fun aBidTheRulesRefuseIsNeverSent() = runTest {
-        val requests = mutableListOf<HttpRequestData>()
+        val requests = CopyOnWriteArrayList<HttpRequestData>()
         val vm = viewModel(details(upWithBid), requests = requests)
         vm.awaitState { it.details != null }
         // Strikers already lead.
@@ -159,7 +160,7 @@ class AuctionViewModelTest {
 
     @Test
     fun acceptingARequestKeepsTheirPrice() = runTest {
-        val requests = mutableListOf<HttpRequestData>()
+        val requests = CopyOnWriteArrayList<HttpRequestData>()
         val vm = viewModel(details(emptyList()), requests = requests)
         vm.awaitState { it.details != null }
         assertNull(vm.state.value.startError)
