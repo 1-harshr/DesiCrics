@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import type { Match, Player, Team } from "@/api/types";
 import type { InningsView, ScorecardView } from "@/core";
@@ -182,7 +182,7 @@ export function ScorecardTab({ card }: { card: ScorecardView }) {
 /** Every over, newest first, with its balls; the commentary opens underneath. */
 export function OversTab({ card }: { card: ScorecardView }) {
   const { s, p } = useText();
-  const { ballFor, commentaryText } = useMatchText();
+  const { ballFor, commentaryText, noteText } = useMatchText();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
     setOpen((current) => {
@@ -222,11 +222,26 @@ export function OversTab({ card }: { card: ScorecardView }) {
                   </button>
                   {expanded && (
                     <ol className={styles.commentary}>
-                      {over.balls.map((b) => (
-                        <li key={b.delivery.seq}>
-                          <span className="data muted">{b.ballNumber}</span>
-                          <span>{commentaryText(b)}</span>
+                      {/* Retirements and the declaration sit after the balls bowled before them. */}
+                      {over.notes.filter((n) => n.afterBalls === 0).map((n, i) => (
+                        <li key={`n0-${i}`}>
+                          <span className="data muted" />
+                          <span>{noteText(n)}</span>
                         </li>
+                      ))}
+                      {over.balls.map((b, index) => (
+                        <Fragment key={b.delivery.seq}>
+                          <li>
+                            <span className="data muted">{b.ballNumber}</span>
+                            <span>{commentaryText(b)}</span>
+                          </li>
+                          {over.notes.filter((n) => n.afterBalls === index + 1).map((n, i) => (
+                            <li key={`n${index + 1}-${i}`}>
+                              <span className="data muted" />
+                              <span>{noteText(n)}</span>
+                            </li>
+                          ))}
+                        </Fragment>
                       ))}
                     </ol>
                   )}

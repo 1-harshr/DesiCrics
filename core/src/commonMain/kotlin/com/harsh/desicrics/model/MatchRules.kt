@@ -23,7 +23,10 @@ data class MatchRules(
     val retireAtRuns: Int = 25,
     val retireAtMode: RuleMode = RuleMode.OFF,
 
-    /** Most overs one bowler may bowl. Null means an even share: a fifth of the overs, rounded up. */
+    /**
+     * Most overs one bowler may bowl. Null means an even share: a fifth of the overs, rounded up. Either way a
+     * side too small to bowl every over within it gets a higher limit (see [overLimit]).
+     */
     val bowlerOverLimit: Int? = null,
     val bowlerOverLimitMode: RuleMode = RuleMode.OFF,
 
@@ -49,8 +52,16 @@ data class MatchRules(
     /** Fielding-restriction overs at the start of each innings, shown on the scoreboard. 0 for none. */
     val powerplayOvers: Int = 0,
 ) {
-    /** The bowler's over limit for a match of [oversPerInnings] overs. */
-    fun overLimit(oversPerInnings: Int): Int = bowlerOverLimit ?: ((oversPerInnings + 4) / 5)
+    /**
+     * The bowler's over limit for an innings of [oversPerInnings] overs, bowled by a side of [bowlers] players
+     * (0 when not known yet). Raised when the side couldn't otherwise bowl every over, so a small squad never
+     * runs out of bowlers: 5 overs between 2 players is 3 each.
+     */
+    fun overLimit(oversPerInnings: Int, bowlers: Int = 0): Int {
+        val limit = bowlerOverLimit ?: ((oversPerInnings + 4) / 5)
+        val fewest = if (bowlers > 0) (oversPerInnings + bowlers - 1) / bowlers else 0
+        return maxOf(limit, fewest)
+    }
 
     fun penalty(extra: ExtraType): Int = when (extra) {
         ExtraType.WIDE -> widePenalty

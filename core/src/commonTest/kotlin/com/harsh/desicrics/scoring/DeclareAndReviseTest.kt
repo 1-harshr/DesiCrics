@@ -68,6 +68,25 @@ class DeclareAndReviseTest {
     }
 
     @Test
+    fun aNewBatterWhoHasntFacedWhenTheyDeclareIsNotOut() {
+        balls(2)
+        deliveries += Delivery(
+            nextSeq, 1, "a1", "a2", "b1",
+            wicket = com.harsh.desicrics.model.Wicket(com.harsh.desicrics.model.DismissalKind.BOWLED, "a1"),
+        )
+        // a3 walks in, then they declare before the next ball.
+        assertEquals(DeliveryError.BATTER_ALREADY_OUT, event { seq, innings -> MatchEvent.Declare(seq, innings, newBatterId = "a1") })
+        assertEquals(DeliveryError.SAME_BATTER, event { seq, innings -> MatchEvent.Declare(seq, innings, newBatterId = "a2") })
+        assertNull(event { seq, innings -> MatchEvent.Declare(seq, innings, newBatterId = "a3") })
+        val first = state().innings.first()
+        assertTrue(first.declared)
+        val newBatter = first.batters.single { it.player.id == "a3" }
+        assertNull(newBatter.dismissal)
+        assertEquals(0, newBatter.balls)
+        assertEquals(listOf("a4"), first.yetToBat.map { it.id })
+    }
+
+    @Test
     fun declaringInTheChaseConcedesIt() {
         balls(6, runs = 2)
         balls(24)

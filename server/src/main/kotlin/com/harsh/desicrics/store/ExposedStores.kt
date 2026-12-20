@@ -328,6 +328,7 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
                 it[playerId] = when (event) {
                     is MatchEvent.Retire -> event.playerId
                     is MatchEvent.ReplaceBowler -> event.bowlerId
+                    is MatchEvent.Declare -> event.newBatterId
                     else -> null
                 }
                 it[isOut] = (event as? MatchEvent.Retire)?.out ?: false
@@ -371,6 +372,7 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
                 it[profileId] = player.profileId
                 it[isCaptain] = false
                 it[isKeeper] = false
+                it[joinedInnings] = player.joinedInnings
             }
         }
     }
@@ -384,7 +386,7 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
             SWAP_ENDS -> MatchEvent.SwapEnds(seq, innings, at)
             REPLACE_BOWLER -> MatchEvent.ReplaceBowler(seq, innings, this[MatchEventsTable.playerId], at)
             PENALTY -> MatchEvent.Penalty(seq, innings, this[MatchEventsTable.toBattingSide], this[MatchEventsTable.runs], at)
-            DECLARE -> MatchEvent.Declare(seq, innings, at)
+            DECLARE -> MatchEvent.Declare(seq, innings, this[MatchEventsTable.playerId], at)
             REVISE_TARGET ->
                 MatchEvent.ReviseTarget(seq, innings, checkNotNull(this[MatchEventsTable.overs]), this[MatchEventsTable.target], at)
             END_MATCH -> MatchEvent.EndMatch(
@@ -406,6 +408,7 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
                 it[profileId] = player.profileId
                 it[isCaptain] = player.id == team.captainId
                 it[isKeeper] = player.id == team.keeperId
+                it[joinedInnings] = player.joinedInnings
             }
         }
     }
@@ -463,7 +466,9 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
             val rows = players.filter { it[MatchPlayersTable.side] == side }
             return Team(
                 name = name,
-                players = rows.map { Player(it[MatchPlayersTable.id], it[MatchPlayersTable.name], it[MatchPlayersTable.profileId]) },
+                players = rows.map {
+                    Player(it[MatchPlayersTable.id], it[MatchPlayersTable.name], it[MatchPlayersTable.profileId], it[MatchPlayersTable.joinedInnings])
+                },
                 teamId = this[if (side == TeamSide.A) MatchesTable.teamAId else MatchesTable.teamBId],
                 captainId = rows.firstOrNull { it[MatchPlayersTable.isCaptain] }?.get(MatchPlayersTable.id),
                 keeperId = rows.firstOrNull { it[MatchPlayersTable.isKeeper] }?.get(MatchPlayersTable.id),

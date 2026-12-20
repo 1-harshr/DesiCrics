@@ -75,6 +75,19 @@ class DeliveryRulesTest {
         val wideWithBatRuns = ball(0, runs = 2).copy(extra = ExtraType.WIDE, extraRuns = 1)
         assertEquals(DeliveryError.INVALID_WIDE, reason(emptyList(), wideWithBatRuns))
         assertEquals(DeliveryError.EXTRA_RUNS_ON_LEGAL_BALL, reason(emptyList(), ball(0).copy(extraRuns = 3)))
+        // Runs off the bat or byes off a no-ball, not both.
+        val noBallBatAndByes = ball(0, runs = 2).copy(extra = ExtraType.NO_BALL, extraRuns = 2)
+        assertEquals(DeliveryError.INVALID_NO_BALL, reason(emptyList(), noBallBatAndByes))
+        assertEquals(DeliveryError.INVALID_NO_BALL, reason(emptyList(), ball(0).copy(extra = ExtraType.NO_BALL, extraRuns = 6)))
+    }
+
+    @Test
+    fun allowsByesOffANoBallAndWicketsOffWidesAndNoBalls() {
+        assertNull(reason(emptyList(), ball(0).copy(extra = ExtraType.NO_BALL, extraRuns = 3)))
+        val runOutOffNoBallByes = ball(0).copy(extra = ExtraType.NO_BALL, extraRuns = 2, wicket = Wicket(DismissalKind.RUN_OUT, "a1"))
+        assertNull(reason(emptyList(), runOutOffNoBallByes))
+        val runOutOffWide = ball(0).copy(extra = ExtraType.WIDE, extraRuns = 2, wicket = Wicket(DismissalKind.RUN_OUT, "a2", "b2"))
+        assertNull(reason(emptyList(), runOutOffWide))
     }
 
     @Test

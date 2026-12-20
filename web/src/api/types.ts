@@ -25,6 +25,8 @@ export interface Player {
   id: string;
   name: string;
   profileId?: string | null;
+  /** The first innings they can bat in; a latecomer who joined after their side batted fields only. */
+  joinedInnings?: number;
 }
 
 export interface Team {

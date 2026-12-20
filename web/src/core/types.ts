@@ -69,6 +69,15 @@ export interface OverView {
   wickets: number;
   scoreAfter: string;
   balls: BallView[];
+  /** Retirements and the declaration, in their place among the balls. */
+  notes: NoteView[];
+}
+
+/** A retirement, or with no player the declaration. */
+export interface NoteView {
+  afterBalls: number;
+  player: string | null;
+  retired: "HURT" | "NOT_OUT" | "OUT" | null;
 }
 
 export interface BallView {

@@ -65,6 +65,14 @@ internal fun Selection.stillValid(innings: InningsState, ballAdded: Boolean, und
     )
 }
 
+/** [playerId] picked again for the crease's empty slot, e.g. after undoing a declaration that carried them. */
+internal fun Selection.withNewBatter(playerId: String?, innings: InningsState): Selection = when {
+    playerId == null -> this
+    innings.strikerId == null -> copy(strikerId = playerId)
+    innings.nonStrikerId == null -> copy(nonStrikerId = playerId)
+    else -> this
+}
+
 /** Why the last action didn't go through. The screen picks the text. */
 sealed interface ScoringError {
     /** The engine rejected the ball before it was sent. */
@@ -210,20 +218,49 @@ class MatchViewModel(
     /** [zone] is where the shot went, when the match keeps a wagon wheel. */
     fun recordRuns(runs: Int, zone: FieldZone? = null) = record(runsOffBat = runs, zone = zone)
 
-    fun recordExtra(extra: ExtraType, runs: Int) {
+    /**
+     * On a no-ball [runs] came off the bat, or were run as byes or leg byes when [byes], which the laws count as
+     * no-ball extras. [zone] is where a shot off the bat went, when the match keeps a wagon wheel.
+     */
+    fun recordExtra(extra: ExtraType, runs: Int, byes: Boolean = false, zone: FieldZone? = null) {
         val penalty = _state.value.match?.rules?.penalty(extra) ?: return
         when (extra) {
             // A wide is worth its penalty plus whatever the batters ran.
             ExtraType.WIDE -> record(extra = extra, extraRuns = penalty + runs)
-            // A no-ball is its penalty plus whatever came off the bat.
-            ExtraType.NO_BALL -> record(runsOffBat = runs, extra = extra, extraRuns = penalty)
+            ExtraType.NO_BALL ->
+                if (byes) record(extra = extra, extraRuns = penalty + runs)
+                else record(runsOffBat = runs, extra = extra, extraRuns = penalty, zone = zone.takeIf { runs > 0 })
             ExtraType.BYE, ExtraType.LEG_BYE -> record(extra = extra, extraRuns = runs)
         }
     }
 
-    /** [runsCompleted] only counts for a run out; every other dismissal ends the ball with no runs. */
-    fun recordWicket(kind: DismissalKind, playerOutId: String, fielderId: String?, runsCompleted: Int = 0) =
-        record(runsOffBat = if (kind.allowsRuns) runsCompleted else 0, wicket = Wicket(kind, playerOutId, fielderId))
+    /**
+     * [runsCompleted] only counts for dismissals that allow runs, like a run out; every other one ends the ball
+     * with no runs. [ball] is [ExtraType.WIDE] or [ExtraType.NO_BALL] when the wicket fell off one, null for a
+     * legal ball. [runsAs] is [ExtraType.BYE] or [ExtraType.LEG_BYE] when the completed runs weren't off the bat.
+     */
+    fun recordWicket(
+        kind: DismissalKind,
+        playerOutId: String,
+        fielderId: String?,
+        runsCompleted: Int = 0,
+        ball: ExtraType? = null,
+        runsAs: ExtraType? = null,
+    ) {
+        val rules = _state.value.match?.rules ?: return
+        val runs = if (kind.allowsRuns) runsCompleted else 0
+        val wicket = Wicket(kind, playerOutId, fielderId)
+        val byes = runsAs == ExtraType.BYE || runsAs == ExtraType.LEG_BYE
+        when (ball) {
+            ExtraType.WIDE -> record(extra = ball, extraRuns = rules.penalty(ball) + runs, wicket = wicket)
+            ExtraType.NO_BALL ->
+                if (byes) record(extra = ball, extraRuns = rules.penalty(ball) + runs, wicket = wicket)
+                else record(runsOffBat = runs, extra = ball, extraRuns = rules.penalty(ball), wicket = wicket)
+            else ->
+                if (byes && runs > 0) record(extra = runsAs, extraRuns = runs, wicket = wicket)
+                else record(runsOffBat = runs, wicket = wicket)
+        }
+    }
 
     private fun record(
         runsOffBat: Int = 0,
@@ -362,8 +399,20 @@ class MatchViewModel(
 
     fun swapEnds() = recordEvent { seq, innings -> MatchEvent.SwapEnds(seq, innings) }
 
-    /** Ends the current innings; in the chase that concedes the match. */
-    fun declare() = recordEvent { seq, innings -> MatchEvent.Declare(seq, innings) }
+    /**
+     * Ends the current innings; in the chase that concedes the match. A new batter picked but yet to face goes
+     * with it, so the scorecard lists them as not out.
+     */
+    fun declare() {
+        val ui = _state.value
+        val innings = ui.state?.current
+        val newBatter = when {
+            innings?.strikerId == null -> ui.selection.strikerId
+            innings.nonStrikerId == null -> ui.selection.nonStrikerId
+            else -> null
+        }
+        recordEvent { seq, number -> MatchEvent.Declare(seq, number, newBatterId = newBatter) }
+    }
 
     /** Stops the match during play: abandoned for [reason], or conceded so [winner] wins. Undo reopens it. */
     fun endMatch(ending: MatchEnding, winner: TeamSide?, reason: AbandonReason?) =
@@ -431,7 +480,12 @@ class MatchViewModel(
                     val next = current.withSnapshot(details)
                     val ballAdded = details.deliveries.size > current.deliveries.size
                     val undone = current.deliveries.lastOrNull().takeIf { details.deliveries.size < current.deliveries.size }
-                    next.copy(selection = next.state?.current?.let { current.selection.stillValid(it, ballAdded, undone) } ?: Selection(), saving = false)
+                    // Undoing a declaration puts back the new batter who went with it.
+                    val undoneDeclare = current.events.lastOrNull { e -> details.events.none { it.seq == e.seq } } as? MatchEvent.Declare
+                    val selection = next.state?.current?.let { innings ->
+                        current.selection.withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
+                    } ?: Selection()
+                    next.copy(selection = selection, saving = false)
                 }
                 refreshes.update { it + 1 }
             } catch (e: CancellationException) {

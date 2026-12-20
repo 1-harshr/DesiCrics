@@ -2,6 +2,7 @@ package com.harsh.desicrics
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.Analytics
@@ -51,14 +52,21 @@ class OnboardingViewModelTest {
         prefs.edit().clear().commit()
     }
 
+    /** Every view model a test makes, cleared before Main is reset so none of their work runs into the next test. */
+    private val store = ViewModelStore()
+
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        store.clear()
+        Dispatchers.resetMain()
+    }
 
     /** A server that can't be reached: nothing to claim, nothing nearby. */
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()): OnboardingViewModel {
         val config = ApiConfig("http://test")
         val api = DesiCricsApi(HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }), { null }, config)
         return OnboardingViewModel(TeamRepository(api, config, Analytics.None), SocialRepository(api, config), CommunityRepository(api), saved, progress)
+            .also { store.put("vm${store.keys().size}", it) }
     }
 
     private suspend fun OnboardingViewModel.awaitClaimChecked() =
@@ -98,8 +106,13 @@ class OnboardingViewModelTest {
     @Test
     fun startsOverBeforeTheProfileIsSaved() = runTest {
         progress.start("u1")
-        viewModel().goTo(OnboardingStep.CITY)
-        assertEquals(OnboardingStep.ABOUT, viewModel().state.value.step)
+        viewModel().apply {
+            awaitClaimChecked()
+            goTo(OnboardingStep.CITY)
+        }
+        val reopened = viewModel()
+        assertEquals(OnboardingStep.ABOUT, reopened.state.value.step)
+        reopened.awaitClaimChecked()
     }
 
     @Test

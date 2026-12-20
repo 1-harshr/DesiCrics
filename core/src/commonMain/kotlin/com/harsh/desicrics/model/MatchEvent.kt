@@ -47,12 +47,16 @@ sealed interface MatchEvent {
         override val timestamp: Long = 0,
     ) : MatchEvent
 
-    /** The batting side ends its innings now. In the second innings that concedes the chase. */
+    /**
+     * The batting side ends its innings now. In the second innings that concedes the chase. [newBatterId] is a
+     * batter who had walked in but not faced a ball yet, so the scorecard still lists them as not out.
+     */
     @Serializable
     @SerialName("declare")
     data class Declare(
         override val seq: Int,
         override val innings: Int,
+        val newBatterId: String? = null,
         override val timestamp: Long = 0,
     ) : MatchEvent
 
