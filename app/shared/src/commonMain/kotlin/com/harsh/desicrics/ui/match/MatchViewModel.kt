@@ -39,6 +39,7 @@ import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.scoring.validate
 import com.harsh.desicrics.scoring.warnings
 import com.harsh.desicrics.util.nowMillis
+import com.harsh.desicrics.util.whileWatched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -241,9 +242,10 @@ class MatchViewModel(
     private val refreshes = MutableStateFlow(0)
 
     init {
+        // The live scorecard runs only while the screen is on show; it catches up when it comes back.
         viewModelScope.launch {
             @OptIn(ExperimentalCoroutinesApi::class)
-            refreshes.flatMapLatest { matchRepository.observeMatch(matchId) }.collect { result ->
+            _state.whileWatched { refreshes.flatMapLatest { matchRepository.observeMatch(matchId) } }.collect { result ->
                 result.fold(
                     onSuccess = { snapshot ->
                         _state.update { current ->

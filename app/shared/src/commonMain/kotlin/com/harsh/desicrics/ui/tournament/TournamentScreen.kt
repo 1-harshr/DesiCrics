@@ -611,11 +611,14 @@ private fun ColumnScope.Teams(
     else ListCard {
         t.teams.forEachIndexed { index, team ->
             // A team's admins can take it out before the start; invites they answer from the card at the top.
-            val canWithdraw = !state.isOrganiser && !t.started && team.status != EntryStatus.INVITED && state.runs(team.teamId)
+            // A confirmed team is in the auction while it runs, so it stays until the auction is over.
+            val locked = state.auctionRunning && team.status == EntryStatus.CONFIRMED
+            val canWithdraw = !state.isOrganiser && !t.started && !locked && team.status != EntryStatus.INVITED && state.runs(team.teamId)
             EntryRow(
                 team,
                 state.isOrganiser && !t.started,
                 onReview,
+                canRemove = !locked,
                 divider = index > 0,
                 onClick = { onOpenTeam(team.teamId) },
                 onWithdraw = if (canWithdraw) ({ onSheet(TournamentSheet.Confirm(TournamentConfirm.WithdrawTeam(team))) }) else null,
@@ -653,6 +656,7 @@ private fun EntryRow(
     onClick: () -> Unit,
     onWithdraw: (() -> Unit)? = null,
     onRemove: () -> Unit = {},
+    canRemove: Boolean = true,
 ) {
     val pending = team.status == EntryStatus.PENDING
     val invited = team.status == EntryStatus.INVITED
@@ -661,7 +665,7 @@ private fun EntryRow(
         subtitle = team.group?.let { stringResource(Res.string.tournament_group, groupName(it)) },
         leading = { Avatar(team.name, size = 40) },
         // Nothing to show on the right leaves room for the chevron that says the row opens the team.
-        trailing = if (!canReview && team.status == EntryStatus.CONFIRMED && onWithdraw == null) null else ({
+        trailing = if (!(canReview && canRemove) && team.status == EntryStatus.CONFIRMED && onWithdraw == null) null else ({
             if (canReview && team.status == EntryStatus.WAITLISTED) {
                 Tag(stringResource(Res.string.entry_waitlisted_tag), tone = TagTone.NEUTRAL, icon = DesiIcons.Clock)
                 TextButton(onClick = { onReview(team.teamId, true) }) {
@@ -688,7 +692,7 @@ private fun EntryRow(
                 TextButton(onClick = { onReview(team.teamId, true) }) {
                     Text(stringResource(Res.string.tournament_confirm), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
                 }
-            } else if (canReview) {
+            } else if (canReview && canRemove) {
                 // Before the start, organisers can take out a team they confirmed, after a check.
                 TextButton(onClick = onRemove) {
                     Text(stringResource(Res.string.tournament_remove), style = DesiTheme.type.button, color = DesiTheme.colors.muted)

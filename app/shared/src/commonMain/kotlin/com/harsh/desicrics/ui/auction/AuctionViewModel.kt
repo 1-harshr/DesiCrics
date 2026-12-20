@@ -18,6 +18,7 @@ import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.ui.teams.attempt
 import com.harsh.desicrics.ui.teams.refusal
 import com.harsh.desicrics.util.nowMillis
+import com.harsh.desicrics.util.whileWatched
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,6 +64,12 @@ data class AuctionUiState(
         return AuctionEngine.check(details.setup, details.state, AuctionEvent.Bid(0, teamId, amount))
     }
 
+    /** Why [teamId] can't take the next bid on the player up (the hall's tap); null if it can. */
+    fun nextBidError(teamId: String): AuctionError? {
+        val lot = details?.state?.lot ?: return AuctionError.NO_LOT
+        return bidError(teamId, lot.nextBid)
+    }
+
     /** Why the organiser can't start yet; null when they can. */
     val startError: AuctionError?
         get() {
@@ -90,9 +97,10 @@ class AuctionViewModel(
     private var searchJob: Job? = null
 
     init {
+        // The live room runs only while the screen is on show; it catches up when it comes back.
         viewModelScope.launch {
             @OptIn(ExperimentalCoroutinesApi::class)
-            reloads.flatMapLatest { repository.observe(auctionId) }.collect { result ->
+            _state.whileWatched { reloads.flatMapLatest { repository.observe(auctionId) } }.collect { result ->
                 result.fold(
                     onSuccess = ::receive,
                     onFailure = { _state.update { if (it.details == null) it.copy(loading = false, loadFailed = true) else it.copy(offline = true) } },

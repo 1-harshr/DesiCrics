@@ -10,13 +10,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -190,56 +194,70 @@ internal fun LotStage(
     val entry = details.player(lot.profileId)
     val name = entry?.player?.name.orEmpty()
     val onHero = colors.onBrandStrong
-    Column(
-        modifier.fillMaxWidth().clip(DesiTheme.shapes.large).heroBackground().padding(if (large) space.s5 else space.s5),
-        verticalArrangement = if (large) Arrangement.SpaceBetween else Arrangement.spacedBy(space.s3),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(space.s4)) {
-            PhotoAvatar(name, entry?.player?.photoUrl, size = 72)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(space.s1)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(space.s2), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.auction_up_now).uppercase(), style = DesiTheme.type.label, color = onHero.copy(alpha = 0.75f))
-                    if (lot.round > 1) HeroPill(stringResource(Res.string.auction_round_unsold))
+    // The large stage fills the height it's given. A landscape phone gives it little, so it shrinks to fit
+    // and, if it still can't, scrolls rather than cut off the price.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val tight = large && maxHeight < TIGHT_STAGE_HEIGHT
+        val big = large && !tight
+        Column(
+            Modifier.fillMaxWidth().then(if (large) Modifier.fillMaxHeight() else Modifier).clip(DesiTheme.shapes.large).heroBackground()
+                .then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(if (tight) space.s4 else space.s5),
+            verticalArrangement = if (big) Arrangement.SpaceBetween else Arrangement.spacedBy(if (tight) space.s2 else space.s3),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(space.s4)) {
+                PhotoAvatar(name, entry?.player?.photoUrl, size = if (tight) 48 else 72)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(space.s1)) {
+                    // Short on height, the "up now" label goes; the unsold-round pill stays.
+                    if (!tight || lot.round > 1) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(space.s2), verticalAlignment = Alignment.CenterVertically) {
+                            if (!tight) Text(stringResource(Res.string.auction_up_now).uppercase(), style = DesiTheme.type.label, color = onHero.copy(alpha = 0.75f))
+                            if (lot.round > 1) HeroPill(stringResource(Res.string.auction_round_unsold))
+                        }
+                    }
+                    Text(
+                        name,
+                        style = if (big) DesiTheme.type.scoreLg else if (tight) DesiTheme.type.titleMd else DesiTheme.type.titleLg,
+                        color = onHero,
+                        maxLines = if (tight) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val line = entry?.let { playerLine(it, it.player.city.ifBlank { null }) }.orEmpty()
+                    if (line.isNotEmpty()) Text(line, style = DesiTheme.type.body, color = onHero.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(
-                    name,
-                    style = if (large) DesiTheme.type.scoreLg else DesiTheme.type.titleLg,
-                    color = onHero,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val line = entry?.let { playerLine(it, it.player.city.ifBlank { null }) }.orEmpty()
-                if (line.isNotEmpty()) Text(line, style = DesiTheme.type.body, color = onHero.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                clock?.invoke()
             }
-            clock?.invoke()
-        }
-        if (!large) HorizontalDivider(color = onHero.copy(alpha = 0.18f))
-        val leading = lot.leading
-        val leadText = if (leading == null) stringResource(Res.string.auction_no_bids) else stringResource(Res.string.auction_leading, details.teamName(leading.teamId))
-        val nextText = stringResource(Res.string.auction_next_bid, points(lot.nextBid, settings))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(if (leading == null) Res.string.auction_base_price else Res.string.auction_current_bid).uppercase(),
-                    style = DesiTheme.type.label,
-                    color = onHero.copy(alpha = 0.75f),
-                )
-                Text(
-                    points(leading?.amount ?: lot.basePrice, settings),
-                    style = if (large) DesiTheme.type.scoreXl else DesiTheme.type.scoreLg,
-                    color = if (leading == null) onHero else colors.share.gold,
-                    maxLines = 1,
-                )
-                // The big screen is short on height, so who leads moves to the right of the bid there.
-                if (!large) Text(leadText, style = DesiTheme.type.bodyStrong, color = onHero, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Column(Modifier.padding(start = space.s2), horizontalAlignment = Alignment.End) {
-                if (large) Text(leadText, style = DesiTheme.type.titleLg, color = onHero, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(nextText, style = if (large) DesiTheme.type.body else DesiTheme.type.caption, color = onHero.copy(alpha = 0.75f))
+            if (!large) HorizontalDivider(color = onHero.copy(alpha = 0.18f))
+            val leading = lot.leading
+            val leadText = if (leading == null) stringResource(Res.string.auction_no_bids) else stringResource(Res.string.auction_leading, details.teamName(leading.teamId))
+            val nextText = stringResource(Res.string.auction_next_bid, points(lot.nextBid, settings))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(if (leading == null) Res.string.auction_base_price else Res.string.auction_current_bid).uppercase(),
+                        style = DesiTheme.type.label,
+                        color = onHero.copy(alpha = 0.75f),
+                    )
+                    Text(
+                        points(leading?.amount ?: lot.basePrice, settings),
+                        style = if (big) DesiTheme.type.scoreXl else DesiTheme.type.scoreLg,
+                        color = if (leading == null) onHero else colors.share.gold,
+                        maxLines = 1,
+                    )
+                    // The big screen is short on height, so who leads moves to the right of the bid there.
+                    if (!large) Text(leadText, style = DesiTheme.type.bodyStrong, color = onHero, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Column(Modifier.padding(start = space.s2), horizontalAlignment = Alignment.End) {
+                    if (large) Text(leadText, style = if (tight) DesiTheme.type.bodyStrong else DesiTheme.type.titleLg, color = onHero, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(nextText, style = if (large) DesiTheme.type.body else DesiTheme.type.caption, color = onHero.copy(alpha = 0.75f))
+                }
             }
         }
     }
 }
+
+/** Below this the hall's stage uses the smaller sizes, e.g. on a phone turned sideways. */
+private val TIGHT_STAGE_HEIGHT = 210.dp
 
 /** A frosted pill on the hero: "Unsold round", "Paused". */
 @Composable

@@ -8,6 +8,7 @@ import com.harsh.desicrics.data.AuctionRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.TournamentRepository
 import com.harsh.desicrics.model.AuctionDetails
+import com.harsh.desicrics.model.AuctionStatus
 import com.harsh.desicrics.model.EntryStatus
 import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.SavedTeam
@@ -150,6 +151,9 @@ data class TournamentUiState(
     val auctionSaving: Boolean = false,
 ) {
     val isOrganiser: Boolean get() = details?.tournament?.isOrganiser(myId) == true
+
+    /** The auction has started and isn't over: confirmed teams are in it, so they can't leave until it ends. */
+    val auctionRunning: Boolean get() = auction?.state?.status.let { it == AuctionStatus.LIVE || it == AuctionStatus.PAUSED }
 
     /** The caller's own place in the tournament as a player, if they have one. */
     val myEntry: TournamentPlayer? get() = details?.tournament?.entryOf(myId)
