@@ -94,6 +94,11 @@ import com.harsh.desicrics.resources.simple_batting
 import com.harsh.desicrics.resources.simple_bowler_figures
 import com.harsh.desicrics.resources.simple_bowling
 import com.harsh.desicrics.resources.simple_pick
+import com.harsh.desicrics.resources.simple_on_strike_description
+import com.harsh.desicrics.resources.simple_on_strike_name
+import com.harsh.desicrics.resources.scoring_key_wide_description
+import com.harsh.desicrics.resources.scoring_key_no_ball_description
+import com.harsh.desicrics.resources.scoring_key_out_description
 import com.harsh.desicrics.resources.simple_this_over
 import com.harsh.desicrics.scoring.InningsState
 import com.harsh.desicrics.scoring.MatchState
@@ -367,8 +372,9 @@ private fun Slot(name: String?, role: String, figures: String?, divider: Boolean
         return
     }
     ListRow(
-        if (onStrike) "$name *" else name,
+        if (onStrike) stringResource(Res.string.simple_on_strike_name, name) else name,
         subtitle = role,
+        titleDescription = if (onStrike) stringResource(Res.string.simple_on_strike_description, name) else null,
         divider = divider,
         trailing = { if (figures != null) Text(figures, style = DesiTheme.type.data, color = colors.ink) },
     )
@@ -383,9 +389,9 @@ private fun Pad(ui: MatchUiState, actions: SimpleMatchActions, onOut: () -> Unit
         PadKey("0", "0", enabled = canScore), PadKey("1", "1", enabled = canScore),
         PadKey("2", "2", enabled = canScore), PadKey("3", "3", enabled = canScore),
         PadKey("4", "4", PadKeyStyle.Four, enabled = canScore), PadKey("6", "6", PadKeyStyle.Six, enabled = canScore),
-        PadKey("wd", stringResource(Res.string.scoring_key_wide), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("nb", stringResource(Res.string.scoring_key_no_ball), PadKeyStyle.Extra, enabled = canScore),
-        PadKey("out", stringResource(Res.string.scoring_key_out), PadKeyStyle.Wicket, enabled = canScore),
+        PadKey("wd", stringResource(Res.string.scoring_key_wide), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_wide_description)),
+        PadKey("nb", stringResource(Res.string.scoring_key_no_ball), PadKeyStyle.Extra, enabled = canScore, description = stringResource(Res.string.scoring_key_no_ball_description)),
+        PadKey("out", stringResource(Res.string.scoring_key_out), PadKeyStyle.Wicket, enabled = canScore, description = stringResource(Res.string.scoring_key_out_description)),
         PadKey("undo", stringResource(Res.string.scoring_key_undo), PadKeyStyle.Utility, enabled = ui.canUndo),
     )
     Column(Modifier.fillMaxWidth().background(colors.surface)) {

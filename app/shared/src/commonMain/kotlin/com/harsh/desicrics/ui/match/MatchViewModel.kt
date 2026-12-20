@@ -127,6 +127,8 @@ data class MatchUiState(
     val handoverFailed: Boolean = false,
     /** For a tournament fixture that hasn't started: whether the caller can start it, and its two saved teams. */
     val fixture: FixtureSetup? = null,
+    /** The name of the tournament a fixture belongs to, once loaded, for the scoreboard. */
+    val tournamentName: String? = null,
 ) {
     val strikerId: String? get() = state?.current?.strikerId ?: selection.strikerId
     val nonStrikerId: String? get() = state?.current?.nonStrikerId ?: selection.nonStrikerId
@@ -150,6 +152,18 @@ data class MatchUiState(
     val canEdit: Boolean get() = isScorer && state?.isComplete == false && !saving && !reconciling
 
     val nextSeq: Int get() = (deliveries.map { it.seq } + events.map { it.seq }).maxOrNull()?.plus(1) ?: 0
+
+    /**
+     * Retiring [playerId] now would leave nobody to bat, so it would end the innings (in the chase, the
+     * match). The engine decides, with the match's rules on who may come back.
+     */
+    fun retireEndsInnings(playerId: String, out: Boolean): Boolean {
+        val match = match ?: return false
+        val current = state?.current ?: return false
+        if (state.isComplete) return false
+        val after = ScoringEngine.compute(match, deliveries, events + MatchEvent.Retire(nextSeq, current.number, playerId, out))
+        return after.isComplete || after.current.number != current.number
+    }
 }
 
 class MatchViewModel(
@@ -187,6 +201,7 @@ class MatchViewModel(
                                 current.saving -> current
                                 else -> current.withSnapshot(snapshot).copy(offline = false).also {
                                     if (snapshot.match.status == MatchStatus.SCHEDULED) loadFixtureSetup(snapshot.match)
+                                    else snapshot.match.fixture?.let { loadTournamentName(it.tournamentId) }
                                 }
                             }
                         }
@@ -333,6 +348,25 @@ class MatchViewModel(
     }
 
     fun dismissHandover() = _state.update { it.copy(handoverCode = null, handoverFailed = false) }
+
+    private var tournamentNameRequested = false
+
+    /** Loads the fixture's tournament name for the scoreboard, once. Without it the scoreboard shows just the stage. */
+    private fun loadTournamentName(tournamentId: String) {
+        if (tournamentNameRequested) return
+        tournamentNameRequested = true
+        viewModelScope.launch {
+            try {
+                val name = tournaments.details(tournamentId).tournament.name
+                _state.update { it.copy(tournamentName = name) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Try again with the next snapshot.
+                tournamentNameRequested = false
+            }
+        }
+    }
 
     /** Loads what starting a scheduled fixture needs, once. */
     private fun loadFixtureSetup(match: Match) {
@@ -497,15 +531,22 @@ class MatchViewModel(
         }
     }
 
-    private fun MatchUiState.withSnapshot(details: MatchDetails) = copy(
-        loading = false,
-        match = details.match,
-        confirmedAt = nowMillis(),
-        reconciling = false,
-        deliveries = details.deliveries,
-        events = details.events,
-        state = ScoringEngine.compute(details.match, details.deliveries, details.events),
-        // Nobody scores a fixture until it's started with squads and a toss.
-        isScorer = details.match.scorerUid == uid && details.match.status != MatchStatus.SCHEDULED,
-    )
+    private fun MatchUiState.withSnapshot(details: MatchDetails) = withSnapshot(details, uid)
 }
+
+/**
+ * The state with the server's latest [details], as seen by [uid]. A match that failed to load has now
+ * loaded, so that error goes; others, about a ball, stay until dismissed.
+ */
+internal fun MatchUiState.withSnapshot(details: MatchDetails, uid: String?) = copy(
+    loading = false,
+    match = details.match,
+    confirmedAt = nowMillis(),
+    reconciling = false,
+    deliveries = details.deliveries,
+    events = details.events,
+    state = ScoringEngine.compute(details.match, details.deliveries, details.events),
+    // Nobody scores a fixture until it's started with squads and a toss.
+    isScorer = details.match.scorerUid == uid && details.match.status != MatchStatus.SCHEDULED,
+    error = error.takeUnless { it == ScoringError.LoadFailed },
+)

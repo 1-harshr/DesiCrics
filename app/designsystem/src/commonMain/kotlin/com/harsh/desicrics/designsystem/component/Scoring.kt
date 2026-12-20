@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,8 +100,15 @@ fun ScoreHeader(
 /** What a run pad key looks like; what it does stays with the caller. */
 enum class PadKeyStyle { Runs, Four, Six, Wicket, Extra, Utility }
 
+/** [description] is what screen readers say for a short [label], e.g. "Wide" for "Wd". */
 @Immutable
-data class PadKey(val id: String, val label: String, val style: PadKeyStyle = PadKeyStyle.Runs, val enabled: Boolean = true)
+data class PadKey(
+    val id: String,
+    val label: String,
+    val style: PadKeyStyle = PadKeyStyle.Runs,
+    val enabled: Boolean = true,
+    val description: String? = null,
+)
 
 /**
  * The 4-column scoring keypad. Keys are 64dp tall, as the thumb-zone rule asks. A key works when both
@@ -146,7 +156,8 @@ private fun PadKeyButton(key: PadKey, enabled: Boolean, onClick: () -> Unit, mod
             .clip(DesiTheme.shapes.large)
             .background(if (isWicket && enabled) event.wicket else colors.surface)
             .border(DesiTheme.shapes.border, if (isWicket && enabled) event.wicket else colors.line, DesiTheme.shapes.large)
-            .clickable(enabled = enabled || tappable, onClick = onClick),
+            .clickable(enabled = enabled || tappable, role = Role.Button, onClick = onClick)
+            .then(if (key.description != null) Modifier.semantics { contentDescription = key.description } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(key.label, style = style, color = if (enabled) text else colors.muted, textAlign = TextAlign.Center)

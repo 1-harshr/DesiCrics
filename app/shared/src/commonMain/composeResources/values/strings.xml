@@ -307,6 +307,7 @@
     <string name="match_innings_second">2nd innings</string>
     <string name="match_overs_of">%1$s / %2$d ov</string>
     <string name="match_run_rate">CRR %1$s</string>
+    <string name="match_required_rate">RRR %1$s</string>
     <string name="match_target">Target %1$d</string>
     <plurals name="match_need">
         <item quantity="one">Need %1$d off %2$d ball</item>
@@ -320,6 +321,10 @@
     <string name="match_choose_non_striker">Choose the non-striker</string>
     <string name="match_choose_opening_bowler">Choose the opening bowler</string>
     <string name="match_choose_next_bowler">Choose the next bowler</string>
+    <string name="match_waiting_batter">New batter coming in</string>
+    <string name="match_waiting_bowler">Bowler coming on</string>
+    <string name="match_fixture_line">%1$s · %2$s</string>
+    <string name="match_open_tournament">Open the tournament</string>
     <string name="match_on_strike">On strike</string>
     <string name="match_batter_score">%1$d (%2$d)</string>
     <string name="match_pick_players_first">Pick both batters and the bowler to start scoring.</string>
@@ -335,6 +340,12 @@
     <string name="scoring_key_leg_bye">Lb</string>
     <string name="scoring_key_out">OUT</string>
     <string name="scoring_key_undo">Undo</string>
+    <!-- What screen readers say for the short key labels above. -->
+    <string name="scoring_key_wide_description">Wide</string>
+    <string name="scoring_key_no_ball_description">No-ball</string>
+    <string name="scoring_key_bye_description">Bye</string>
+    <string name="scoring_key_leg_bye_description">Leg bye</string>
+    <string name="scoring_key_out_description">Out</string>
     <string name="scoring_ball_wicket">W</string>
     <!-- A wicket after the batters completed runs, e.g. "1W" for a run out on the second run. -->
     <string name="scoring_ball_wicket_with_runs">%1$dW</string>
@@ -466,6 +477,8 @@
     <string name="scoring_retire_hurt_hint">Not out. They can bat again later.</string>
     <string name="scoring_retire_out">Retired out</string>
     <string name="scoring_retire_out_hint">Counts as a wicket.</string>
+    <string name="scoring_retire_ends_innings_title">End the innings?</string>
+    <string name="scoring_retire_ends_innings">No one is left to bat, so this ends the %1$s innings at %2$s.</string>
     <string name="scoring_swap_ends">Swap ends</string>
     <string name="scoring_swap_ends_hint">Fix who's on strike, e.g. they crossed before a catch.</string>
     <string name="scoring_change_bowler">Change bowler</string>
@@ -1164,6 +1177,9 @@
     <string name="setup_linked">Linked player</string>
     <string name="setup_phone">Phone</string>
     <string name="undo_event">Remove the last match event?</string>
+    <string name="undo_retired_hurt">%1$s retired hurt</string>
+    <string name="undo_retired_not_out">%1$s retired not out</string>
+    <string name="undo_retired_out">%1$s retired out</string>
     <string name="score_saving">Saving…</string>
     <string name="score_checking">Checking the last score…</string>
     <string name="score_confirmed">Last confirmed %1$s</string>
@@ -1754,6 +1770,8 @@
     <string name="simple_batting">Batting</string>
     <string name="simple_bowling">Bowling</string>
     <string name="simple_pick">Pick</string>
+    <string name="simple_on_strike_name">%1$s *</string>
+    <string name="simple_on_strike_description">%1$s, on strike</string>
     <string name="simple_this_over">This over</string>
     <string name="simple_batter_figures">%1$d (%2$d)</string>
     <string name="simple_bowler_figures">%1$d-%2$d (%3$s)</string>
