@@ -30,7 +30,7 @@ docker build -t desicrics-server server
 
 The app never calls the host directly. The `remote` builds (`assembleRemoteDebug`, `assembleRemoteRelease`) call a Cloudflare Worker, `https://desicrics-api.desicrics-proxy.workers.dev` (`proxy/`), which passes every request, WebSockets included, through to wherever the server runs now. Join, match and tournament links use the same address, so moving hosts needs no new app build and old links keep working.
 
-The Worker also serves the [web app](web.md). A browser loading a page (a navigation, or a request that accepts HTML) gets the web app's files from `web/dist`; everything else, including all of the app's API calls and WebSockets, goes to the server as before. A few server pages stay with the server even in a browser: the stream overlay, `/m/{id}/overlay.json`, `/.well-known/`, `/images/` and `/health`. The web app calls the API on the same address, so it needs no `WEB_ORIGINS` there.
+The Worker also serves the [web app](web.md). A browser loading a page (a navigation, or a request that accepts HTML) gets the web app's files from `web/dist`; everything else, including all of the app's API calls and WebSockets, goes to the server as before. A few server pages stay with the server even in a browser: the stream overlay, `/m/{id}/overlay.json`, `/.well-known/`, `/images/` and `/health`. Link-preview fetchers such as WhatsApp's also get the server's `/m`, `/t` and `/join` pages, which carry the match or tournament in their title and Open Graph tags, since they don't run the web app. The web app calls the API on the same address, so it needs no `WEB_ORIGINS` there.
 
 To point it at a new host, change `BACKEND_URL` in `proxy/wrangler.jsonc`, then:
 

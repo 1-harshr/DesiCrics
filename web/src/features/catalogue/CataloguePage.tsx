@@ -152,7 +152,7 @@ export function CataloguePage() {
           <div className={styles.stack}>
             <ErrorBanner warning title={s("home_error_title")} message={s("home_error_body")} />
             <ErrorBanner message={s("feed_stale")} action={{ text: s("feed_retry"), onClick: () => {} }} />
-            <ErrorState compact title={s("error_match_title")} body={s("error_connection_body")} onRetry={() => {}} />
+            <ErrorState compact title={s("error_match_title")} body={s("web_error_connection_body")} onRetry={() => {}} />
             <EmptyState icon="sports_cricket" title={s("home_empty_title")} body={s("home_empty_body")} />
           </div>
         </section>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { GetAppBanner } from "@/app/GetApp";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { ApiError } from "@/api/client";
 import type { Match } from "@/api/types";
 import type { ScorecardView } from "@/core";
@@ -37,7 +38,7 @@ export function MatchPage() {
           <ErrorState
             missing={missing}
             title={s(missing ? "error_match_missing_title" : "error_match_title")}
-            body={s(missing ? "match_not_found" : "error_connection_body")}
+            body={s(missing ? "match_not_found" : "web_error_connection_body")}
             onRetry={missing ? undefined : live.retry}
           />
         </Page>
@@ -54,9 +55,13 @@ function MatchView({ match, card, isStale, reconnecting, onRetry }: { match: Mat
   const { share, toast } = useShare();
   const wide = useMediaQuery(WIDE);
   const title = s("match_title", match.teamA.name, match.teamB.name);
+  useDocumentTitle(title);
   const started = match.status !== "SCHEDULED" && card.innings.some((i) => i.legalBalls > 0 || i.runs > 0 || i.batters.length > 0);
   const inPlay = started && !card.isComplete && match.status !== "COMPLETED";
-  const [tab, setTab] = useState<Tab>(inPlay ? "live" : "scorecard");
+  // Until the viewer picks a tab, follow the match: Live while it's in play, so a page opened before the first
+  // ball moves to Live when the match starts.
+  const [chosen, setTab] = useState<Tab | null>(null);
+  const tab = chosen ?? (inPlay ? "live" : "scorecard");
   const current = card.innings[card.innings.length - 1];
 
   const tabs: { value: Tab; label: string }[] = [
@@ -76,7 +81,13 @@ function MatchView({ match, card, isStale, reconnecting, onRetry }: { match: Mat
         .filter(Boolean)
         .join(" · ")
     : "";
-  const chase = current && current.runsNeeded != null && !card.isComplete ? p("match_need", current.ballsRemaining, current.runsNeeded, current.ballsRemaining) : undefined;
+  // "Target 151 · Need 27 off 20 balls", as the app's score header.
+  const chase =
+    current && current.runsNeeded != null && !card.isComplete
+      ? [current.target != null ? s("match_target", current.target) : null, p("match_need", current.ballsRemaining, current.runsNeeded, current.ballsRemaining)]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
   const firstInnings = card.innings.length > 1 ? card.innings[0] : undefined;
 
   return (

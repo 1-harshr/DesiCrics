@@ -52,7 +52,7 @@ export function TournamentsPage() {
       {query.isPending ? (
         <Loading />
       ) : !query.data ? (
-        <ErrorState title={s("error_tournaments_title")} body={s("error_connection_body")} onRetry={() => void query.refetch()} />
+        <ErrorState title={s("error_tournaments_title")} body={s("web_error_connection_body")} onRetry={() => void query.refetch()} />
       ) : all.length === 0 ? (
         <EmptyState icon="emoji_events" title={s("tournaments_empty_title")} body={s("web_tournaments_empty_body")} />
       ) : (
