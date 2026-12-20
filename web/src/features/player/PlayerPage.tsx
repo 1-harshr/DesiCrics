@@ -61,7 +61,7 @@ function PlayerView({ page }: { page: Page_ }) {
   const { s, p } = useText();
   const { share, toast } = useShare();
   const [format, setFormat] = useState<FormatFilter>("ALL");
-  // All time, then this season and the two before, as the app offers.
+  // All time, then this season and the two before, as the app offers. The server counts a season in this browser's time zone.
   const year = new Date().getFullYear();
   const seasons = ["all", String(year), String(year - 1), String(year - 2)];
   const [season, setSeason] = useState("all");
@@ -69,7 +69,7 @@ function PlayerView({ page }: { page: Page_ }) {
   const stats = useQuery({
     queryKey: ["public-player-stats", player.profileId, format, season],
     queryFn: ({ signal }) =>
-      api<CareerStats>(`/public/players/${encodeURIComponent(player.profileId)}/stats?format=${format}${season === "all" ? "" : `&season=${season}`}`, { signal }),
+      api<CareerStats>(`/public/players/${encodeURIComponent(player.profileId)}/stats?format=${format}${season === "all" ? "" : `&season=${season}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`}`, { signal }),
     placeholderData: (previous) => previous,
   });
   const career = stats.data;

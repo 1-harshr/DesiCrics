@@ -51,13 +51,14 @@ class StatsService(
     private val teams: TeamStore,
     private val social: SocialStore,
 ) {
-    suspend fun career(profileId: String, season: Int?, format: FormatFilter): CareerStats {
+    /** A [season] is a calendar year in [zone], the caller's time zone, so a match just after midnight on 1 Jan counts in the new year. */
+    suspend fun career(profileId: String, season: Int?, format: FormatFilter, zone: TimeZone = SEASON_ZONE): CareerStats {
         if (players.summaries(listOf(profileId)).isEmpty()) throw ApiException(HttpStatusCode.NotFound, "Player not found")
-        return StatsEngine.career(profileId, stats.forProfiles(listOf(profileId)).filtered(season, format))
+        return StatsEngine.career(profileId, stats.forProfiles(listOf(profileId)).filtered(season, format, zone))
     }
 
-    suspend fun compare(a: String, b: String, season: Int?, format: FormatFilter): List<CareerStats> =
-        listOf(career(a, season, format), career(b, season, format))
+    suspend fun compare(a: String, b: String, season: Int?, format: FormatFilter, zone: TimeZone = SEASON_ZONE): List<CareerStats> =
+        listOf(career(a, season, format, zone), career(b, season, format, zone))
 
     /** The top 50 in a scope by a metric. Ties keep whoever played fewer matches first. */
     suspend fun leaderboard(
@@ -66,6 +67,7 @@ class StatsService(
         id: String?,
         metric: LeaderboardMetric,
         season: Int?,
+        zone: TimeZone = SEASON_ZONE,
     ): List<LeaderboardRow> {
         val lines = when (scope) {
             LeaderboardScope.CITY -> {
@@ -75,7 +77,7 @@ class StatsService(
             }
             LeaderboardScope.TOURNAMENT -> stats.forTournament(id ?: throw ApiException(HttpStatusCode.BadRequest, "Which tournament?"))
             LeaderboardScope.FRIENDS -> stats.forProfiles(friendsOf(user.uid))
-        }.filtered(season, FormatFilter.ALL)
+        }.filtered(season, FormatFilter.ALL, zone)
         val rows = lines.groupBy { it.profileId }.map { (profile, mine) ->
             val career = StatsEngine.career(profile, mine)
             val value = when (metric) {
@@ -98,9 +100,16 @@ class StatsService(
         return (followed + teammates + uid).toSet()
     }
 
-    @OptIn(ExperimentalTime::class)
-    private fun List<PlayerMatchLine>.filtered(season: Int?, format: FormatFilter) = filter { line ->
-        line.oversPerInnings in format.overs &&
-            (season == null || Instant.fromEpochMilliseconds(line.playedAt).toLocalDateTime(TimeZone.UTC).year == season)
+    private fun List<PlayerMatchLine>.filtered(season: Int?, format: FormatFilter, zone: TimeZone) = filter { line ->
+        line.oversPerInnings in format.overs && (season == null || seasonOf(line.playedAt, zone) == season)
+    }
+
+    companion object {
+        /** Where seasons are counted when the caller doesn't say: the app's players are in India. */
+        val SEASON_ZONE: TimeZone = TimeZone.of("Asia/Kolkata")
+
+        /** The season (calendar year) a match played at [playedAt] belongs to, in [zone]. */
+        @OptIn(ExperimentalTime::class)
+        fun seasonOf(playedAt: Long, zone: TimeZone): Int = Instant.fromEpochMilliseconds(playedAt).toLocalDateTime(zone).year
     }
 }

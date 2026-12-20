@@ -35,7 +35,7 @@ fun Route.publicBrowseRoutes(social: SocialService, teams: TeamService, tourname
         get("/players/{id}") { call.respond(social.publicPlayerPage(call.parameters["id"].orEmpty()).forPublic()) }
         get("/players/{id}/stats") {
             val query = call.request.queryParameters
-            call.respond(stats.career(call.parameters["id"].orEmpty(), query.season(), query.format()))
+            call.respond(stats.career(call.parameters["id"].orEmpty(), query.season(), query.format(), query.zone()))
         }
     }
 }

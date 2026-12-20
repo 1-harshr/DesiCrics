@@ -10,15 +10,16 @@ import io.ktor.http.Parameters
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import kotlinx.datetime.TimeZone
 
 fun Route.statsRoutes(stats: StatsService) {
     get("/players/{id}/stats") {
         val query = call.request.queryParameters
-        call.respond(stats.career(call.parameters["id"].orEmpty(), query.season(), query.format()))
+        call.respond(stats.career(call.parameters["id"].orEmpty(), query.season(), query.format(), query.zone()))
     }
     get("/stats/compare") {
         val query = call.request.queryParameters
-        call.respond(stats.compare(query["a"].orEmpty(), query["b"].orEmpty(), query.season(), query.format()))
+        call.respond(stats.compare(query["a"].orEmpty(), query["b"].orEmpty(), query.season(), query.format(), query.zone()))
     }
     get("/leaderboards") {
         val query = call.request.queryParameters
@@ -29,12 +30,16 @@ fun Route.statsRoutes(stats: StatsService) {
                 query["id"],
                 query.enum<LeaderboardMetric>("metric") ?: LeaderboardMetric.RUNS,
                 query.season(),
+                query.zone(),
             ),
         )
     }
 }
 
 internal fun Parameters.season(): Int? = get("season")?.toIntOrNull()
+
+/** The caller's time zone (an IANA id like "Asia/Kolkata"), for which year a season is; India's when missing or unknown. */
+internal fun Parameters.zone(): TimeZone = get("tz")?.let { runCatching { TimeZone.of(it) }.getOrNull() } ?: StatsService.SEASON_ZONE
 
 internal fun Parameters.format(): FormatFilter = enum<FormatFilter>("format") ?: FormatFilter.ALL
 
