@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -76,10 +77,12 @@ class TournamentConfirmTest {
     fun startClosesTheSheetOnceTheTournamentHasStarted() = runTest {
         val vm = viewModel(startWorks = true)
         vm.awaitState { it.details != null }
-        var closed = 0
-        vm.start(onDone = { closed++ })
+        val closed = java.util.concurrent.atomic.AtomicInteger()
+        vm.start(onDone = { closed.incrementAndGet() })
         vm.awaitState { it.details?.tournament?.started == true && !it.saving }
-        assertEquals(1, closed)
+        // onDone runs just after that state is set, on the request's thread.
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (closed.get() == 0) delay(10) } }
+        assertEquals(1, closed.get())
     }
 
     @Test
