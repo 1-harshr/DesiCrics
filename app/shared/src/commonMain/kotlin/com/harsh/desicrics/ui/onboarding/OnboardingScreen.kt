@@ -65,6 +65,7 @@ import com.harsh.desicrics.designsystem.component.SectionHeader
 import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.designsystem.theme.DesiTheme
+import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.model.BowlingStyle
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.PlayerRole
@@ -85,6 +86,7 @@ import com.harsh.desicrics.ui.text.label
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -95,7 +97,8 @@ import org.koin.compose.viewmodel.koinViewModel
  * up again as someone else starts afresh.
  */
 @Composable
-fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Unit, onFinished: () -> Unit) {
+fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Unit, onSignOut: () -> Unit, onFinished: () -> Unit) {
+    val account = koinInject<AuthRepository>().currentUser?.let { it.email ?: it.phone }
     val profile = koinViewModel<EditProfileViewModel>(key = "onboarding-profile-$uid")
     val viewModel = koinViewModel<OnboardingViewModel>(key = "onboarding-$uid")
     val form by profile.state.collectAsStateWithLifecycle()
@@ -115,6 +118,7 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
         form = form,
         state = state,
         joinCode = joinCode,
+        account = account,
         actions = OnboardingActions(
             onUpdate = profile::update,
             onContinue = {
@@ -138,6 +142,7 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
             onSearchTeams = viewModel::searchTeams,
             onToggleRequest = viewModel::toggleJoinRequest,
             onToggleFollow = viewModel::toggleFollow,
+            onSignOut = onSignOut,
         ),
     )
 }
@@ -155,11 +160,18 @@ class OnboardingActions(
     val onSearchTeams: (query: String) -> Unit = {},
     val onToggleRequest: (teamId: String) -> Unit = {},
     val onToggleFollow: (Suggestion) -> Unit = {},
+    val onSignOut: () -> Unit = {},
 )
 
 /** Onboarding without its view models, so previews and tests can render any step. */
 @Composable
-fun OnboardingContent(form: ProfileFormState, state: OnboardingUiState, actions: OnboardingActions, joinCode: String? = null) {
+fun OnboardingContent(
+    form: ProfileFormState,
+    state: OnboardingUiState,
+    actions: OnboardingActions,
+    joinCode: String? = null,
+    account: String? = null,
+) {
     val colors = DesiTheme.colors
     if (form.loading) {
         FullScreenLoading(Modifier.background(colors.bg))
@@ -186,25 +198,28 @@ fun OnboardingContent(form: ProfileFormState, state: OnboardingUiState, actions:
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 BrandHeader(
                     title = stringResource(step.title),
-                    subtitle = if (step == OnboardingStep.FOLLOW) {
-                        stringResource(Res.string.onboarding_follow_subtitle, form.city.trim())
-                    } else {
-                        stringResource(step.subtitle)
+                    subtitle = when {
+                        step != OnboardingStep.FOLLOW -> stringResource(step.subtitle)
+                        form.city.isBlank() -> stringResource(Res.string.onboarding_follow_subtitle_no_city)
+                        else -> stringResource(Res.string.onboarding_follow_subtitle, form.city.trim())
                     },
                     onBack = if (index > 0) actions.onBack else null,
-                ) { StepProgress(steps.indexOf(step).coerceAtLeast(0), steps.size) }
+                ) { if (state.stepsKnown) StepProgress(steps.indexOf(step).coerceAtLeast(0), steps.size) }
                 Column(
                     Modifier.padding(horizontal = DesiTheme.space.screen, vertical = DesiTheme.space.s6),
                     verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s6),
                 ) {
                     when (step) {
-                        OnboardingStep.ABOUT -> AboutSection(form, actions.onUpdate, titled = false, withCity = false)
+                        OnboardingStep.ABOUT -> {
+                            AboutSection(form, actions.onUpdate, titled = false, withCity = false)
+                            OtherAccount(account, actions.onSignOut)
+                        }
                         OnboardingStep.CITY -> ProfileCityField(form, actions.onUpdate, popularWhenEmpty = true)
                         OnboardingStep.GAME -> GameStep(form, actions)
                         OnboardingStep.PHOTO -> PhotoStep(form, actions)
                         OnboardingStep.CLAIM -> ClaimStep(state, actions)
                         OnboardingStep.TEAM -> TeamStep(state, actions, joinCode)
-                        OnboardingStep.FOLLOW -> FollowStep(state, actions)
+                        OnboardingStep.FOLLOW -> FollowStep(state, form.city.trim(), actions)
                         OnboardingStep.NOTIFY -> NotifyStep()
                     }
                 }
@@ -400,11 +415,22 @@ private fun CodeEntry(state: OnboardingUiState, actions: OnboardingActions, join
 }
 
 @Composable
-private fun FollowStep(state: OnboardingUiState, actions: OnboardingActions) {
+private fun FollowStep(state: OnboardingUiState, city: String, actions: OnboardingActions) {
     val suggestions = state.suggestions
     if (suggestions == null) {
         Box(Modifier.fillMaxWidth().padding(DesiTheme.space.s8), contentAlignment = Alignment.Center) {
             BallSpinner(size = 28.dp)
+        }
+        return
+    }
+    if (suggestions.isEmpty()) {
+        DesiCard(Modifier.fillMaxWidth()) {
+            IconTile(DesiIcons.Search)
+            Text(
+                if (city.isEmpty()) stringResource(Res.string.onboarding_follow_no_city) else stringResource(Res.string.onboarding_follow_none, city),
+                style = DesiTheme.type.body,
+                color = DesiTheme.colors.ink,
+            )
         }
         return
     }
@@ -443,6 +469,23 @@ private fun NotifyStep() {
     }
 }
 
+/** Signed up with a mistyped email or the wrong Google account: a way back to sign-in from the first step (#110). */
+@Composable
+private fun OtherAccount(account: String?, onSignOut: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
+        if (account != null) {
+            Text(
+                stringResource(Res.string.onboarding_signed_in_as, account),
+                style = DesiTheme.type.body,
+                color = DesiTheme.colors.muted,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
+        GhostButton(stringResource(Res.string.onboarding_other_account), onClick = onSignOut, leadingIcon = DesiIcons.Logout, modifier = Modifier.fillMaxWidth())
+    }
+}
+
 @Composable
 private fun DoneCard(text: String) {
     DesiCard(Modifier.fillMaxWidth()) {
@@ -465,7 +508,8 @@ private fun BottomBar(form: ProfileFormState, state: OnboardingUiState, isLast: 
         OnboardingStep.PHOTO -> form.photoUrl != null
         OnboardingStep.CLAIM -> state.claimed != null
         OnboardingStep.TEAM -> state.teamName != null || state.requestedTeams.isNotEmpty()
-        OnboardingStep.FOLLOW -> state.suggestions.orEmpty().any { it.following }
+        // Nothing to suggest leaves nothing to skip.
+        OnboardingStep.FOLLOW -> state.suggestions?.let { list -> list.isEmpty() || list.any { it.following } } ?: false
         OnboardingStep.NOTIFY -> true
     }
     val primary = when {
@@ -555,10 +599,11 @@ internal val PreviewOnboardingState = OnboardingUiState(
 
 @Composable
 private fun StepPreview(step: OnboardingStep, dark: Boolean = false) = DesiTheme(darkTheme = dark) {
-    OnboardingContent(PreviewOnboardingForm, PreviewOnboardingState.copy(step = step), OnboardingActions())
+    OnboardingContent(PreviewOnboardingForm, PreviewOnboardingState.copy(step = step), OnboardingActions(), account = "rohan@example.com")
 }
 
 @Preview @Composable private fun OnboardingAboutPreview() = StepPreview(OnboardingStep.ABOUT)
+@Preview @Composable private fun OnboardingAboutDarkPreview() = StepPreview(OnboardingStep.ABOUT, dark = true)
 @Preview @Composable private fun OnboardingCityPreview() = StepPreview(OnboardingStep.CITY)
 @Preview @Composable private fun OnboardingGamePreview() = StepPreview(OnboardingStep.GAME)
 @Preview @Composable private fun OnboardingGameDarkPreview() = StepPreview(OnboardingStep.GAME, dark = true)
@@ -566,4 +611,7 @@ private fun StepPreview(step: OnboardingStep, dark: Boolean = false) = DesiTheme
 @Preview @Composable private fun OnboardingClaimPreview() = StepPreview(OnboardingStep.CLAIM)
 @Preview @Composable private fun OnboardingTeamPreview() = StepPreview(OnboardingStep.TEAM)
 @Preview @Composable private fun OnboardingFollowPreview() = StepPreview(OnboardingStep.FOLLOW)
+@Preview @Composable private fun OnboardingFollowNonePreview() = DesiTheme(darkTheme = true) {
+    OnboardingContent(PreviewOnboardingForm, PreviewOnboardingState.copy(step = OnboardingStep.FOLLOW, suggestions = emptyList()), OnboardingActions())
+}
 @Preview @Composable private fun OnboardingNotifyPreview() = StepPreview(OnboardingStep.NOTIFY)

@@ -1,0 +1,115 @@
+package com.harsh.desicrics
+
+import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.harsh.desicrics.data.Analytics
+import com.harsh.desicrics.data.CommunityRepository
+import com.harsh.desicrics.data.OnboardingProgress
+import com.harsh.desicrics.data.SocialRepository
+import com.harsh.desicrics.data.TeamRepository
+import com.harsh.desicrics.data.api.ApiConfig
+import com.harsh.desicrics.data.api.DesiCricsApi
+import com.harsh.desicrics.model.PlayerSummary
+import com.harsh.desicrics.ui.onboarding.OnboardingStep
+import com.harsh.desicrics.ui.onboarding.OnboardingUiState
+import com.harsh.desicrics.ui.onboarding.OnboardingViewModel
+import com.russhwolf.settings.SharedPreferencesSettings
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Onboarding's steps: a count that holds still, and picking up where it was left after the app was closed. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class OnboardingViewModelTest {
+
+    private val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("onboarding_test", Context.MODE_PRIVATE)
+    private val progress = OnboardingProgress(SharedPreferencesSettings(prefs))
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        prefs.edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    /** A server that can't be reached: nothing to claim, nothing nearby. */
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()): OnboardingViewModel {
+        val config = ApiConfig("http://test")
+        val api = DesiCricsApi(HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }), { null }, config)
+        return OnboardingViewModel(TeamRepository(api, config, Analytics.None), SocialRepository(api, config), CommunityRepository(api), saved, progress)
+    }
+
+    private suspend fun OnboardingViewModel.awaitClaimChecked() =
+        withContext(Dispatchers.Default) { withTimeout(5_000) { state.first { it.stepsKnown } } }
+
+    @Test
+    fun theCountDoesntDropWhenTheCityIsSkipped() {
+        // Step 3 with the claim check done, then the profile saved without a city: nothing to suggest.
+        val before = OnboardingUiState(step = OnboardingStep.GAME, claimable = emptyList(), needsNotifications = true)
+        val after = before.copy(step = OnboardingStep.PHOTO, suggestionsCity = "", suggestions = emptyList())
+        assertEquals(before.steps.size, after.steps.size)
+        assertTrue(OnboardingStep.FOLLOW in after.steps)
+    }
+
+    @Test
+    fun theCountWaitsForTheClaimCheck() {
+        assertFalse(OnboardingUiState().stepsKnown)
+        assertTrue(OnboardingUiState(claimable = listOf(PlayerSummary("p1", "Rohan I.", "Mumbai", isPlaceholder = true))).stepsKnown)
+    }
+
+    @Test
+    fun resumesAfterTheProfileWhereItWasLeft() = runTest {
+        progress.start("u1")
+        viewModel().apply {
+            awaitClaimChecked()
+            goTo(OnboardingStep.TEAM)
+        }
+        // The app was closed: a new screen with no saved state of its own.
+        val reopened = viewModel()
+        assertEquals(OnboardingStep.TEAM, reopened.state.value.step)
+        reopened.awaitClaimChecked()
+        reopened.back()
+        // Nothing to claim, so back skips that step.
+        assertEquals(OnboardingStep.PHOTO, reopened.state.value.step)
+    }
+
+    @Test
+    fun startsOverBeforeTheProfileIsSaved() = runTest {
+        progress.start("u1")
+        viewModel().goTo(OnboardingStep.CITY)
+        assertEquals(OnboardingStep.ABOUT, viewModel().state.value.step)
+    }
+
+    @Test
+    fun aResumedStepThatNoLongerShowsStillMovesOn() = runTest {
+        progress.start("u1")
+        progress.saveStep(OnboardingStep.CLAIM.name)
+        val vm = viewModel()
+        vm.awaitClaimChecked()
+        assertEquals(OnboardingStep.CLAIM, vm.state.value.step)
+        vm.next()
+        assertEquals(OnboardingStep.TEAM, vm.state.value.step)
+    }
+}

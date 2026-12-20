@@ -51,8 +51,11 @@ class OnboardingCityTest {
     @Before
     fun setUp() {
         val http = HttpClient(MockEngine { request ->
-            val body = if (request.url.parameters["q"].isNullOrBlank()) {
+            val query = request.url.parameters["q"]
+            val body = if (query.isNullOrBlank()) {
                 """[{"name":"Mumbai","state":"Maharashtra"},{"name":"Delhi","state":"Delhi"}]"""
+            } else if (query == "Pun") {
+                (1..8).joinToString(",", "[", "]") { """{"name":"Pune $it","state":"Maharashtra"}""" }
             } else {
                 """[{"name":"Aurangabad","state":"Maharashtra"}]"""
             }
@@ -101,6 +104,24 @@ class OnboardingCityTest {
         compose.onNodeWithText("Aurangabad").performTextClearance()
         assertEquals(false, compose.onAllNodesWithTextExists("Aurangabad"))
         compose.waitUntil(5_000) { compose.onAllNodesWithTextExists("Mumbai") }
+    }
+
+    @Test
+    fun aLongListKeepsTheFieldAndTitleInView() {
+        var form by mutableStateOf(ProfileFormState(loading = false, name = "Rohan"))
+        compose.setContent {
+            DesiTheme(darkTheme = false) {
+                OnboardingContent(form, OnboardingUiState(step = OnboardingStep.CITY), OnboardingActions(onUpdate = { form = it(form) }))
+            }
+        }
+        compose.onNodeWithText("City (optional)").performClick()
+        compose.onNodeWithText("City (optional)").performTextInput("Pun")
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExists("Pune 1") }
+        compose.waitForIdle()
+        // Eight matches used to scroll the end of the list into view, pushing what was typed off the top (#111).
+        compose.onNodeWithText("Pun").assertIsDisplayed()
+        compose.onNodeWithText("Where do you play?").assertIsDisplayed()
+        compose.onNodeWithText("Pune 1").assertIsDisplayed()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextExists(text: String) =

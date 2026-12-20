@@ -3,6 +3,7 @@ package com.harsh.desicrics.data
 import com.harsh.desicrics.data.api.IdTokenProvider
 import dev.gitlive.firebase.auth.AuthCredential
 import dev.gitlive.firebase.auth.FirebaseAuth
+import dev.gitlive.firebase.auth.FirebaseAuthInvalidUserException
 import dev.gitlive.firebase.auth.FirebaseUser
 import dev.gitlive.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.CancellationException
@@ -17,11 +18,21 @@ data class AuthUser(
     val photoUrl: String?,
 )
 
-class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider {
+/** What the sign-in screen needs from Firebase Auth, so its logic can be tested without Firebase. */
+interface SignInAuth {
+    val authState: Flow<AuthUser?>
+    suspend fun signIn(credential: AuthCredential, displayNameHint: String? = null): AuthUser
+    suspend fun signInWithEmail(email: String, password: String): AuthUser
+    suspend fun signUpWithEmail(email: String, password: String): AuthUser
+    suspend fun sendPasswordReset(email: String)
+    fun phoneCredential(verificationId: String, code: String): AuthCredential
+}
+
+class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider, SignInAuth {
 
     val currentUser: AuthUser? get() = auth.currentUser?.toAuthUser()
 
-    val authState: Flow<AuthUser?> = auth.authStateChanged.map { it?.toAuthUser() }
+    override val authState: Flow<AuthUser?> = auth.authStateChanged.map { it?.toAuthUser() }
 
     /**
      * Name the sign-in provider handed over outside the Firebase user. Apple shares it only once,
@@ -30,24 +41,36 @@ class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider {
     var displayNameHint: String? = null
         private set
 
-    suspend fun signIn(credential: AuthCredential, displayNameHint: String? = null): AuthUser {
+    override suspend fun signIn(credential: AuthCredential, displayNameHint: String?): AuthUser {
         this.displayNameHint = displayNameHint
         return checkNotNull(auth.signInWithCredential(credential).user) { "Sign-in returned no user" }.toAuthUser()
     }
 
-    suspend fun signInWithEmail(email: String, password: String): AuthUser {
+    override suspend fun signInWithEmail(email: String, password: String): AuthUser {
         displayNameHint = null
         return checkNotNull(auth.signInWithEmailAndPassword(email, password).user) { "Sign-in returned no user" }.toAuthUser()
     }
 
     /** Creates an email account and signs into it. Addresses aren't verified for now. */
-    suspend fun signUpWithEmail(email: String, password: String): AuthUser {
+    override suspend fun signUpWithEmail(email: String, password: String): AuthUser {
         displayNameHint = null
         return checkNotNull(auth.createUserWithEmailAndPassword(email, password).user) { "Sign-up returned no user" }.toAuthUser()
     }
 
+    /**
+     * Emails a link to set a new password. An address with no account is treated as sent, so the form never
+     * tells a stranger which emails have accounts (Firebase does the same with enumeration protection on).
+     */
+    override suspend fun sendPasswordReset(email: String) {
+        try {
+            auth.sendPasswordResetEmail(email)
+        } catch (e: FirebaseAuthInvalidUserException) {
+            // No account for this email.
+        }
+    }
+
     /** Builds the credential for an SMS code sent by [com.harsh.desicrics.auth.PhoneVerifier]. */
-    fun phoneCredential(verificationId: String, code: String): AuthCredential =
+    override fun phoneCredential(verificationId: String, code: String): AuthCredential =
         PhoneAuthProvider(auth).credential(verificationId, code)
 
     /** Firebase ID token the DesiCrics server uses to identify the user. */

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.data.CommunityRepository
+import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.model.FollowType
@@ -22,8 +23,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The onboarding steps in order. The first three build the profile, which is saved on leaving [GAME]; the
- * rest need it and can each be skipped, as can [CITY]. [CLAIM], [FOLLOW] and [NOTIFY] only show when they have something
- * to offer.
+ * rest need it and can each be skipped, as can [CITY]. [CLAIM] and [NOTIFY] only show when they have something
+ * to offer, both known before the count is shown. [FOLLOW] always shows, even with nothing nearby to suggest,
+ * so the count never changes partway through (#151).
  */
 enum class OnboardingStep { ABOUT, CITY, GAME, PHOTO, CLAIM, TEAM, FOLLOW, NOTIFY }
 
@@ -62,13 +64,15 @@ data class OnboardingUiState(
     val steps: List<OnboardingStep>
         get() = OnboardingStep.entries.filter { step ->
             when (step) {
-                // Unknown counts as shown, so the count only ever drops.
+                // Unknown counts as shown; the header waits for it before counting (see [stepsKnown]).
                 OnboardingStep.CLAIM -> claimable == null || claimable.isNotEmpty() || claimed != null
-                OnboardingStep.FOLLOW -> suggestions == null || suggestions.isNotEmpty()
                 OnboardingStep.NOTIFY -> needsNotifications
                 else -> true
             }
         }
+
+    /** Whether [steps] is settled, so the header can show a count that won't change. */
+    val stepsKnown: Boolean get() = claimable != null
 }
 
 /**
@@ -80,13 +84,16 @@ class OnboardingViewModel(
     private val social: SocialRepository,
     private val community: CommunityRepository,
     private val savedState: SavedStateHandle,
+    private val progress: OnboardingProgress,
 ) : ViewModel() {
 
     // Where they'd got to comes back after the system recreates the screen or kills the app in the
-    // background (a photo picker, a rotation on some phones); otherwise onboarding starts over at step 1.
+    // background (a photo picker, a rotation on some phones). After the app was closed, the steps after the
+    // profile pick up where they were left (#77); before it's saved, onboarding starts over at step 1.
     private val _state = MutableStateFlow(
         OnboardingUiState(
-            step = savedState.get<String>(KEY_STEP)?.let { name -> OnboardingStep.entries.firstOrNull { it.name == name } }
+            step = savedState.get<String>(KEY_STEP)?.toStep()
+                ?: progress.step?.toStep()?.takeIf { it > OnboardingStep.GAME }
                 ?: OnboardingStep.ABOUT,
             teamName = savedState[KEY_TEAM_NAME],
         ),
@@ -98,6 +105,7 @@ class OnboardingViewModel(
             _state.map { it.step to it.teamName }.distinctUntilChanged().collect { (step, teamName) ->
                 savedState[KEY_STEP] = step.name
                 savedState[KEY_TEAM_NAME] = teamName
+                progress.saveStep(step.name)
             }
         }
         // Only needs the verified number on the sign-in, not a profile, so it can load straight away.
@@ -131,14 +139,13 @@ class OnboardingViewModel(
 
     /** Moves to the next step this player sees, or finishes after the last. */
     fun next() = _state.update { state ->
-        val steps = state.steps
-        val after = steps.getOrNull(steps.indexOf(state.step) + 1)
+        // By order rather than position, so a step resumed after it stopped being shown still moves on.
+        val after = state.steps.firstOrNull { it > state.step }
         if (after == null) state.copy(finished = true) else state.copy(step = after)
     }
 
     fun back() = _state.update { state ->
-        val steps = state.steps
-        steps.getOrNull(steps.indexOf(state.step) - 1)?.let { state.copy(step = it) } ?: state
+        state.steps.lastOrNull { it < state.step }?.let { state.copy(step = it) } ?: state
     }
 
     fun claim(profileId: String) = claimWith { teams.claim(profileId) }
@@ -229,6 +236,8 @@ class OnboardingViewModel(
         const val SEARCH_DELAY_MS = 300L
     }
 }
+
+private fun String.toStep() = OnboardingStep.entries.firstOrNull { it.name == this }
 
 private const val KEY_STEP = "onboarding.step"
 private const val KEY_TEAM_NAME = "onboarding.teamName"
