@@ -40,7 +40,6 @@ import com.harsh.desicrics.scoring.withScore
 import com.harsh.desicrics.ui.match.MatchActions
 import com.harsh.desicrics.ui.match.MatchContent
 import com.harsh.desicrics.ui.match.MatchUiState
-import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
 import kotlin.test.assertEquals
 import com.harsh.desicrics.ui.match.Selection
@@ -219,7 +218,7 @@ class MatchScreenTest {
 
         val retired = mutableListOf<Pair<String, Boolean>>()
         val actions = MatchActions(
-            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _, _, _ -> }, { _, _, _, _, _, _ -> },
             {}, {}, { id, out -> retired += id to out }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
         )
         compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(ui, actions) } }
@@ -266,7 +265,7 @@ class MatchScreenTest {
     fun aLiveFixtureSaysWhichTournamentAndStageAndLinksToIt() {
         val opened = mutableListOf<String>()
         val actions = MatchActions(
-            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _, _, _ -> },
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { _, _, _, _ -> }, { _, _, _, _, _, _ -> },
             {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
             onOpenTournament = { opened += it },
         )
