@@ -78,7 +78,11 @@ class TeamViewModelTest {
                 request.method == HttpMethod.Post && path == "/teams/t1/members" -> {
                     val body = json.decodeFromString(AddMemberRequest.serializer(), (request.body as TextContent).text)
                     adds += body
-                    if (body.placeholderPhone == "+919000000000") {
+                    // Another admin added a Zed the app hasn't loaded yet.
+                    val staleName = body.placeholderName == "Zed" && body.placeholderPhone == null && !body.sameNameOk
+                    if (staleName) {
+                        respond(json.encodeToString(ApiError.serializer(), ApiError("There's already a player with that name in the team")), HttpStatusCode.Conflict, jsonHeaders)
+                    } else if (body.placeholderPhone == "+919000000000") {
                         respond(json.encodeToString(ApiError.serializer(), ApiError("They're already in the team")), HttpStatusCode.Conflict, jsonHeaders)
                     } else {
                         team = team.copy(members = team.members + member("p${team.members.size}", body.placeholderName!!, placeholder = true))
@@ -135,5 +139,28 @@ class TeamViewModelTest {
         assertEquals(listOf(false, true), adds.map { it.sameNameOk })
         assertEquals(null, added.sameName)
         assertEquals(3, added.team!!.members.count { it.player.name == "Rahul" })
+    }
+
+    @Test
+    fun aSameNameTheServerKnowsAboutIsAskedAboutToo() = runTest {
+        val adds = CopyOnWriteArrayList<AddMemberRequest>()
+        val vm = viewModel(adds = adds)
+        vm.awaitState { it.team != null && it.following != null }
+
+        // The roster the app has doesn't show a Zed, but the server's does: ask rather than refuse.
+        vm.addPlaceholder("Zed", "")
+        val asked = vm.awaitState { !it.addingPlaceholder && it.sameName != null }
+        assertEquals("Zed", asked.sameName)
+        assertEquals(false, asked.actionFailed)
+
+        vm.addPlaceholder("Zed", "", sameNameOk = true)
+        vm.awaitState { !it.addingPlaceholder && it.placeholdersAdded == 1 }
+        assertEquals(listOf(false, true), adds.map { it.sameNameOk })
+
+        // Closing the sheet forgets the question.
+        vm.addPlaceholder("Zed", "")
+        assertEquals("Zed", vm.state.value.sameName)
+        vm.clearError()
+        assertEquals(null, vm.state.value.sameName)
     }
 }

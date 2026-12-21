@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.api.ApiException
+import io.ktor.http.HttpStatusCode
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.HeadToHead
 import com.harsh.desicrics.model.PlayerSummary
@@ -312,16 +313,27 @@ class TeamViewModel(
             return
         }
         _state.update { it.copy(addingPlaceholder = true, sameName = null, actionFailed = false, actionError = null) }
-        queueAdd(onSuccess = { it.copy(placeholdersAdded = it.placeholdersAdded + 1) }) { repository.addPlaceholder(teamId, name, phone, sameNameOk) }
+        queueAdd(
+            onSuccess = { it.copy(placeholdersAdded = it.placeholdersAdded + 1) },
+            // Someone of that name joined since the team was loaded (another admin, say): ask, as above.
+            onRefused = { e, s -> s.copy(sameName = trimmed).takeIf { !sameNameOk && phone.isBlank() && (e as? ApiException)?.status == HttpStatusCode.Conflict } },
+        ) { repository.addPlaceholder(teamId, name, phone, sameNameOk) }
             .invokeOnCompletion { _state.update { it.copy(addingPlaceholder = false) } }
     }
 
-    /** Like [act], but queued rather than dropped while another add runs, and the search stays as it was. */
-    private fun queueAdd(onSuccess: (TeamUiState) -> TeamUiState = { it }, call: suspend () -> SavedTeam) = viewModelScope.launch {
+    /**
+     * Like [act], but queued rather than dropped while another add runs, and the search stays as it was.
+     * [onRefused] may turn a failure into a state of its own instead of an error; null shows the error.
+     */
+    private fun queueAdd(
+        onSuccess: (TeamUiState) -> TeamUiState = { it },
+        onRefused: (Throwable, TeamUiState) -> TeamUiState? = { _, _ -> null },
+        call: suspend () -> SavedTeam,
+    ) = viewModelScope.launch {
         adds.withLock {
             attempt { call() }.fold(
                 onSuccess = { team -> _state.update { onSuccess(it.copy(team = team, actionFailed = false, actionError = null)) } },
-                onFailure = { e -> _state.update { it.copy(actionFailed = true, actionError = e.refusal()) } },
+                onFailure = { e -> _state.update { onRefused(e, it) ?: it.copy(actionFailed = true, actionError = e.refusal()) } },
             )
         }
     }
@@ -378,7 +390,7 @@ class TeamViewModel(
         }
     }
 
-    fun clearError() = _state.update { it.copy(actionFailed = false, actionError = null) }
+    fun clearError() = _state.update { it.copy(actionFailed = false, actionError = null, sameName = null) }
 
     private fun act(call: suspend () -> SavedTeam) {
         if (_state.value.saving) return
