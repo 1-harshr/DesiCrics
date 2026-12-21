@@ -15,9 +15,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -59,7 +56,6 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
             // Onboarding saves the profile partway through, so it outlasts the switch to signed in, and is
             // kept on the phone so closing the app partway doesn't skip the rest (#77).
             val unfinished by session.unfinishedOnboarding.collectAsStateWithLifecycle()
-            var onboarded by rememberSaveable { mutableStateOf(false) }
             val current = state
             val onboardingUid = when {
                 current is SessionState.NeedsProfile -> current.user.uid
@@ -73,10 +69,7 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
                     joinCode = link?.let { (routeFor(it) as? JoinTeamRoute)?.code },
                     onJoinedFromLink = onLinkHandled,
                     onSignOut = session::signOut,
-                    onFinished = {
-                        session.finishOnboarding()
-                        onboarded = true
-                    },
+                    onFinished = session::finishOnboarding,
                 )
                 current == SessionState.Loading -> FullScreenLoading()
                 current == SessionState.SignedOut -> SignInScreen()
@@ -85,8 +78,6 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
                     onSignOut = session::signOut,
                     link = link,
                     onLinkHandled = onLinkHandled,
-                    // Onboarding has just asked; asking again straight after would nag.
-                    askForNotifications = !onboarded,
                 )
                 else -> SessionErrorScreen(onRetry = session::retry, onSignOut = session::signOut)
             }

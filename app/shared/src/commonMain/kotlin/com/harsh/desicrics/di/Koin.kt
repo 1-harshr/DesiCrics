@@ -3,6 +3,7 @@ package com.harsh.desicrics.di
 import com.harsh.desicrics.data.AuctionRepository
 import com.harsh.desicrics.data.CityRepository
 import com.harsh.desicrics.data.AuthRepository
+import com.harsh.desicrics.data.NotificationPrompt
 import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.ProfileCache
 import com.harsh.desicrics.data.SignInAuth
@@ -93,6 +94,7 @@ val dataModule = module {
     single { ModePreference(Settings()) }
     single { ProfileCache(Settings()) }
     single { OnboardingProgress(Settings()) }
+    single { NotificationPrompt(Settings()) }
 }
 
 val viewModelModule = module {

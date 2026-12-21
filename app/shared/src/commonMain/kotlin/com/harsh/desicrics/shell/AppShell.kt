@@ -20,11 +20,10 @@ fun AppShell(
     onSignOut: () -> Unit,
     link: String?,
     onLinkHandled: () -> Unit,
-    askForNotifications: Boolean,
 ) {
     val mode by koinInject<ModePreference>().mode.collectAsStateWithLifecycle()
     when (mode) {
-        AppMode.FULL -> AppNavigation(profile, onSignOut, link, onLinkHandled, askForNotifications)
-        AppMode.SIMPLE -> SimpleApp(profile, onSignOut, link, onLinkHandled, askForNotifications)
+        AppMode.FULL -> AppNavigation(profile, onSignOut, link, onLinkHandled)
+        AppMode.SIMPLE -> SimpleApp(profile, onSignOut, link, onLinkHandled)
     }
 }

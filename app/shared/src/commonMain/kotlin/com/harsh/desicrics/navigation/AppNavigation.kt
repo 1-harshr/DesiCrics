@@ -135,7 +135,6 @@ fun AppNavigation(
     onSignOut: () -> Unit,
     link: String? = null,
     onLinkHandled: () -> Unit = {},
-    askForNotifications: Boolean = true,
 ) {
     val roots = listOf(HomeRoute, FeedRoute, TournamentsRoute, ProfileRoute)
     val stacks = listOf(rememberNavBackStack(RouteSerialization, HomeRoute),
@@ -153,7 +152,7 @@ fun AppNavigation(
     }
 
     val social = koinInject<SocialRepository>()
-    RegisterForPush(onToken = social::savePushToken, askPermission = askForNotifications)
+    RegisterForPush(onToken = social::savePushToken)
 
     LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect
