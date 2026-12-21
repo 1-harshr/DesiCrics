@@ -112,6 +112,8 @@ data class FixtureSetup(
     val teamB: SavedTeam?,
     val starting: Boolean = false,
     val failed: Boolean = false,
+    /** Starting or ending it was refused because a fixture in the round before has been reopened. */
+    val waiting: Boolean = false,
     /** The tournament, or a team the caller needs to start it, didn't load. */
     val loadFailed: Boolean = false,
     /** Still loading, the first time or after [loadFailed]. */
@@ -469,7 +471,7 @@ class MatchViewModel(
         val ui = _state.value
         val setup = ui.fixture ?: return
         if (setup.starting) return
-        _state.update { it.copy(fixture = setup.copy(starting = true, failed = false)) }
+        _state.update { it.copy(fixture = setup.copy(starting = true, failed = false, waiting = false)) }
         viewModelScope.launch {
             try {
                 val details = tournaments.startFixture(matchId, StartFixtureRequest(teamA, teamB, tossWinner, tossDecision))
@@ -478,7 +480,8 @@ class MatchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(fixture = setup.copy(starting = false, failed = true)) }
+                val waiting = e is ApiException && e.message == TournamentError.EARLIER_ROUND_REOPENED.message
+                _state.update { it.copy(fixture = setup.copy(starting = false, failed = true, waiting = waiting)) }
             }
         }
     }
@@ -527,7 +530,7 @@ class MatchViewModel(
     fun endBeforeStart(ending: MatchEnding, winner: TeamSide?, reason: AbandonReason?) {
         val setup = _state.value.fixture ?: return
         if (!setup.canStart || setup.starting) return
-        _state.update { it.copy(fixture = setup.copy(starting = true, failed = false)) }
+        _state.update { it.copy(fixture = setup.copy(starting = true, failed = false, waiting = false)) }
         viewModelScope.launch {
             try {
                 val details = tournaments.endBeforeStart(matchId, EndBeforeStartRequest(ending, winner, reason))
@@ -536,7 +539,8 @@ class MatchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(fixture = setup.copy(starting = false, failed = true)) }
+                val waiting = e is ApiException && e.message == TournamentError.EARLIER_ROUND_REOPENED.message
+                _state.update { it.copy(fixture = setup.copy(starting = false, failed = true, waiting = waiting)) }
             }
         }
     }

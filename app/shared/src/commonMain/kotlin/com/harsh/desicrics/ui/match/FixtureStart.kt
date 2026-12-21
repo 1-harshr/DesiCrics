@@ -165,7 +165,7 @@ internal fun FixturePending(
                     )
                 }
             }
-            if (setup.failed) ErrorBanner(stringResource(Res.string.fixture_start_failed))
+            if (setup.failed) ErrorBanner(stringResource(if (setup.waiting) Res.string.fixture_start_waiting else Res.string.fixture_start_failed))
             val a = squads[TeamSide.A]
             val b = squads[TeamSide.B]
             PrimaryButton(

@@ -184,4 +184,6 @@ enum class TournamentError(val message: String) {
     LIMIT_INVALID("Teams can be limited to 2–64, and players to 1–500"),
     /** A finished fixture can't be reopened once a fixture it decided has started. */
     NEXT_ROUND_STARTED("The next round has already started, so this result can't change"),
+    /** A fixture whose teams depend on an earlier fixture that's been reopened waits for that one to finish. */
+    EARLIER_ROUND_REOPENED("A match in the round before has been reopened; finish it first"),
 }

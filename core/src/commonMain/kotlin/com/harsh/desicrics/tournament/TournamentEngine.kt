@@ -121,9 +121,9 @@ object TournamentEngine {
 
     /**
      * The fixtures [nextRound] made after [match]'s round, which a different result there could change: every
-     * later round except the league itself, which [firstRound] made up front. If [match] is reopened, these go
-     * (while none has started) and are made again when it finishes. Custom tournaments' fixtures are the
-     * organiser's own, so none.
+     * later round except the league itself, which [firstRound] made up front. If [match] is reopened, these
+     * wait (while none has started) and are settled against its new result when it finishes. Custom
+     * tournaments' fixtures are the organiser's own, so none.
      */
     fun madeAfter(tournament: Tournament, fixtures: List<Match>, match: Match): List<Match> {
         val round = match.fixture?.round ?: return emptyList()
