@@ -87,7 +87,6 @@ import com.harsh.desicrics.scoring.formatOvers
 import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.text.matchStatusText
 import com.harsh.desicrics.ui.text.oversText
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -183,6 +182,9 @@ fun HomeContent(
 ) {
     val space = DesiTheme.space
     val feed = state.feed
+    // "Your match" for one, "Your matches" when an organiser has several going at once (#199).
+    val mineTitle = pluralStringResource(Res.plurals.home_section_mine, feed.mine.size)
+    val myRecentTitle = stringResource(Res.string.home_section_my_recent)
 
     // A pull fetches the feed now; if that fails the offline banner below says so.
     PullToRefreshBox(
@@ -211,8 +213,8 @@ fun HomeContent(
                 // A match you just finished counts: it shows under your recent ones instead (#27).
                 state.loaded && feed.mine.isEmpty() && feed.myRecent.isEmpty() -> item { EmptyMatches() }
             }
-            feedSection(Res.string.home_section_mine, feed.mine, currentUid, onOpenMatch, first = true)
-            feedSection(Res.string.home_section_my_recent, feed.myRecent, currentUid, onOpenMatch, first = feed.mine.isEmpty())
+            feedSection("mine", mineTitle, feed.mine, currentUid, onOpenMatch, first = true)
+            feedSection("my-recent", myRecentTitle, feed.myRecent, currentUid, onOpenMatch, first = feed.mine.isEmpty())
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(space.s3)) {
                     ActionTile(DesiIcons.Shield, stringResource(Res.string.teams_title), onTeams, Modifier.weight(1f))
@@ -225,17 +227,18 @@ fun HomeContent(
 }
 
 private fun LazyListScope.feedSection(
-    title: StringResource,
+    key: String,
+    title: String,
     matches: List<Match>,
     currentUid: String?,
     onOpenMatch: (String) -> Unit,
     first: Boolean = false,
 ) {
     if (matches.isEmpty()) return
-    item(key = "section-$title") {
-        SectionHeader(stringResource(title), if (first) Modifier else Modifier.padding(top = DesiTheme.space.s4))
+    item(key = "section-$key") {
+        SectionHeader(title, if (first) Modifier else Modifier.padding(top = DesiTheme.space.s4))
     }
-    items(matches, key = { "$title-${it.id}" }) { HomeMatchCard(it, isMine = it.scorerUid == currentUid, onClick = { onOpenMatch(it.id) }) }
+    items(matches, key = { "$key-${it.id}" }) { HomeMatchCard(it, isMine = it.scorerUid == currentUid, onClick = { onOpenMatch(it.id) }) }
 }
 
 @Composable

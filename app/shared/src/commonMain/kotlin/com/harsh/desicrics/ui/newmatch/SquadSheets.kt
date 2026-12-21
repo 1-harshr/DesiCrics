@@ -31,6 +31,7 @@ import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.label
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -126,7 +127,7 @@ internal fun SquadSheet(
             ChoiceChips(squad, selected = squad.firstOrNull { it.profileId == keeper }, label = { it.name }, onSelect = { keeper = it.profileId })
         }
         PrimaryButton(
-            stringResource(Res.string.new_match_squad_done, squad.size),
+            pluralStringResource(Res.plurals.new_match_squad_done, squad.size, squad.size),
             onClick = { onDone(squad, captain, keeper) },
             enabled = true,
             modifier = Modifier.fillMaxWidth(),

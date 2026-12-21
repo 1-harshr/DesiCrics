@@ -123,6 +123,14 @@ data class FixtureSetup(
 )
 
 /**
+ * The first load is still running, so whether the caller can start the fixture isn't known yet: a spinner,
+ * not "hasn't started yet", which would read as "you can't start it" (#210). A retry after a failure keeps
+ * the error on show with its own spinner instead.
+ */
+internal val FixtureSetup?.checking: Boolean
+    get() = this == null || (loading && !loadFailed)
+
+/**
  * Loads what starting a scheduled [match] needs. A tournament that doesn't load leaves the caller's part
  * unknown, and a team that doesn't load leaves an organiser unable to pick its squad: either is a failure
  * worth retrying, rather than quietly turning the organiser into a viewer.

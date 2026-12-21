@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.TimeInput
+import androidx.compose.material3.isInputValid
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -812,13 +813,16 @@ internal fun ScheduleSheet(scheduledAt: Long?, onSave: (Long?) -> Unit, onDismis
             )
         }
         TimeInput(time, Modifier.align(Alignment.CenterHorizontally))
+        // While a field shows an error (an hour of 25, a minute of 61) the state still holds the last valid time,
+        // so Save waits until what's on screen is a real time rather than saving that older one (#204).
+        val typed = time.isInputValid
         val at = epochMillisAt(day, time.hour, time.minute)
-        val gone = at < nowMillis()
+        val gone = typed && at < nowMillis()
         if (gone) Text(stringResource(Res.string.schedule_time_passed), style = DesiTheme.type.caption, color = DesiTheme.colors.event.wicket)
         PrimaryButton(
             stringResource(Res.string.teams_save_action),
-            onClick = { onSave(at) },
-            enabled = !gone,
+            onClick = { if (time.isInputValid) onSave(epochMillisAt(day, time.hour, time.minute)) },
+            enabled = typed && !gone,
             modifier = Modifier.fillMaxWidth(),
         )
     }

@@ -12,6 +12,8 @@ import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Tournament
 import com.harsh.desicrics.model.TournamentFormat
+import com.harsh.desicrics.ui.match.FixtureSetup
+import com.harsh.desicrics.ui.match.checking
 import com.harsh.desicrics.ui.match.fixtureSetup
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -62,5 +64,20 @@ class FixtureSetupTest {
         // #198: the fixture page labels a league fixture with the tournament's group count.
         assertEquals(1, fixtureSetup(fixture, "someone", { tournament.copy(format = TournamentFormat.ROUND_ROBIN) }, offline).groups)
         assertEquals(3, fixtureSetup(fixture, "someone", { tournament.copy(format = TournamentFormat.GROUPS_KNOCKOUT, groups = 3) }, offline).groups)
+    }
+
+    @Test
+    fun aFirstLoadStillRunningIsCheckingNotWaiting() {
+        val none: FixtureSetup? = null
+        assertTrue(none.checking)
+        assertTrue(FixtureSetup(canStart = false, teamA = null, teamB = null, loading = true).checking)
+    }
+
+    @Test
+    fun aLoadedOrFailedSetupIsNotChecking() {
+        assertFalse(FixtureSetup(canStart = false, teamA = null, teamB = null).checking)
+        assertFalse(FixtureSetup(canStart = true, teamA = null, teamB = null).checking)
+        // A retry keeps the error on show with its own spinner.
+        assertFalse(FixtureSetup(canStart = false, teamA = null, teamB = null, loadFailed = true, loading = true).checking)
     }
 }
