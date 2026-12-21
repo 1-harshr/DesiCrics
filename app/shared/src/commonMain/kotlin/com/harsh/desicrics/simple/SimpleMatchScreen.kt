@@ -134,6 +134,7 @@ import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.text.ballFor
+import com.harsh.desicrics.ui.text.batterStatusText
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
 import com.harsh.desicrics.ui.text.undoText
@@ -614,11 +615,11 @@ private fun InningsSummary(innings: InningsState) {
             color = DesiTheme.colors.muted,
         )
         if (batters.isEmpty() && bowlers.isEmpty()) return@Column
-        val batting = stringResource(Res.string.simple_batting)
         val bowling = stringResource(Res.string.simple_bowling)
         ListCard {
+            // How each one's innings ended, as on the scorecard, so a batter who was out doesn't read as still in (#190).
             batters.forEachIndexed { index, card ->
-                SummaryRow(card.player.name, batting, stringResource(Res.string.simple_batter_figures, card.runs, card.balls), divider = index > 0)
+                SummaryRow(card.player.name, batterStatusText(card), stringResource(Res.string.simple_batter_figures, card.runs, card.balls), divider = index > 0)
             }
             bowlers.forEachIndexed { index, card ->
                 SummaryRow(card.player.name, bowling, stringResource(Res.string.simple_bowler_figures, card.wickets, card.runs, card.oversText), divider = index > 0 || batters.isNotEmpty())

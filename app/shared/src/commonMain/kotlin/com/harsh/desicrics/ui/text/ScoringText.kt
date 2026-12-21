@@ -28,6 +28,7 @@ import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.scoring.BallEvent
+import com.harsh.desicrics.scoring.BatterCard
 import com.harsh.desicrics.scoring.DeliveryError
 import com.harsh.desicrics.scoring.Dismissal
 import com.harsh.desicrics.scoring.OverNote
@@ -110,6 +111,15 @@ fun dismissalText(dismissal: Dismissal?): String {
         DismissalKind.HIT_BALL_TWICE -> stringResource(Res.string.scorecard_out_hit_twice)
         DismissalKind.OTHER -> stringResource(Res.string.scorecard_out_other)
     }
+}
+
+/** How a batter's innings ended, or "not out": the dismissal, or the retirement when they retired. */
+@Composable
+fun batterStatusText(card: BatterCard): String = when (card.retired) {
+    Retirement.HURT -> stringResource(Res.string.scorecard_retired_hurt)
+    Retirement.NOT_OUT -> stringResource(Res.string.scorecard_retired_not_out)
+    Retirement.OUT -> stringResource(Res.string.scorecard_retired_out)
+    null -> dismissalText(card.dismissal)
 }
 
 /**
