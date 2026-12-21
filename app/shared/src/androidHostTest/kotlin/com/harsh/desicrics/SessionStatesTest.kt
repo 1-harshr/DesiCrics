@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.data.AuthUser
+import com.harsh.desicrics.data.HomeFeedCache
 import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.ProfileCache
+import com.harsh.desicrics.model.TodayFeed
 import com.harsh.desicrics.model.UserProfile
 import com.harsh.desicrics.session.SessionState
 import com.harsh.desicrics.session.sessionStates
@@ -36,6 +38,7 @@ class SessionStatesTest {
     private val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("session_test", Context.MODE_PRIVATE)
     private val settings = SharedPreferencesSettings(prefs)
     private val cache = ProfileCache(settings)
+    private val homeFeed = HomeFeedCache(settings)
     private val user = AuthUser("u1", "Rohan", "rohan@example.com", null, null)
     private val profile = UserProfile("u1", "Rohan Iyer", city = "Mumbai")
 
@@ -58,7 +61,7 @@ class SessionStatesTest {
 
     private fun TestScope.collect(auth: Flow<AuthUser?>, load: (String) -> Flow<UserProfile?>): List<SessionState> {
         val seen = mutableListOf<SessionState>()
-        backgroundScope.launch { sessionStates(auth, flowOf(0), load, cache).collect { seen += it } }
+        backgroundScope.launch { sessionStates(auth, flowOf(0), load, cache, onSignedOut = homeFeed::clear).collect { seen += it } }
         runCurrent()
         return seen
     }
@@ -98,6 +101,7 @@ class SessionStatesTest {
 
     @Test
     fun signingOutForgetsTheSavedProfile() = runTest {
+        homeFeed.put("u1", TodayFeed(unreadNotifications = 1))
         val auth = MutableStateFlow<AuthUser?>(user)
         val seen = collect(auth) { flowOf(profile) }
         assertEquals(SessionState.SignedIn(profile), seen.last())
@@ -105,6 +109,8 @@ class SessionStatesTest {
         runCurrent()
         assertEquals(SessionState.SignedOut, seen.last())
         assertNull(cache.get("u1"))
+        // Home's saved matches go too (#205).
+        assertNull(homeFeed.get("u1"))
     }
 
     @Test

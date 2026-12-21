@@ -39,8 +39,10 @@ interface UserStore {
 }
 
 interface MatchStore {
-    /** Newest first. */
-    /** A page of matches, newest first. A non-blank [city] keeps those of that city's teams and hosts, whatever [scope]. */
+    /**
+     * A page of matches, newest first. A non-blank [city] keeps those of that city's teams and hosts, whatever [scope].
+     * With no [status] ("All"), live matches come first on the first page and are left out of the 30 the page otherwise holds.
+     */
     suspend fun feedPage(status: com.harsh.desicrics.model.MatchStatus?, before: Long?, afterId: String, uid: String, scope: String?, city: String? = null): List<Match>
     suspend fun recent(limit: Int): List<Match>
 

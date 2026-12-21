@@ -278,6 +278,32 @@ class SocialTest {
     }
 
     @Test
+    fun feedPinsLiveMatchesAboveNewerFixturesUnderAll() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev")
+        val live = client.createMatch("asha").match
+        suspend fun fixture() = client.post("/matches") {
+            bearerAuth("test-asha")
+            jsonBody(com.harsh.desicrics.api.CreateMatchRequest(squad("A"), squad("B"), 5, pending = true, scheduledAt = 1_800_000_000_000L))
+        }.body<MatchDetails>().match
+        val first = fixture()
+        val second = fixture()
+        suspend fun page(query: String = "") = client.get("/feed/matches$query") { bearerAuth("test-dev") }.body<List<com.harsh.desicrics.model.Match>>()
+
+        // The live match was made first but comes before the newer fixtures.
+        val all = page()
+        assertEquals(live.id, all.first().id)
+        assertEquals(setOf(first.id, second.id), all.drop(1).map { it.id }.toSet())
+        // Later pages go on from the last fixture and never repeat the live match.
+        val (newer, older) = all.drop(1)
+        assertEquals(listOf(older.id), page("?before=${newer.createdAt}&id=${newer.id}").map { it.id })
+        assertEquals(emptyList(), page("?before=${older.createdAt}&id=${older.id}"))
+        // A status filter keeps plain newest-first order.
+        assertEquals(listOf(newer.id, older.id), page("?status=SCHEDULED").map { it.id })
+        assertEquals(listOf(live.id), page("?status=IN_PROGRESS").map { it.id })
+    }
+
+    @Test
     fun aMatchYouJustFinishedStaysOnYourHome() = apiTest { client ->
         client.setUpProfile("asha")
         val match = client.createMatch("asha").match
