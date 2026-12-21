@@ -59,6 +59,8 @@ import com.harsh.desicrics.designsystem.component.FullScreenLoading
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.IconTile
 import com.harsh.desicrics.designsystem.component.ListCard
+import com.harsh.desicrics.designsystem.component.DesiSheet
+import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.ListRow
 import com.harsh.desicrics.designsystem.component.PillButton
 import com.harsh.desicrics.designsystem.component.PlayerCard
@@ -163,7 +165,8 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
             onJoin = { code -> viewModel.join(code) { if (code == joinCode) onJoinedFromLink() } },
             onCreateTeam = { name -> viewModel.createTeam(name, form.city) },
             onSearchTeams = viewModel::searchTeams,
-            onToggleRequest = viewModel::toggleJoinRequest,
+            onAskToJoin = viewModel::askToJoin,
+            onWithdrawRequest = viewModel::withdrawJoinRequest,
             onToggleFollow = viewModel::toggleFollow,
             onSignOut = onSignOut,
         ),
@@ -181,7 +184,8 @@ class OnboardingActions(
     val onJoin: (code: String) -> Unit = {},
     val onCreateTeam: (name: String) -> Unit = {},
     val onSearchTeams: (query: String) -> Unit = {},
-    val onToggleRequest: (teamId: String) -> Unit = {},
+    val onAskToJoin: (teamId: String) -> Unit = {},
+    val onWithdrawRequest: (teamId: String) -> Unit = {},
     val onToggleFollow: (Suggestion) -> Unit = {},
     val onSignOut: () -> Unit = {},
 )
@@ -362,6 +366,24 @@ private fun TeamStep(state: OnboardingUiState, actions: OnboardingActions, joinC
         return
     }
     val query = state.teamQuery.trim()
+    // Taking a request back needs a second tap, as on the team's page, so a stray one on "Requested"
+    // doesn't quietly undo it and asking again doesn't notify the admins twice (#107).
+    var withdrawId by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawName by rememberSaveable { mutableStateOf("") }
+    val withdrawing = withdrawId
+    if (withdrawing != null) DesiSheet(
+        stringResource(Res.string.team_withdraw_title, withdrawName),
+        { withdrawId = null },
+        stringResource(Res.string.team_withdraw_hint),
+    ) {
+        DestructiveButton(
+            stringResource(Res.string.team_withdraw_action),
+            { withdrawId = null; actions.onWithdrawRequest(withdrawing) },
+            Modifier.fillMaxWidth(),
+            enabled = !state.working,
+        )
+        GhostButton(stringResource(Res.string.common_cancel), { withdrawId = null }, Modifier.fillMaxWidth())
+    }
     DesiTextField(
         value = state.teamQuery,
         onValueChange = { actions.onSearchTeams(it.take(60)) },
@@ -384,7 +406,14 @@ private fun TeamStep(state: OnboardingUiState, actions: OnboardingActions, joinC
                     trailing = {
                         PillButton(
                             stringResource(if (asked) Res.string.onboarding_team_requested else Res.string.onboarding_team_ask),
-                            { actions.onToggleRequest(team.id) },
+                            {
+                                if (asked) {
+                                    withdrawName = team.name
+                                    withdrawId = team.id
+                                } else {
+                                    actions.onAskToJoin(team.id)
+                                }
+                            },
                             selected = asked,
                             enabled = !state.working,
                         )

@@ -185,12 +185,21 @@ class OnboardingViewModel(
         }
     }
 
-    /** Asks the team's admins, or takes the request back if it's already been made. */
-    fun toggleJoinRequest(teamId: String) {
-        val asked = teamId in _state.value.requestedTeams
+    /** Asks the team's admins to let this player in. */
+    fun askToJoin(teamId: String) {
+        if (teamId in _state.value.requestedTeams) return
         work(onFailure = { it.copy(requestFailed = true) }) {
-            if (asked) teams.cancelJoinRequest(teamId) else teams.requestToJoin(teamId)
-            _state.update { it.copy(requestedTeams = if (asked) it.requestedTeams - teamId else it.requestedTeams + teamId) }
+            teams.requestToJoin(teamId)
+            _state.update { it.copy(requestedTeams = it.requestedTeams + teamId) }
+        }
+    }
+
+    /** Takes back a request to join; the screen asks first, so a stray tap on "Requested" doesn't (#107). */
+    fun withdrawJoinRequest(teamId: String) {
+        if (teamId !in _state.value.requestedTeams) return
+        work(onFailure = { it.copy(requestFailed = true) }) {
+            teams.cancelJoinRequest(teamId)
+            _state.update { it.copy(requestedTeams = it.requestedTeams - teamId) }
         }
     }
 
