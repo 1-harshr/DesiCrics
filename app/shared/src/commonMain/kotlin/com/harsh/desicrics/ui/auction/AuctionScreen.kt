@@ -38,6 +38,7 @@ interface AuctionActions {
     fun search(query: String) {}
     fun addPlayer(profileId: String) {}
     fun addPlaceholder(name: String, phone: String) {}
+    fun clearAdded() {}
     fun updatePlayer(profileId: String, basePrice: Int, category: String?, retainedBy: String?, retainedPrice: Int?) {}
     fun accept(profileId: String) {}
     fun remove(profileId: String) {}
@@ -83,6 +84,7 @@ fun AuctionScreen(
             override fun search(query: String) = viewModel.search(query)
             override fun addPlayer(profileId: String) = viewModel.addPlayer(profileId)
             override fun addPlaceholder(name: String, phone: String) = viewModel.addPlaceholder(name, phone)
+            override fun clearAdded() = viewModel.clearAdded()
             override fun updatePlayer(profileId: String, basePrice: Int, category: String?, retainedBy: String?, retainedPrice: Int?) =
                 viewModel.updatePlayer(profileId, basePrice, category, retainedBy, retainedPrice)
             override fun accept(profileId: String) = viewModel.accept(profileId)

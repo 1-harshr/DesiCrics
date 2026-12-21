@@ -315,4 +315,27 @@ class AuctionsTest {
         client.act("asha", id, "finish").details()
         assertEquals(HttpStatusCode.OK, client.delete(path) { bearerAuth("test-asha") }.status)
     }
+
+    @Test
+    fun teamsCannotJoinWhileTheAuctionRuns() = apiTest { client ->
+        val room = client.room()
+        val teamC = client.post("/teams") { bearerAuth("test-dev"); jsonBody(TeamRequest("Dev XI")) }.body<SavedTeam>()
+        val teamD = client.post("/teams") { bearerAuth("test-esha"); jsonBody(TeamRequest("Esha XI")) }.body<SavedTeam>()
+        val teams = "/tournaments/${room.tournamentId}/teams"
+        // Esha's team is invited before the auction and answers once it's under way.
+        assertEquals(HttpStatusCode.OK, client.post(teams) { bearerAuth("test-asha"); jsonBody(EnterTeamRequest(teamD.id, invite = true)) }.status)
+        val id = client.createAuction(room).auction.id
+        client.setUpProfile("farah", name = "Farah")
+        client.addPlayer(id, AddAuctionPlayerRequest(profileId = "farah")).details()
+        client.act("asha", id, "start").details()
+
+        // A team added now would have no purse in the auction, so it waits until the auction is over.
+        assertEquals(HttpStatusCode.Conflict, client.post(teams) { bearerAuth("test-asha"); jsonBody(EnterTeamRequest(teamC.id)) }.status)
+        assertEquals(HttpStatusCode.Conflict, client.post("$teams/${teamD.id}/accept") { bearerAuth("test-esha") }.status)
+        assertEquals(2, client.get("/auctions/$id") { bearerAuth("test-asha") }.details().teams.size)
+
+        client.act("asha", id, "finish").details()
+        assertEquals(HttpStatusCode.OK, client.post(teams) { bearerAuth("test-asha"); jsonBody(EnterTeamRequest(teamC.id)) }.status)
+        assertEquals(HttpStatusCode.OK, client.post("$teams/${teamD.id}/accept") { bearerAuth("test-esha") }.status)
+    }
 }

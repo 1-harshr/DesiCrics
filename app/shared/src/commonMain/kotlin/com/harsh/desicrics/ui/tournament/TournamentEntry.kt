@@ -244,11 +244,19 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
             Text(team.name, style = DesiTheme.type.bodyStrong, color = colors.ink)
             AcceptOrDecline(state.saving, onAccept = { actions.acceptOffer(team.teamId) }, onDecline = { actions.declineOffer(team.teamId) })
         }
+        // The auction's teams are fixed when it starts, so a team can't come in until it's over.
+        val auctionLocked = state.auctionRunning && (invites.isNotEmpty() || state.canEnterTeam)
+        if (auctionLocked) Text(stringResource(Res.string.tournament_teams_locked_auction), style = DesiTheme.type.caption, color = colors.muted)
         invites.forEach { invite ->
             if (invites.size > 1) Text(invite.name, style = DesiTheme.type.bodyStrong, color = colors.ink)
-            AcceptOrDecline(state.saving, onAccept = { actions.acceptTeam(invite.teamId) }, onDecline = { actions.withdrawTeam(invite.teamId) })
+            AcceptOrDecline(
+                state.saving,
+                onAccept = { actions.acceptTeam(invite.teamId) },
+                onDecline = { actions.withdrawTeam(invite.teamId) },
+                canAccept = !state.auctionRunning,
+            )
         }
-        if (state.canEnterTeam) {
+        if (state.canEnterTeam && !state.auctionRunning) {
             TonalButton(stringResource(Res.string.tournament_register_team), onClick = onEnterTeam, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Shield)
         }
         if (state.canJoinAsPlayer) {
@@ -268,10 +276,10 @@ internal fun EntryCard(state: TournamentUiState, actions: EntryActions, onEnterT
 }
 
 @Composable
-private fun AcceptOrDecline(saving: Boolean, onAccept: () -> Unit, onDecline: () -> Unit) {
+private fun AcceptOrDecline(saving: Boolean, onAccept: () -> Unit, onDecline: () -> Unit, canAccept: Boolean = true) {
     Row(horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
         TonalButton(stringResource(Res.string.tournament_decline), onClick = onDecline, enabled = !saving, modifier = Modifier.weight(1f))
-        PrimaryButton(stringResource(Res.string.entry_accept), onClick = onAccept, loading = saving, modifier = Modifier.weight(1f))
+        PrimaryButton(stringResource(Res.string.entry_accept), onClick = onAccept, enabled = canAccept, loading = saving, modifier = Modifier.weight(1f))
     }
 }
 

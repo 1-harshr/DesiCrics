@@ -162,7 +162,7 @@ An auction fills tournament squads the way local IPL-style leagues do. Each team
 
 ### Setup (both modes)
 
-- An organiser **creates an auction for a tournament** before it starts. The auction's teams are the tournament's confirmed teams, fixed when it starts: while it runs (live or paused) a confirmed team can't be removed or withdrawn.
+- An organiser **creates an auction for a tournament** before it starts. The auction's teams are the tournament's confirmed teams, fixed when it starts: while it runs (live or paused) a confirmed team can't be removed or withdrawn, and no team can be added or confirmed (it would have no purse); the Teams tab says new teams can join once it's over.
 - **Purse:** the same budget for every team, in **points** with a label the organiser picks ("₹ lakh", "pts", "coins"). No real money moves through the app. **(default)**
 - **Squad limits:** the most players a team can buy, and the fewest it must end with.
 - **Player pool:** the organiser adds players from search, by code, or as new placeholders. Each one gets a **base price** and an optional **category** (for example Marquee, Batter, Bowler, All-rounder, Wicketkeeper). Players can also ask to be added from the tournament's public page. **(default)**
@@ -183,6 +183,7 @@ An auction fills tournament squads the way local IPL-style leagues do. Each team
 - A **countdown** (default 15 s, reset to 10 s on each bid) ends each lot. The highest bid when it runs out wins, and with no bids the player goes unsold.
 - The organiser runs the room: start, next player, pause and resume, and end a lot early or reverse a sale.
 - Owners see their purse, their squad, and how much they can bid at most right now.
+- On a phone turned sideways the bid and organiser buttons move to a column beside the player card, so the current bid, who leads and the clock stay in view while bidding.
 
 ### Rules the server enforces
 

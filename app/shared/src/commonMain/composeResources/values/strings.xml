@@ -968,6 +968,7 @@
     <string name="entry_leave_confirm_title">Leave the tournament?</string>
     <string name="entry_leave_confirm_body">You come out of the tournament. To come back you'll have to join again, and if it's full by then you'll go on the waiting list.</string>
     <string name="tournament_add_team">Add a team</string>
+    <string name="tournament_teams_locked_auction">The auction is running, so new teams can join once it's over.</string>
     <string name="tournament_team_search">Team name or code</string>
     <string name="tournament_needs_teams">Needs %1$d confirmed teams to start.</string>
     <string name="tournament_best_of_three_too_many">Best of three is between two teams. Remove one to start.</string>
@@ -1712,6 +1713,8 @@
     <string name="auction_add_phone">Phone (optional)</string>
     <string name="auction_add_new_action">Add %1$s</string>
     <string name="auction_add_done">Done</string>
+    <string name="auction_add_duplicate">%1$s is already in the pool.</string>
+    <string name="auction_add_list">Added here: %1$s</string>
     <string name="auction_player_category">Category</string>
     <string name="auction_player_none">None</string>
     <string name="auction_player_retain">Retained by</string>
@@ -1817,6 +1820,10 @@
     <plurals name="auction_players_count">
         <item quantity="one">%1$d player</item>
         <item quantity="other">%1$d players</item>
+    </plurals>
+    <plurals name="auction_add_confirmation">
+        <item quantity="one">%1$s added · %2$d player in the pool</item>
+        <item quantity="other">%1$s added · %2$d players in the pool</item>
     </plurals>
     <plurals name="auction_players_left">
         <item quantity="one">%1$d player to go</item>

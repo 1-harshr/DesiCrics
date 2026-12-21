@@ -23,6 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +85,7 @@ internal fun AuctionSetupContent(state: AuctionUiState, actions: AuctionActions)
     val close = {
         sheet = null
         actions.clearError()
+        actions.clearAdded()
         actions.search("")
     }
     val organiser = state.isOrganiser
@@ -416,10 +420,12 @@ private fun SectionLabelText(text: String) = Text(text, style = DesiTheme.type.l
 
 /**
  * Adds players to the pool: people on the app by name or player code, or new players by name (and phone, so
- * they can claim the profile later). The sheet stays open for the next one.
+ * they can claim the profile later). The sheet stays open for the next one, saying who went in and how big
+ * the pool is now, and warns when a new player's name is already in it.
  */
 @Composable
 private fun AddPlayersSheet(state: AuctionUiState, actions: AuctionActions, onDismiss: () -> Unit) {
+    val pool = state.details?.players.orEmpty().filter { !it.requested }
     val inPool = state.details?.players.orEmpty().map { it.profileId }.toSet()
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -471,6 +477,10 @@ private fun AddPlayersSheet(state: AuctionUiState, actions: AuctionActions, onDi
             label = stringResource(Res.string.auction_add_phone),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
         )
+        val duplicate = name.trim().let { typed -> pool.firstOrNull { it.player.name.trim().equals(typed, ignoreCase = true) } }
+        if (duplicate != null) {
+            Text(stringResource(Res.string.auction_add_duplicate, duplicate.player.name), style = DesiTheme.type.caption, color = DesiTheme.colors.event.extra)
+        }
         PrimaryButton(
             stringResource(Res.string.auction_add_new_action, name.trim()),
             onClick = {
@@ -482,8 +492,27 @@ private fun AddPlayersSheet(state: AuctionUiState, actions: AuctionActions, onDi
             loading = state.saving,
             modifier = Modifier.fillMaxWidth(),
         )
+        state.added.lastOrNull()?.let { latest -> AddedNote(latest, pool.size, state.added) }
         if (state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.auction_action_failed))
         GhostButton(stringResource(Res.string.auction_add_done), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Who just went into the pool and how big it is now, with everyone added since the sheet opened. */
+@Composable
+private fun AddedNote(latest: String, poolSize: Int, added: List<String>) {
+    Row(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2),
+    ) {
+        Icon(painterResource(DesiIcons.CheckCircle), null, tint = DesiTheme.colors.brand, modifier = Modifier.size(DesiTheme.size.iconSmall))
+        Column(Modifier.weight(1f)) {
+            Text(pluralStringResource(Res.plurals.auction_add_confirmation, poolSize, latest, poolSize), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.ink)
+            if (added.size > 1) {
+                Text(stringResource(Res.string.auction_add_list, added.joinToString(", ")), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+            }
+        }
     }
 }
 

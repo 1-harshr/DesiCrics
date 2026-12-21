@@ -2,9 +2,11 @@ package com.harsh.desicrics.ui.auction
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -45,7 +47,8 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The live room on a phone. Everyone sees the player up, the bidding, every team's purse and the latest
  * sales. In an online auction, team owners bid from the bar at the bottom against the clock, and organisers
- * run the room from theirs. Watchers of a hall auction see the same room, read-only.
+ * run the room from theirs. Watchers of a hall auction see the same room, read-only. Turned sideways, the
+ * controls move to a column on the right, so the bid, who leads and the clock stay in view beside them.
  */
 @Composable
 internal fun AuctionRoomContent(state: AuctionUiState, actions: AuctionActions, millisLeft: Long?) {
@@ -56,28 +59,45 @@ internal fun AuctionRoomContent(state: AuctionUiState, actions: AuctionActions, 
     var finishing by remember { mutableStateOf(false) }
     val bidding = online && state.myTeams.isNotEmpty()
     val running = online && state.isOrganiser
-    DesiScaffold(
-        title = details.auction.tournamentName.ifBlank { stringResource(Res.string.auction_title) },
-        onBack = actions::back,
-        actions = { AuctionStatusTag(details.state.status, Modifier.padding(end = space.s4)) },
-        bottomBar = {
-            if (bidding || running) BottomPanel {
-                if (bidding) BidControls(state, actions)
-                if (running) OrganiserControls(state, actions, onFinish = { finishing = true })
+    val controls = @Composable {
+        if (bidding) BidControls(state, actions)
+        if (running) OrganiserControls(state, actions, onFinish = { finishing = true })
+    }
+    val room = @Composable {
+        if (state.offline) ErrorBanner(stringResource(Res.string.auction_offline))
+        if (state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.auction_action_failed))
+        RoomStage(details, millisLeft)
+        if (bidding) MyTeams(state)
+        Purses(details, mine = state.myTeams.map { it.teamId }.toSet())
+        RecentSales(details, onReverse = if (running) ({ reversing = it }) else null)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // A phone on its side has too little height for the room above a bar of buttons.
+        val sideways = (bidding || running) && maxWidth > maxHeight
+        DesiScaffold(
+            title = details.auction.tournamentName.ifBlank { stringResource(Res.string.auction_title) },
+            onBack = actions::back,
+            actions = { AuctionStatusTag(details.state.status, Modifier.padding(end = space.s4)) },
+            bottomBar = { if ((bidding || running) && !sideways) BottomPanel(controls) },
+        ) { padding ->
+            if (sideways) {
+                Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = space.screen), horizontalArrangement = Arrangement.spacedBy(space.s4)) {
+                    Column(
+                        Modifier.weight(1.3f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = space.s8),
+                        verticalArrangement = Arrangement.spacedBy(space.s4),
+                    ) { room() }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = space.s4),
+                        verticalArrangement = Arrangement.spacedBy(space.s2),
+                    ) { controls() }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                        .padding(horizontal = space.screen).padding(bottom = space.s8),
+                    verticalArrangement = Arrangement.spacedBy(space.s4),
+                ) { room() }
             }
-        },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = space.screen).padding(bottom = space.s8),
-            verticalArrangement = Arrangement.spacedBy(space.s4),
-        ) {
-            if (state.offline) ErrorBanner(stringResource(Res.string.auction_offline))
-            if (state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.auction_action_failed))
-            RoomStage(details, millisLeft)
-            if (bidding) MyTeams(state)
-            Purses(details, mine = state.myTeams.map { it.teamId }.toSet())
-            RecentSales(details, onReverse = if (running) ({ reversing = it }) else null)
         }
     }
     reversing?.let { sale -> ReverseSheet(details, sale, onConfirm = { actions.reverseSale(sale.profileId); reversing = null }, onDismiss = { reversing = null }) }
