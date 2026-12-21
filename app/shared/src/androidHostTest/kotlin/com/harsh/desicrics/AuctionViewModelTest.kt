@@ -126,6 +126,19 @@ class AuctionViewModelTest {
     }
 
     @Test
+    fun eachAddInTheSheetIsNotedUntilItCloses() = runTest {
+        val vm = viewModel(details(emptyList()))
+        vm.awaitState { it.details != null }
+        vm.addPlaceholder(" Sonu ", "")
+        vm.awaitState { it.added == listOf("Sonu") }
+        // A player from search goes in by profile; the room the server sends back names them.
+        vm.addPlayer("p1")
+        vm.awaitState { it.added == listOf("Sonu", "Player 1") }
+        vm.clearAdded()
+        assertTrue(vm.state.value.added.isEmpty())
+    }
+
+    @Test
     fun theHallTapsATeamWithoutAnAmount() = runTest {
         val requests = CopyOnWriteArrayList<HttpRequestData>()
         val vm = viewModel(details(upWithBid), requests = requests)

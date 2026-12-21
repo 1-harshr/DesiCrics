@@ -49,6 +49,8 @@ data class AuctionUiState(
     val searching: Boolean = false,
     /** The player search didn't reach the server, so no results doesn't mean nobody matches. */
     val searchFailed: Boolean = false,
+    /** Names put in the pool since the add sheet opened, latest last, so each add is seen to have worked. */
+    val added: List<String> = emptyList(),
 ) {
     val isOrganiser: Boolean get() = details?.isOrganiser(myId) == true
 
@@ -145,12 +147,22 @@ class AuctionViewModel(
         act { repository.updateSettings(auctionId, settings) }
     }
 
-    fun addPlayer(profileId: String) = act { repository.addPlayer(auctionId, profileId) }
+    fun addPlayer(profileId: String) {
+        val name = _state.value.searchResults.firstOrNull { it.profileId == profileId }?.name
+        act(onDone = { details -> noteAdded(name ?: details.player(profileId)?.player?.name) }) { repository.addPlayer(auctionId, profileId) }
+    }
 
     fun addPlaceholder(name: String, phone: String) {
         if (name.isBlank()) return
-        act { repository.addPlaceholder(auctionId, name, phone) }
+        act(onDone = { noteAdded(name.trim()) }) { repository.addPlaceholder(auctionId, name, phone) }
     }
+
+    private fun noteAdded(name: String?) {
+        if (name != null) _state.update { it.copy(added = it.added + name) }
+    }
+
+    /** The add sheet closed: the next one starts its list afresh. */
+    fun clearAdded() = _state.update { it.copy(added = emptyList()) }
 
     fun updatePlayer(profileId: String, basePrice: Int, category: String?, retainedBy: String?, retainedPrice: Int?) {
         val request = AuctionPlayerRequest(basePrice, category?.trim()?.ifEmpty { null }, retainedBy, retainedPrice.takeIf { retainedBy != null })
@@ -224,7 +236,7 @@ class AuctionViewModel(
 
     fun finish() = act { repository.finish(auctionId) }
 
-    private fun act(call: suspend () -> AuctionDetails) {
+    private fun act(onDone: (AuctionDetails) -> Unit = {}, call: suspend () -> AuctionDetails) {
         if (_state.value.saving) return
         if (_state.value.details?.state?.status == AuctionStatus.FINISHED) return
         _state.update { it.copy(saving = true, actionFailed = false, actionError = null) }
@@ -233,6 +245,7 @@ class AuctionViewModel(
                 onSuccess = { details ->
                     receive(details)
                     _state.update { it.copy(saving = false) }
+                    onDone(details)
                 },
                 onFailure = { e -> _state.update { it.copy(saving = false, actionFailed = true, actionError = e.refusal()) } },
             )
