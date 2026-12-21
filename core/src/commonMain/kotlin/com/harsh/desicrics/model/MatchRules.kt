@@ -49,9 +49,19 @@ data class MatchRules(
      * was turned on keep reading as off.
      */
     val wagonWheel: Boolean = false,
-    /** Fielding-restriction overs at the start of each innings, shown on the scoreboard. 0 for none. */
+    /**
+     * Fielding-restriction overs at the start of each innings, shown on the scoreboard. 0 for none. A shorter
+     * innings gets at most 30% of its balls, see [powerplayBalls].
+     */
     val powerplayOvers: Int = 0,
 ) {
+    /**
+     * Balls bowled under the powerplay in an innings of [inningsBalls]: [powerplayOvers], but never more than
+     * 30% of the innings (6 of 20 overs), rounded to the nearest ball, as the ICC scales it for a shortened
+     * match. So Standard rules give a 5-over innings 1.3 overs, not all five.
+     */
+    fun powerplayBalls(inningsBalls: Int): Int = minOf(powerplayOvers * 6, (inningsBalls * 3 + 5) / 10)
+
     /**
      * The bowler's over limit for an innings of [oversPerInnings] overs, bowled by a side of [bowlers] players
      * (0 when not known yet). Raised when the side couldn't otherwise bowl every over, so a small squad never

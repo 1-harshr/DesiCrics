@@ -490,7 +490,7 @@
   "rules_wagon_wheel": "Wagon wheel",
   "rules_wagon_wheel_hint": "Ask where each scoring shot went. One more tap per run.",
   "rules_powerplay": "Powerplay",
-  "rules_powerplay_hint": "Fielding restrictions for the first overs of each innings. 0 for none.",
+  "rules_powerplay_hint": "Fielding restrictions for the first overs of each innings. 0 for none. A short innings gets at most 30% of its overs, so 5 overs get 1.3.",
   "rules_powerplay_label": "overs",
   "rules_powerplay_fewer": "Fewer powerplay overs",
   "rules_powerplay_more": "More powerplay overs",

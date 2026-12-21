@@ -308,6 +308,20 @@ class MatchRulesTest {
     }
 
     @Test
+    fun aShortInningsGetsAScaledPowerplay() {
+        // Standard's 6 overs would cover all of a 5-over innings; it gets 30% of it, 1.3 overs.
+        match = match(MatchRules.Standard)
+        assertEquals(9, state().current.powerplayBalls)
+        repeat(8) { deliveries += delivery("a1", "a2", bowler = if (it < 6) "b1" else "b2") }
+        assertTrue(state().current.isPowerplay)
+        deliveries += delivery("a1", "a2", bowler = "b2")
+        assertFalse(state().current.isPowerplay)
+        assertEquals(36, MatchRules.Standard.powerplayBalls(120))
+        assertEquals(11, MatchRules.Standard.powerplayBalls(36))
+        assertEquals(12, MatchRules(powerplayOvers = 2).powerplayBalls(60))
+    }
+
+    @Test
     fun presetsAreValid() {
         listOf(MatchRules(), MatchRules.Relaxed, MatchRules.Standard, MatchRules.Club, MatchRules.Gully).forEach { assertTrue(it.isValid()) }
         assertFalse(MatchRules(widePenalty = 3).isValid())
