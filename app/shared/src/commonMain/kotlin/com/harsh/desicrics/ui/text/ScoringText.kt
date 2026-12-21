@@ -112,37 +112,50 @@ fun dismissalText(dismissal: Dismissal?): String {
     }
 }
 
-/** One line of commentary: "Dev to Rohan, FOUR", "Dev to Rohan, OUT! Rohan c Esha b Dev". */
+/**
+ * One line of commentary: "Dev to Rohan, FOUR", "Dev to Rohan, OUT! Rohan c Esha b Dev". A wicket off an
+ * extra says the extra first, so the over adds up: "Dev to Rohan, wide, OUT! Rohan st Esha b Dev".
+ */
 @Composable
 fun commentaryText(ball: BallEvent): String {
     val d = ball.delivery
-    val event = when {
-        d.wicket != null -> {
-            val kind = d.wicket!!.kind
+    val event = when (val wicket = d.wicket) {
+        null -> runsText(d)
+        else -> {
+            val kind = wicket.kind
             val dismissal = dismissalText(Dismissal(kind, ball.bowler.takeIf { kind.creditedToBowler }, ball.fielder))
             val out = ball.playerOut?.name.orEmpty()
-            if (d.runsRun > 0) pluralStringResource(Res.plurals.commentary_out_after_runs, d.runsRun, d.runsRun, out, dismissal)
-            else stringResource(Res.string.commentary_out, out, dismissal)
-        }
-        d.extra == ExtraType.WIDE ->
-            if (d.extraRuns <= d.extraPenalty) stringResource(Res.string.commentary_wide)
-            else pluralStringResource(Res.plurals.commentary_wide_runs, d.extraRuns, d.extraRuns)
-        d.extra == ExtraType.NO_BALL -> {
-            val byes = d.extraRuns - d.extraPenalty
             when {
-                d.runsOffBat > 0 -> pluralStringResource(Res.plurals.commentary_no_ball_runs, d.runsOffBat, d.runsOffBat)
-                byes > 0 -> pluralStringResource(Res.plurals.commentary_no_ball_byes, byes, byes)
-                else -> stringResource(Res.string.commentary_no_ball)
+                d.extra != null && d.runsRun > 0 -> stringResource(Res.string.commentary_out_after_extra_runs, runsText(d), out, dismissal)
+                d.extra != null -> stringResource(Res.string.commentary_out_after_extra, runsText(d), out, dismissal)
+                d.runsRun > 0 -> pluralStringResource(Res.plurals.commentary_out_after_runs, d.runsRun, d.runsRun, out, dismissal)
+                else -> stringResource(Res.string.commentary_out, out, dismissal)
             }
         }
-        d.extra == ExtraType.BYE -> pluralStringResource(Res.plurals.commentary_byes, d.extraRuns, d.extraRuns)
-        d.extra == ExtraType.LEG_BYE -> pluralStringResource(Res.plurals.commentary_leg_byes, d.extraRuns, d.extraRuns)
-        d.runsOffBat == 4 -> stringResource(Res.string.commentary_four)
-        d.runsOffBat == 6 -> stringResource(Res.string.commentary_six)
-        d.runsOffBat == 0 -> stringResource(Res.string.commentary_dot)
-        else -> pluralStringResource(Res.plurals.commentary_runs, d.runsOffBat, d.runsOffBat)
     }
     return stringResource(Res.string.commentary_line, ball.bowler.name, ball.striker.name, event)
+}
+
+/** What a ball gave, leaving out any wicket: "FOUR", "wide, 2 runs", "no-ball, 1 bye", "no run". */
+@Composable
+private fun runsText(d: Delivery): String = when {
+    d.extra == ExtraType.WIDE ->
+        if (d.extraRuns <= d.extraPenalty) stringResource(Res.string.commentary_wide)
+        else pluralStringResource(Res.plurals.commentary_wide_runs, d.extraRuns, d.extraRuns)
+    d.extra == ExtraType.NO_BALL -> {
+        val byes = d.extraRuns - d.extraPenalty
+        when {
+            d.runsOffBat > 0 -> pluralStringResource(Res.plurals.commentary_no_ball_runs, d.runsOffBat, d.runsOffBat)
+            byes > 0 -> pluralStringResource(Res.plurals.commentary_no_ball_byes, byes, byes)
+            else -> stringResource(Res.string.commentary_no_ball)
+        }
+    }
+    d.extra == ExtraType.BYE -> pluralStringResource(Res.plurals.commentary_byes, d.extraRuns, d.extraRuns)
+    d.extra == ExtraType.LEG_BYE -> pluralStringResource(Res.plurals.commentary_leg_byes, d.extraRuns, d.extraRuns)
+    d.runsOffBat == 4 -> stringResource(Res.string.commentary_four)
+    d.runsOffBat == 6 -> stringResource(Res.string.commentary_six)
+    d.runsOffBat == 0 -> stringResource(Res.string.commentary_dot)
+    else -> pluralStringResource(Res.plurals.commentary_runs, d.runsOffBat, d.runsOffBat)
 }
 
 /** A retirement or the declaration, in the over-by-over commentary: "Rohan retired hurt", "Innings declared". */
@@ -260,15 +273,20 @@ private fun ScoringTextPreview() = DesiTheme(darkTheme = false) {
     }
 }
 
-/** How a ball looks in the over strip: "4", "W", "1W" (a run out after a run), "2wd", "nb", "1lb", "•". */
+/**
+ * How a ball looks in the over strip: "4", "W", "1W" (a run out after a run), "2wd", "nb", "1lb", "•". A wicket
+ * off an extra keeps the extra: "wdW" (stumped off a wide), "2wdW" (run out going for one off a wide).
+ */
 @Composable
 fun ballFor(delivery: Delivery): Ball {
     if (delivery.wicket != null) {
         val runs = delivery.runsRun
-        return Ball(
-            if (runs > 0) stringResource(Res.string.scoring_ball_wicket_with_runs, runs) else stringResource(Res.string.scoring_ball_wicket),
-            BallKind.Wicket,
-        )
+        val label = when {
+            delivery.extra != null -> stringResource(Res.string.scoring_ball_extra_wicket, extraLabel(delivery, delivery.extra!!))
+            runs > 0 -> stringResource(Res.string.scoring_ball_wicket_with_runs, runs)
+            else -> stringResource(Res.string.scoring_ball_wicket)
+        }
+        return Ball(label, BallKind.Wicket)
     }
     val extra = delivery.extra ?: return when (delivery.runsOffBat) {
         0 -> Ball("•", BallKind.Dot)
@@ -276,6 +294,12 @@ fun ballFor(delivery: Delivery): Ball {
         6 -> Ball("6", BallKind.Six)
         else -> Ball("${delivery.runsOffBat}", BallKind.Runs)
     }
+    return Ball(extraLabel(delivery, extra), BallKind.Extra)
+}
+
+/** "wd", "3wd", "nb", "2nb", "1lb". */
+@Composable
+private fun extraLabel(delivery: Delivery, extra: ExtraType): String {
     val (short, runs) = when (extra) {
         ExtraType.WIDE -> Res.string.scoring_ball_wide to delivery.extraRuns
         ExtraType.NO_BALL -> Res.string.scoring_ball_no_ball to delivery.runsOffBat + delivery.extraRuns
@@ -284,9 +308,8 @@ fun ballFor(delivery: Delivery): Ball {
     }
     val shortText = stringResource(short)
     // A plain wide or no-ball is just "wd" / "nb"; anything more shows the total, e.g. "3wd".
-    val label = if (runs <= delivery.extraPenalty && delivery.isWideOrNoBall) shortText
+    return if (runs <= delivery.extraPenalty && delivery.isWideOrNoBall) shortText
     else stringResource(Res.string.scoring_ball_extra_with_runs, runs, shortText)
-    return Ball(label, BallKind.Extra)
 }
 
 /**

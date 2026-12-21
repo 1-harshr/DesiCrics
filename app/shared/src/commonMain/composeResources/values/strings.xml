@@ -355,6 +355,8 @@
     <string name="scoring_ball_bye">b</string>
     <string name="scoring_ball_leg_bye">lb</string>
     <string name="scoring_ball_extra_with_runs">%1$d%2$s</string>
+    <!-- A wicket off an extra, e.g. "wdW" for a stumping off a wide, "2wdW" for a run out off a wide after a run. -->
+    <string name="scoring_ball_extra_wicket">%1$sW</string>
 
     <!-- Scoring sheets -->
     <string name="scoring_pick_striker">Who's on strike?</string>
@@ -467,6 +469,8 @@
         <item quantity="one">%1$d run, then OUT! %2$s %3$s</item>
         <item quantity="other">%1$d runs, then OUT! %2$s %3$s</item>
     </plurals>
+    <string name="commentary_out_after_extra">%1$s, OUT! %2$s %3$s</string>
+    <string name="commentary_out_after_extra_runs">%1$s, then OUT! %2$s %3$s</string>
     <string name="commentary_retired_hurt">%1$s retired hurt</string>
     <string name="commentary_retired_not_out">%1$s retired not out</string>
     <string name="commentary_retired_out">%1$s retired out</string>
