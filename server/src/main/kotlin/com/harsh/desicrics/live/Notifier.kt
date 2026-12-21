@@ -6,6 +6,8 @@ import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.Notification
 import com.harsh.desicrics.model.NotificationKind
+import com.harsh.desicrics.model.endingLine
+import com.harsh.desicrics.model.resultLine
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.store.SocialStore
 import org.slf4j.LoggerFactory
@@ -52,8 +54,10 @@ class Notifier(
             (before?.match?.status == MatchStatus.SCHEDULED && match.status == MatchStatus.IN_PROGRESS)
         when {
             started -> notify(matchFollowers, NotificationKind.MATCH_STARTED, match, title, message = "$title has started")
-            before != null && before.match.status != MatchStatus.COMPLETED && match.status == MatchStatus.COMPLETED ->
-                notify(matchFollowers, NotificationKind.MATCH_RESULT, match, title, detail = match.scoreSummary, message = "$title: ${match.scoreSummary}")
+            before != null && before.match.status != MatchStatus.COMPLETED && match.status == MatchStatus.COMPLETED -> {
+                val result = resultSummary(match)
+                notify(matchFollowers, NotificationKind.MATCH_RESULT, match, title, detail = result, message = "$title: $result")
+            }
         }
         if (before != null) milestones(before, after, title)
         liveProgress(before, after, matchFollowers)
@@ -104,6 +108,16 @@ class Notifier(
                 notify(followers, NotificationKind.MILESTONE_WICKETS, after.match, title, card.player.name, card.wickets, message = "${card.player.name} took ${card.wickets} wickets in $title")
             }
         }
+    }
+
+    /**
+     * Who won, then the scores: "Royals won by 6 wickets · Strikers 145/6 (20.0) · Royals 146/4 (18.2)". A match
+     * that stopped early already ends its summary with how (#218).
+     */
+    private fun resultSummary(match: Match): String {
+        val result = match.result ?: return match.scoreSummary
+        if (match.endingLine(result) != null) return match.scoreSummary
+        return listOf(match.resultLine(result), match.scoreSummary).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
     /** A fixture's start time moved: everyone following either team or a player in it hears. */

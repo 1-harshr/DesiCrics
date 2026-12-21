@@ -1,7 +1,7 @@
 package com.harsh.desicrics.service
 
 import com.harsh.desicrics.cities.Cities
-import com.harsh.desicrics.model.endingLine
+import com.harsh.desicrics.model.resultLine
 
 import com.harsh.desicrics.api.DirectoryRequest
 import com.harsh.desicrics.api.LookingForRequest
@@ -14,7 +14,6 @@ import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.LookingForKind
 import com.harsh.desicrics.model.LookingForPost
 import com.harsh.desicrics.model.LookingForResponse
-import com.harsh.desicrics.model.MarginUnit
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.OverlayScore
 import com.harsh.desicrics.model.PlayerRanking
@@ -180,13 +179,7 @@ class CommunityService(
         )
     }
 
-    private fun resultLine(match: Match): String {
-        val result = match.result ?: return ""
-        match.endingLine(result)?.let { return it }
-        val winner = result.winner ?: return "Match tied"
-        val unit = if (result.marginUnit == MarginUnit.WICKETS) "wicket" else "run"
-        return "${match.team(winner).name} won by ${result.margin} $unit${if (result.margin == 1) "" else "s"}"
-    }
+    private fun resultLine(match: Match): String = match.result?.let { match.resultLine(it) } ?: ""
 
     private suspend fun views(rows: List<PostRow>, withResponses: Boolean): List<LookingForPost> {
         val counts = community.responseCounts(rows.map { it.id })

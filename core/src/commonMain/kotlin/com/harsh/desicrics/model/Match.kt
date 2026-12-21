@@ -146,6 +146,17 @@ fun Match.endingLine(result: MatchResult): String? {
     }
 }
 
+/**
+ * English line saying who won: "Royals won by 6 wickets", "Match tied", or how it stopped early (see
+ * [endingLine]). For server text: notifications and the stream overlay.
+ */
+fun Match.resultLine(result: MatchResult): String {
+    endingLine(result)?.let { return it }
+    val winner = result.winner ?: return "Match tied"
+    val unit = if (result.marginUnit == MarginUnit.WICKETS) "wicket" else "run"
+    return "${team(winner).name} won by ${result.margin} $unit${if (result.margin == 1) "" else "s"}"
+}
+
 /** One innings' total, kept on the match row so feeds can show "142/6 (16.4)" per team. */
 @Serializable
 data class InningsScore(

@@ -122,7 +122,10 @@ class SocialTest {
                 inbox.map { it.kind },
             )
             assertEquals(50, inbox[1].value)
+            // The result says who won, then the scores (#218).
+            assertEquals("Strikers won by 55 runs · Strikers 55/1 (1.5) · Royals 0/1 (0.1)", inbox[0].detail)
             assertEquals(3, push.sent.size)
+            assertEquals("Strikers vs Royals: Strikers won by 55 runs · Strikers 55/1 (1.5) · Royals 0/1 (0.1)", push.sent.last())
             // Live score updates: end of over 1, then Asha's wicket ends the innings and Royals' ends the match.
             assertEquals(listOf("live", "live", "live_ended"), push.data.map { it.getValue("type") })
             assertEquals("Strikers 36/0 (1.0)", push.data.first().getValue("score"))
