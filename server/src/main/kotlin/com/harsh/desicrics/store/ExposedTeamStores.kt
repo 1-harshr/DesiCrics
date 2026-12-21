@@ -39,6 +39,7 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -425,8 +426,10 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
     }
 
     override suspend fun requestedBy(profileId: String): List<TeamSummary> = db.query {
+        // A team they've since joined (say, bought at an auction) isn't one they're still asking to join.
+        val joined = TeamMembersTable.select(TeamMembersTable.teamId).where { TeamMembersTable.playerId eq profileId }
         val asked = TeamJoinRequestsTable.select(TeamJoinRequestsTable.teamId)
-            .where { TeamJoinRequestsTable.playerId eq profileId }
+            .where { (TeamJoinRequestsTable.playerId eq profileId) and (TeamJoinRequestsTable.teamId notInSubQuery joined) }
             .map { it[TeamJoinRequestsTable.teamId] }
         if (asked.isEmpty()) return@query emptyList()
         val count = TeamMembersTable.playerId.count()
@@ -441,8 +444,9 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
     }
 
     override suspend fun joinRequests(teamId: String): List<String> = db.query {
+        val members = TeamMembersTable.select(TeamMembersTable.playerId).where { TeamMembersTable.teamId eq teamId }
         TeamJoinRequestsTable.select(TeamJoinRequestsTable.playerId)
-            .where { TeamJoinRequestsTable.teamId eq teamId }
+            .where { (TeamJoinRequestsTable.teamId eq teamId) and (TeamJoinRequestsTable.playerId notInSubQuery members) }
             .orderBy(TeamJoinRequestsTable.requestedAt)
             .map { it[TeamJoinRequestsTable.playerId] }
     }

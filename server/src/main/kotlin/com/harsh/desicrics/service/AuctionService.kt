@@ -303,6 +303,7 @@ class AuctionService(
         for (team in state.teams) {
             for (profileId in team.retained + team.bought) {
                 teams.addMember(team.teamId, profileId, TeamRole.MEMBER, now)
+                teams.deleteJoinRequest(team.teamId, profileId)
                 if (!tournaments.addPlayer(tournamentId, profileId, team.teamId, EntryStatus.CONFIRMED, fromPool = true, addedBy = "auction", at = now)) {
                     tournaments.setPlayer(tournamentId, profileId, team.teamId, EntryStatus.CONFIRMED)
                 }

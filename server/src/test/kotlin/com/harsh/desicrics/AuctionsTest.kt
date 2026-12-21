@@ -20,6 +20,7 @@ import com.harsh.desicrics.model.AuctionSale
 import com.harsh.desicrics.model.AuctionSettings
 import com.harsh.desicrics.model.AuctionStatus
 import com.harsh.desicrics.model.SavedTeam
+import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.model.TournamentDetails
 import com.harsh.desicrics.model.TournamentFormat
 import io.ktor.client.HttpClient
@@ -83,6 +84,8 @@ class AuctionsTest {
     @Test
     fun aHallAuctionRunsFromThePoolToTheSquads() = apiTest { client ->
         val room = client.room()
+        // Dev has asked to join Bilal's side before the auction.
+        client.post("/teams/${room.teamA.id}/join-requests") { bearerAuth("test-dev") }
         val created = client.createAuction(room)
         val id = created.auction.id
         assertEquals("Auction Cup", created.auction.tournamentName)
@@ -157,6 +160,9 @@ class AuctionsTest {
         // Sold players are now members of their teams.
         val squad = client.get("/teams/${room.teamA.id}") { bearerAuth("test-bilal") }.body<SavedTeam>()
         assertNotNull(squad.members.firstOrNull { it.player.profileId == "dev" })
+        // Bought by the team they asked to join, so they're no longer asking.
+        assertTrue(squad.joinRequests.isEmpty())
+        assertTrue(client.get("/teams/requested") { bearerAuth("test-dev") }.body<List<TeamSummary>>().isEmpty())
         val other = client.get("/teams/${room.teamB.id}") { bearerAuth("test-chetan") }.body<SavedTeam>()
         assertNotNull(other.members.firstOrNull { it.player.profileId == "esha" })
     }
