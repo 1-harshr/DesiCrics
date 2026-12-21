@@ -139,7 +139,7 @@ fun ProfileScreen(
         SettingsSheet.CLAIM -> ClaimSheet(state, onClaim = viewModel::claimByCode, onDismiss = close)
         SettingsSheet.SUPPORT -> SupportSheet(state, onSend = { category, message -> viewModel.contactSupport(category, message) }, onDismiss = close)
         SettingsSheet.SIGN_OUT -> SignOutSheet(onSignOut = { close(); onSignOut() }, onDismiss = close)
-        SettingsSheet.DELETE -> DeleteAccountSheet(state, onDelete = { viewModel.deleteAccount(onSignOut) }, onDismiss = close)
+        SettingsSheet.DELETE -> DeleteAccountSheet(state, onDelete = viewModel::deleteAccount, onSignOut = { close(); onSignOut() }, onDismiss = close)
     }
 }
 
@@ -389,13 +389,19 @@ private fun SupportSheet(state: ProfileUiState, onSend: (SupportCategory, String
 }
 
 @Composable
-private fun DeleteAccountSheet(state: ProfileUiState, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun DeleteAccountSheet(state: ProfileUiState, onDelete: () -> Unit, onSignOut: () -> Unit, onDismiss: () -> Unit) {
     DesiSheet(stringResource(Res.string.profile_delete_title), onDismiss) {
         Text(stringResource(Res.string.profile_delete_body), style = DesiTheme.type.body, color = DesiTheme.colors.ink)
         if (state.result == SettingsResult.DELETE_FAILED) {
             ErrorBanner(stringResource(Res.string.profile_delete_failed))
         }
-        DestructiveButton(stringResource(Res.string.profile_delete_confirm), onClick = onDelete, loading = state.saving, modifier = Modifier.fillMaxWidth())
+        if (state.result == SettingsResult.DELETE_NEEDS_SIGN_IN) {
+            // Nothing was deleted; after signing back in, deleting goes through (#179).
+            ErrorBanner(stringResource(Res.string.profile_delete_sign_in_again))
+            PrimaryButton(stringResource(Res.string.profile_sign_out), onClick = onSignOut, modifier = Modifier.fillMaxWidth())
+        } else {
+            DestructiveButton(stringResource(Res.string.profile_delete_confirm), onClick = onDelete, loading = state.saving, modifier = Modifier.fillMaxWidth())
+        }
         GhostButton(stringResource(Res.string.common_cancel), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }

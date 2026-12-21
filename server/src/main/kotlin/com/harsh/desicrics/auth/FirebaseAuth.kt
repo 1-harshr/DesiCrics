@@ -13,6 +13,8 @@ data class FirebasePrincipal(
     val uid: String,
     val email: String? = null,
     val phone: String? = null,
+    /** When they last signed in (not just refreshed the token), in epoch seconds; null if the token doesn't say. */
+    val authTime: Long? = null,
 )
 
 fun interface TokenVerifier {
@@ -46,6 +48,7 @@ class FirebaseTokenVerifier(
             uid = jwt.subject?.takeIf { it.isNotBlank() } ?: return null,
             email = jwt.getClaim("email").asString(),
             phone = jwt.getClaim("phone_number").asString(),
+            authTime = jwt.getClaim("auth_time").asLong(),
         )
     }.getOrNull()
 

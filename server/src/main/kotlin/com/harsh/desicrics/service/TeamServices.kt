@@ -8,6 +8,7 @@ import com.harsh.desicrics.api.ClaimRequest
 import com.harsh.desicrics.api.SupportRequest
 import com.harsh.desicrics.api.TeamRequest
 import com.harsh.desicrics.auth.FirebasePrincipal
+import com.harsh.desicrics.auth.SignInAccounts
 import com.harsh.desicrics.model.HeadToHead
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.NotificationKind
@@ -26,6 +27,8 @@ import com.harsh.desicrics.store.TeamStore
 import com.harsh.desicrics.store.UserStore
 import io.ktor.http.HttpStatusCode
 import java.util.UUID
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 /** Short codes people read out or type: no 0/O or 1/I to mix up. */
 private val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -328,13 +331,21 @@ class AccountService(
     private val players: PlayerStore,
     private val teams: TeamStore,
     private val support: SupportStore,
+    private val signIns: SignInAccounts = SignInAccounts.None,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /**
-     * Clears the caller's personal data. Teams they ran alone get a new admin (whoever joined next), so no
-     * team is left without one. Scorecards keep their rows under "Former player".
+     * Clears the caller's personal data, then deletes their login so the same email, phone or Google account
+     * starts afresh (#179). Teams they ran alone get a new admin (whoever joined next), so no team is left
+     * without one. Scorecards keep their rows under "Former player".
+     *
+     * Without admin access the app deletes the login itself, which Firebase allows only soon after signing
+     * in; so then an older sign-in is refused before anything is cleared, and the app asks to sign in again.
      */
     suspend fun delete(user: FirebasePrincipal) {
+        if (!signIns.canDelete && !user.signedInWithin(RECENT_SIGN_IN_MILLIS)) {
+            throw ApiException(HttpStatusCode.Forbidden, "Sign in again to delete your account")
+        }
         for (teamId in teams.teamIdsOf(user.uid)) {
             val team = teams.get(teamId) ?: continue
             val admins = team.members.filter { it.role == TeamRole.ADMIN }
@@ -344,10 +355,21 @@ class AccountService(
             }
         }
         players.anonymise(user.uid, clock())
+        // The data is gone either way; if this fails, the app's own delete of the login is the fallback.
+        if (signIns.canDelete) runCatching { signIns.delete(user.uid) }.onFailure { log.warn("Deleting the login failed", it) }
     }
+
+    private fun FirebasePrincipal.signedInWithin(millis: Long) = authTime == null || clock() - authTime * 1000 <= millis
 
     suspend fun contactSupport(user: FirebasePrincipal, request: SupportRequest) {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it) }
         support.save(UUID.randomUUID().toString(), user.uid, request, clock())
+    }
+
+    private companion object {
+        val log: Logger = LoggerFactory.getLogger(AccountService::class.java)
+
+        /** Firebase lets the app delete a login up to 5 minutes after signing in; this leaves time for the request. */
+        const val RECENT_SIGN_IN_MILLIS = 4 * 60 * 1000L
     }
 }

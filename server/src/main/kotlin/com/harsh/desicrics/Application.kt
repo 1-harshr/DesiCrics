@@ -1,7 +1,10 @@
 package com.harsh.desicrics
 
 import com.harsh.desicrics.api.ApiError
+import com.harsh.desicrics.auth.FirebaseSignInAccounts
 import com.harsh.desicrics.auth.FirebaseTokenVerifier
+import com.harsh.desicrics.auth.SignInAccounts
+import com.harsh.desicrics.auth.firebaseAdminApp
 import com.harsh.desicrics.auth.TokenVerifier
 import com.harsh.desicrics.db.DatabaseFactory
 import com.harsh.desicrics.service.ApiException
@@ -72,7 +75,9 @@ fun main() {
 fun Application.module(
     config: ServerConfig = ServerConfig.fromEnv(),
     tokenVerifier: TokenVerifier = FirebaseTokenVerifier(config.firebaseProjectId),
-    pushSender: PushSender = config.firebaseServiceAccount?.let { FcmPushSender(it, config.firebaseProjectId) } ?: LoggingPushSender,
+    pushSender: PushSender = config.firebaseServiceAccount?.let { FcmPushSender(firebaseAdminApp(it, config.firebaseProjectId)) } ?: LoggingPushSender,
+    signIns: SignInAccounts = config.firebaseServiceAccount?.let { FirebaseSignInAccounts(firebaseAdminApp(it, config.firebaseProjectId)) }
+        ?: SignInAccounts.None,
 ) {
     val db = DatabaseFactory.connect(config.database)
     monitor.subscribe(ApplicationStopped) { db.close() }
@@ -112,7 +117,7 @@ fun Application.module(
     val community = CommunityService(ExposedCommunityStore(database), players, teamStore, users, matchStore, statsStore)
     val images = ImageService(ExposedImageStore(database), users, teamStore, teams)
     val playerService = PlayerService(players, users)
-    val account = AccountService(players, teamStore, ExposedSupportStore(database))
+    val account = AccountService(players, teamStore, ExposedSupportStore(database), signIns)
     launch { matches.backfillInningsScores() }
     launch {
         runCatching { standardiseCities(database) }

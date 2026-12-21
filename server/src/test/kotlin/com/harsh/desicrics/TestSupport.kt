@@ -6,6 +6,7 @@ import com.harsh.desicrics.api.SquadPlayer
 import com.harsh.desicrics.api.SquadRequest
 import com.harsh.desicrics.api.UpdateProfileRequest
 import com.harsh.desicrics.auth.FirebasePrincipal
+import com.harsh.desicrics.auth.SignInAccounts
 import com.harsh.desicrics.auth.TokenVerifier
 import com.harsh.desicrics.live.LoggingPushSender
 import com.harsh.desicrics.live.PushSender
@@ -37,7 +38,7 @@ import kotlinx.serialization.json.Json
  * Tokens look like "test-<uid>" so tests can act as any user without Firebase. "test-<uid>.<phone>" also
  * carries a verified phone number, as a phone sign-in would.
  */
-private val fakeTokens = TokenVerifier { token ->
+internal val fakeTokens = TokenVerifier { token ->
     token.removePrefix("test-").takeIf { it != token }?.let {
         FirebasePrincipal(uid = it.substringBefore('.'), phone = it.substringAfter('.', "").ifEmpty { null })
     }
@@ -68,10 +69,12 @@ fun apiTest(
     auctionSecondMillis: Long = 1000,
     entryReminderEveryMillis: Long = 15 * 60 * 1000L,
     webOrigins: List<String> = emptyList(),
+    tokens: TokenVerifier = fakeTokens,
+    signIns: SignInAccounts = SignInAccounts.None,
     block: suspend ApplicationTestBuilder.(HttpClient) -> Unit,
 ) = testApplication {
     val config = ServerConfig(database = freshDatabase(), auctionSecondMillis = auctionSecondMillis, entryReminderEveryMillis = entryReminderEveryMillis, webOrigins = webOrigins)
-    application { module(config, fakeTokens, push) }
+    application { module(config, tokens, push, signIns) }
     block(
         createClient {
             install(ContentNegotiation) { json() }
