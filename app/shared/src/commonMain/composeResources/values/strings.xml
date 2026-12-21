@@ -151,12 +151,12 @@
     <string name="scorecard_out_bowled">b %1$s</string>
     <string name="scorecard_out_caught">c %1$s b %2$s</string>
     <string name="scorecard_out_caught_and_bowled">c &amp; b %1$s</string>
-    <string name="scorecard_out_caught_no_fielder">c b %1$s</string>
+    <string name="scorecard_out_caught_no_fielder">caught b %1$s</string>
     <string name="scorecard_out_lbw">lbw b %1$s</string>
     <string name="scorecard_out_run_out">run out (%1$s)</string>
     <string name="scorecard_out_run_out_no_fielder">run out</string>
     <string name="scorecard_out_stumped">st %1$s b %2$s</string>
-    <string name="scorecard_out_stumped_no_fielder">st b %1$s</string>
+    <string name="scorecard_out_stumped_no_fielder">stumped b %1$s</string>
     <string name="scorecard_out_hit_wicket">hit wicket b %1$s</string>
     <string name="scorecard_out_obstructing">obstructing the field</string>
     <string name="scorecard_out_hit_twice">hit the ball twice</string>
