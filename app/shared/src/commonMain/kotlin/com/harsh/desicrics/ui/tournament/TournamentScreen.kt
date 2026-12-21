@@ -477,8 +477,11 @@ private fun ColumnScope.Fixtures(
         TonalButton(stringResource(Res.string.tournament_add_fixture), onClick = onAdd, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Add)
     }
     if (details.fixtures.isEmpty()) EmptyState(DesiIcons.Calendar, stringResource(Res.string.tournament_no_fixtures))
-    // Top seeds who skip the first round, listed with it so their captains know they're still in.
-    val byes = TournamentEngine.byes(t)
+    // Top seeds who skip the first round (of a knockout, or of the playoffs after a league), listed with it so
+    // their captains know they're still in.
+    val playoffByes = TournamentEngine.playoffByes(t, details.fixtures)
+    val byes = TournamentEngine.byes(t).ifEmpty { playoffByes }
+    val byeRound = if (playoffByes.isEmpty()) 1 else details.fixtures.filter { it.fixture!!.stage != Stage.LEAGUE }.minOfOrNull { it.fixture!!.round }
     for (section in fixtureSections(details.fixtures)) {
         SectionHeader(fixtureSectionText(section.first().fixture!!, t.groups), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Calendar)
         section.forEach { match ->
@@ -511,7 +514,7 @@ private fun ColumnScope.Fixtures(
                 }
             }
         }
-        if (byes.isNotEmpty() && section.first().fixture!!.round == 1) {
+        if (byes.isNotEmpty() && section.first().fixture!!.round == byeRound) {
             ListCard {
                 ListRow(
                     title = stringResource(Res.string.tournament_byes_title),

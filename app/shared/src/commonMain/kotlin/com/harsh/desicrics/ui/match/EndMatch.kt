@@ -164,7 +164,9 @@ private fun ChoiceRow(title: String, selected: Boolean, divider: Boolean, leadin
 
 /**
  * A match that ended without a ball bowled: a walkover or called off. Shows both teams and how it ended,
- * with a way to put it back on the schedule for whoever recorded it.
+ * with a way to put it back on the schedule for whoever recorded it. For a tournament fixture, where it sits
+ * (tapping it opens the tournament), and for a called-off knockout, who went through as the higher seed
+ * ([through]).
  */
 @Composable
 internal fun EndedBeforePlay(
@@ -175,6 +177,10 @@ internal fun EndedBeforePlay(
     onBack: () -> Unit,
     error: ScoringError? = null,
     onDismissError: () -> Unit = {},
+    through: String? = null,
+    tournamentName: String? = null,
+    groups: Int = 1,
+    onOpenTournament: (tournamentId: String) -> Unit = {},
 ) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
@@ -182,8 +188,9 @@ internal fun EndedBeforePlay(
         MatchupHero(match, onBack, winner = result.winner)
         Column(Modifier.padding(space.screen).padding(top = space.s2), verticalArrangement = Arrangement.spacedBy(space.s4)) {
             ResultBanner(match, result)
+            match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, groups, colors.brand) { onOpenTournament(fixture.tournamentId) } }
             Text(
-                stringResource(if (result.ending == MatchEnding.WALKOVER) Res.string.end_walkover_note else Res.string.end_called_off_note),
+                through ?: stringResource(if (result.ending == MatchEnding.WALKOVER) Res.string.end_walkover_note else Res.string.end_called_off_note),
                 style = DesiTheme.type.body,
                 color = colors.muted,
             )

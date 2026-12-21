@@ -89,6 +89,8 @@ import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Wicket
+import com.harsh.desicrics.model.Stage
+import com.harsh.desicrics.model.TournamentTeam
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.scoring.DeliveryError
 import com.harsh.desicrics.scoring.InningsState
@@ -106,7 +108,7 @@ import com.harsh.desicrics.ui.system.rememberSpeechInput
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
 import com.harsh.desicrics.ui.text.undoText
-import com.harsh.desicrics.ui.tournament.stageText
+import com.harsh.desicrics.ui.tournament.fixtureSectionText
 import androidx.compose.ui.graphics.Color
 import com.harsh.desicrics.util.format2
 import org.jetbrains.compose.resources.DrawableResource
@@ -268,7 +270,19 @@ fun MatchContent(ui: MatchUiState, actions: MatchActions) {
                 )
             // A walkover or call-off: no ball was bowled, so there's no scorecard to show.
             ui.events.any { it is MatchEvent.EndMatch && it.beforeStart } && state.result != null ->
-                EndedBeforePlay(state.match, state.result!!, ui.canUndo, onUndo = actions.onUndo, onBack = actions.onBack, error = ui.error, onDismissError = actions.onDismissError)
+                EndedBeforePlay(
+                    state.match,
+                    state.result!!,
+                    ui.canUndo,
+                    onUndo = actions.onUndo,
+                    onBack = actions.onBack,
+                    error = ui.error,
+                    onDismissError = actions.onDismissError,
+                    through = throughOnSeedText(state.match, ui.throughOnSeed),
+                    tournamentName = ui.tournamentName,
+                    groups = ui.tournament?.groups ?: 1,
+                    onOpenTournament = actions.onOpenTournament,
+                )
             else -> Scoring(ui, state, actions)
         }
     }
@@ -321,6 +335,8 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         state,
         actions.onBack,
         tournamentName = ui.tournamentName,
+        groups = ui.tournament?.groups ?: 1,
+        through = throughOnSeedText(state.match, ui.throughOnSeed),
         onOpenTournament = actions.onOpenTournament,
         onShare = { sheet = ScoringSheet.Share },
         onOptions = if (ui.isScorer && !state.isComplete) ({ sheet = ScoringSheet.MatchOptions }) else null,
@@ -507,6 +523,9 @@ private fun Scoreboard(
     state: MatchState,
     onBack: () -> Unit,
     tournamentName: String?,
+    groups: Int,
+    /** Who a knockout tie, no result or call-off sent through as the higher seed. */
+    through: String?,
     onOpenTournament: (tournamentId: String) -> Unit,
     onShare: () -> Unit,
     onOptions: (() -> Unit)?,
@@ -614,7 +633,7 @@ private fun Scoreboard(
                 }
             }
         }
-        match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, onGreen) { onOpenTournament(fixture.tournamentId) } }
+        match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, groups, onGreen) { onOpenTournament(fixture.tournamentId) } }
         Row(Modifier.padding(top = DesiTheme.space.s2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
             if (!state.isComplete) {
                 Box(Modifier.clip(DesiTheme.radius.full).background(colors.surface).padding(start = 2.dp, end = DesiTheme.space.s3, top = 2.dp, bottom = 2.dp)) {
@@ -641,6 +660,7 @@ private fun Scoreboard(
         val result = state.result
         if (result != null) {
             Text(resultText(match, result), style = DesiTheme.type.bodyStrong, color = onGreen)
+            through?.let { Text(it, style = DesiTheme.type.caption, color = onGreen) }
         } else {
             Text(details, style = DesiTheme.type.data, color = onGreen)
         }
@@ -655,10 +675,19 @@ private fun Scoreboard(
     }
 }
 
+/**
+ * "Through as the higher seed: Wakad Warriors" (or champions, in a final) for a knockout fixture that ended
+ * without a winner, else null.
+ */
+@Composable
+internal fun throughOnSeedText(match: Match, team: TournamentTeam?): String? = team?.let {
+    stringResource(if (match.fixture?.stage == Stage.FINAL) Res.string.fixture_champion_on_seed else Res.string.fixture_through_on_seed, it.name)
+}
+
 /** Where a tournament fixture sits, "Semi-final · Monsoon Knockout Cup"; tapping it opens the tournament. */
 @Composable
-private fun FixtureLine(fixture: FixtureInfo, tournamentName: String?, color: Color, onOpen: () -> Unit) {
-    val stage = stageText(fixture)
+internal fun FixtureLine(fixture: FixtureInfo, tournamentName: String?, groups: Int, color: Color, onOpen: () -> Unit) {
+    val stage = fixtureSectionText(fixture, groups)
     Row(
         Modifier
             .clip(DesiTheme.radius.md)

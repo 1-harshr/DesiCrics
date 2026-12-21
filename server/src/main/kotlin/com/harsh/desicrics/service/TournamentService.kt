@@ -35,6 +35,7 @@ import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Tournament
 import com.harsh.desicrics.model.TournamentDetails
 import com.harsh.desicrics.model.TournamentFormat
+import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.TournamentSummary
 import com.harsh.desicrics.model.TournamentTeam
 import com.harsh.desicrics.scoring.ScoringEngine
@@ -500,6 +501,7 @@ class TournamentService(
         val tournamentId = match.fixture?.tournamentId
         if (tournamentId != null) {
             val tournament = requireOrganiser(user, tournamentId)
+            checkReady(match)
             for (side in listOf(request.teamA, request.teamB)) {
                 val squad = side.teamId?.let { tournament.squad(it) }.orEmpty().map { it.player.profileId }.toSet()
                 // Teams entered before squads existed have none, and play from their whole team.
@@ -516,31 +518,73 @@ class TournamentService(
     suspend fun endBeforeStart(user: FirebasePrincipal, matchId: String, request: EndBeforeStartRequest): MatchDetails {
         val match = matches.details(matchId).match
         val tournamentId = match.fixture?.tournamentId
-        if (tournamentId != null) requireOrganiser(user, tournamentId)
-        else if (match.createdBy != user.uid) throw ApiException(HttpStatusCode.Forbidden, "Only the organiser can end this match")
+        if (tournamentId != null) {
+            requireOrganiser(user, tournamentId)
+            checkReady(match)
+        } else if (match.createdBy != user.uid) throw ApiException(HttpStatusCode.Forbidden, "Only the organiser can end this match")
         return matches.endBeforeStart(user, matchId, request)
     }
 
     /**
-     * When a fixture finishes, makes the next round if that completed one. When a finished one is reopened
-     * (an undo), takes away the rounds its result made, so finishing it again makes them afresh.
+     * When a fixture finishes, makes the next round if that completed one. A finished fixture that's reopened
+     * (an undo) leaves the rounds its result made in place, waiting ([checkReady]); when it finishes again
+     * they're settled against the new result ([redraw]), so a correction that ends the same way changes nothing.
      */
     override suspend fun changed(before: MatchDetails?, after: MatchDetails) {
         val tournamentId = after.match.fixture?.tournamentId ?: return
         val finished = after.match.status == MatchStatus.COMPLETED
         val wasFinished = before?.match?.status == MatchStatus.COMPLETED
-        if (finished == wasFinished) return
+        if (!finished || wasFinished) return
         advancing.getOrPut(tournamentId) { Mutex() }.withLock {
             val tournament = tournaments.get(tournamentId) ?: return
             val fixtures = matchStore.forTournament(tournamentId)
-            if (finished) createFixtures(tournament, TournamentEngine.nextRound(tournament, fixtures))
-            else matchStore.deleteScheduled(TournamentEngine.madeAfter(tournament, fixtures, after.match).map { it.id })
+            val made = TournamentEngine.madeAfter(tournament, fixtures, after.match)
+            if (made.isEmpty()) return createFixtures(tournament, TournamentEngine.nextRound(tournament, fixtures))
+            val decided = fixtures.filter { fixture -> made.none { it.id == fixture.id } }
+            // Another reopened fixture in this round is still being played; its finish settles the next round.
+            if (decided.any { it.status != MatchStatus.COMPLETED }) return
+            redraw(tournament, made, TournamentEngine.nextRound(tournament, decided))
+        }
+    }
+
+    /**
+     * Brings the fixtures [made] after a reopened fixture in line with what its result now makes ([planned]).
+     * A fixture with the same teams in the same place stays as it was, with its ID and time. One whose teams
+     * changed is made again in its place, keeping the time the organiser set for that slot; one that's no
+     * longer needed goes.
+     */
+    private suspend fun redraw(tournament: Tournament, made: List<Match>, planned: List<PlannedFixture>) {
+        fun Match.at(fixture: PlannedFixture) =
+            this.fixture?.let { it.stage == fixture.stage && it.round == fixture.round && it.number == fixture.number } == true
+        val left = made.toMutableList()
+        val changed = mutableListOf<Pair<PlannedFixture, Long?>>()
+        for (fixture in planned) {
+            val same = left.firstOrNull { it.at(fixture) && it.teamA.teamId == fixture.teamA && it.teamB.teamId == fixture.teamB }
+            if (same != null) left -= same else changed += fixture to left.firstOrNull { it.at(fixture) }?.scheduledAt
+        }
+        matchStore.deleteScheduled(left.map { it.id })
+        for ((fixture, time) in changed) createFixtures(tournament, listOf(fixture), time)
+    }
+
+    /**
+     * Before a tournament fixture is started or ended: refused while a fixture in an earlier round has been
+     * reopened, since its result decides who plays this one. League fixtures are made up front, and custom
+     * ones are the organiser's own, so they never wait.
+     */
+    private suspend fun checkReady(match: Match) {
+        val info = match.fixture ?: return
+        if (info.stage == Stage.LEAGUE) return
+        val tournament = tournaments.get(info.tournamentId) ?: return
+        if (tournament.format == TournamentFormat.CUSTOM) return
+        val earlier = matchStore.forTournament(info.tournamentId).filter { it.fixture!!.round < info.round }
+        if (earlier.any { it.status != MatchStatus.COMPLETED }) {
+            throw ApiException(HttpStatusCode.Conflict, TournamentError.EARLIER_ROUND_REOPENED.message)
         }
     }
 
     /**
      * Before a finished fixture is reopened: refused once a fixture its result decided has started, since
-     * that one can't be unmade. [changed] takes away the ones still to play.
+     * that one can't be unmade. The ones still to play wait for it to finish again ([changed]).
      */
     suspend fun checkReopen(match: Match) {
         val tournamentId = match.fixture?.tournamentId ?: return

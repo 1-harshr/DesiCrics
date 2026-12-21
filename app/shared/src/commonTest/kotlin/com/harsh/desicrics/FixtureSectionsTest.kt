@@ -31,8 +31,8 @@ class FixtureSectionsTest {
             fixture("a3", Stage.LEAGUE, 3, 0),
             fixture("b2", Stage.LEAGUE, 2, 1),
         )
-        // Latest round first; Group A before Group B within a round.
-        assertEquals(listOf(listOf("a3"), listOf("a2"), listOf("b2"), listOf("a1"), listOf("b1")), fixtureSections(fixtures).map { s -> s.map { it.id } })
+        // Matchday 1 first, as it's played first (#198); Group A before Group B within a matchday.
+        assertEquals(listOf(listOf("a1"), listOf("b1"), listOf("a2"), listOf("b2"), listOf("a3")), fixtureSections(fixtures).map { s -> s.map { it.id } })
     }
 
     @Test
@@ -43,6 +43,7 @@ class FixtureSectionsTest {
             fixture("f", Stage.FINAL, 5),
             fixture("l", Stage.LEAGUE, 3, 1),
         )
+        // The latest knockout round first, then the league it came from.
         assertEquals(listOf(listOf("f"), listOf("s1", "s2"), listOf("l")), fixtureSections(fixtures).map { s -> s.map { it.id } })
     }
 }
