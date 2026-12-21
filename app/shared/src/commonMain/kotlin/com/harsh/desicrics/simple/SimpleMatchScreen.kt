@@ -2,6 +2,7 @@ package com.harsh.desicrics.simple
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harsh.desicrics.designsystem.component.BrandStatusBar
 import com.harsh.desicrics.designsystem.component.ChoiceChips
@@ -216,6 +218,9 @@ private fun InningsState.mustRetire(rules: MatchRules): Set<String> =
     if (rules.retireAtMode == RuleMode.OFF) emptySet()
     else batters.filter { it.runs >= rules.retireAtRuns && it.retiredAtWickets == null }.map { it.player.id }.toSet()
 
+/** Below this the match screen scrolls as one, pad and all: about a phone held sideways. */
+private val SHORT_SCREEN = 520.dp
+
 /** The ways out Simple mode offers; the rarer ones stay in Full mode. */
 private val SimpleDismissals = listOf(
     DismissalKind.BOWLED, DismissalKind.CAUGHT, DismissalKind.RUN_OUT, DismissalKind.LBW, DismissalKind.STUMPED, DismissalKind.HIT_WICKET,
@@ -286,40 +291,48 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
     var undoSeq by remember { mutableStateOf<Int?>(null) }
     val askUndo = { undoSeq = ui.nextSeq }
 
-    Header(state, actions.onBack)
-    Column(
-        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(DesiTheme.space.screen),
-        verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
-    ) {
-        if (!state.isComplete) {
-            Crease(
-                ui,
-                innings,
-                state.match.rules,
-                onPick = { pick -> picking = pick.takeIf { ui.canEdit } },
-                onOpen = { pick ->
-                    when (pick) {
-                        Pick.STRIKER, Pick.NON_STRIKER -> batterOptions = pick
-                        else -> picking = Pick.REPLACE_BOWLER
-                    }
-                },
-                canOpen = { pick -> if (pick == Pick.BOWLER) ui.canEdit else optionsFor(pick).isNotEmpty() },
-            )
+    // A short screen (a phone on its side) can't fit the header and the pad with room between, so the whole
+    // screen scrolls as one there and every key can be reached (#189). Otherwise the pad stays put at the bottom.
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val short = maxHeight < SHORT_SCREEN
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
+            Header(state, actions.onBack)
+            Column(
+                Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll)).padding(DesiTheme.space.screen),
+                verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
+            ) {
+                if (!state.isComplete) {
+                    Crease(
+                        ui,
+                        innings,
+                        state.match.rules,
+                        onPick = { pick -> picking = pick.takeIf { ui.canEdit } },
+                        onOpen = { pick ->
+                            when (pick) {
+                                Pick.STRIKER, Pick.NON_STRIKER -> batterOptions = pick
+                                else -> picking = Pick.REPLACE_BOWLER
+                            }
+                        },
+                        canOpen = { pick -> if (pick == Pick.BOWLER) ui.canEdit else optionsFor(pick).isNotEmpty() },
+                    )
+                }
+                if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                if (state.isComplete) {
+                    state.innings.forEach { InningsSummary(it) }
+                    PrimaryButton(stringResource(Res.string.simple_done), onClick = actions.onBack, modifier = Modifier.fillMaxWidth())
+                    TonalButton(stringResource(Res.string.share_result_action), onClick = actions.onShare, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Share)
+                }
+                if (state.isComplete && ui.canUndo) {
+                    GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
+                }
+                // The pad (and its error line) is gone once it's over, so a refused undo says why here.
+                if (state.isComplete) ui.error?.let { ScoringErrorLine(it, actions.onDismissError) }
+            }
+            if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
         }
-        if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
-        if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
-        if (state.isComplete) {
-            state.innings.forEach { InningsSummary(it) }
-            PrimaryButton(stringResource(Res.string.simple_done), onClick = actions.onBack, modifier = Modifier.fillMaxWidth())
-            TonalButton(stringResource(Res.string.share_result_action), onClick = actions.onShare, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Share)
-        }
-        if (state.isComplete && ui.canUndo) {
-            GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
-        }
-        // The pad (and its error line) is gone once it's over, so a refused undo says why here.
-        if (state.isComplete) ui.error?.let { ScoringErrorLine(it, actions.onDismissError) }
     }
-    if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
 
     picking?.let { pick ->
         val players = when (pick) {

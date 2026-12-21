@@ -3,6 +3,7 @@ package com.harsh.desicrics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
@@ -170,6 +171,16 @@ class SimpleMatchScreenTest {
         // The sixth ball scored again.
         ui = overDone
         compose.onNodeWithText("Who's bowling?").assertExists()
+    }
+
+    /** On a phone held sideways the screen scrolls, so OUT and Undo can still be reached (#189). */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xxhdpi")
+    fun everyKeyCanBeReachedInLandscape() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("Undo").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("OUT").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("How out?").assertExists()
     }
 
     /** A batter who was out reads as out in the summary, not as still batting (#190). */
