@@ -43,7 +43,7 @@ The mode is stored **on the phone**, like the theme, not on the account **(defau
 - The batters, the bowler and this over, with pickers that open by themselves when someone's needed.
 - Tapping a batter swaps ends, or changes them if they haven't faced a ball yet; tapping the bowler changes the bowler.
 - A match with stricter rules (a fixture, or one started in Full mode) keeps them: the bowler picker leaves out bowlers an enforced rule rules out and notes a warned one, and a batter the rules send off at a score can be retired from their row.
-- Runs, wide, no-ball, out and undo. Out asks how, and for a run out, who.
+- Runs, wide, no-ball, out and undo. Out asks whether the ball was legal, a wide or a no-ball, then how, and for a run out, who and the runs completed first (wides off a wide, otherwise the batter's; byes, leg byes and fielders are left to Full mode).
 - On a short screen (a phone on its side) the whole screen scrolls, so every key can still be reached.
 - When the match ends, the result, each innings' top batters (with how they got out, or not out) and bowlers, **Done** and **Share**, which sends the result with a link to the scorecard. Undo asks first, naming the ball or the event it takes back (a retirement, bowler change or swap of ends), while scoring and after the end.
 

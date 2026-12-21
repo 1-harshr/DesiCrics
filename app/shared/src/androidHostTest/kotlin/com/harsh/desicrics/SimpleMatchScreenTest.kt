@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
@@ -22,6 +24,7 @@ import com.harsh.desicrics.simple.simplePreviewUi
 import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.MatchRules
 import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.model.RuleMode
@@ -69,9 +72,10 @@ class SimpleMatchScreenTest {
     private var backs = 0
     private val replaced = mutableListOf<String>()
     private val retired = mutableListOf<String>()
+    private val wickets = mutableListOf<List<Any?>>()
     private val actions = SimpleMatchActions(
         onBack = { backs++ }, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ }, onRetire = { retired += it },
-        onRuns = {}, onExtra = {}, onWicket = { _, _ -> }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {}, onShare = { shares++ },
+        onRuns = {}, onExtra = {}, onWicket = { kind, out, runs, ball -> wickets += listOf(kind, out, runs, ball) }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {}, onShare = { shares++ },
     )
 
     /** Undo names the ball and asks before taking it back (#88). */
@@ -153,6 +157,31 @@ class SimpleMatchScreenTest {
         compose.onNodeWithText("Rohan").performClick()
         compose.onNodeWithText("Retired not out").performClick()
         assertEquals(listOf("a0"), retired)
+    }
+
+    /** A stumping off a wide is a wide, not a legal ball (#85). */
+    @Test
+    fun aStumpingOffAWideIsRecordedAsAWide() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Wide").performClick()
+        compose.onNodeWithText("Stumped").performClick()
+        compose.onNodeWithText("Out").performClick()
+        // Aarav is on strike after Rohan's single off the fifth ball.
+        assertEquals(listOf(listOf<Any?>(DismissalKind.STUMPED, "a1", 0, ExtraType.WIDE)), wickets)
+    }
+
+    /** The single they completed before the run out counts (#85). */
+    @Test
+    fun runsCompletedBeforeARunOutCount() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        compose.onNodeWithText("Runs completed before the wicket").assertExists()
+        // The chip in the sheet, not the run pad's key behind it.
+        compose.onAllNodes(hasText("1") and hasClickAction()).onLast().performClick()
+        compose.onNodeWithText("Out").performClick()
+        assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, "a1", 1, null)), wickets)
     }
 
     /** After an undo, the same gap scored again opens its picker again, as it did the first time (#187). */
