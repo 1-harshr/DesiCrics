@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.designsystem.component.*
 import com.harsh.desicrics.designsystem.theme.DesiTheme
@@ -72,7 +73,8 @@ internal class FeedModel(private val repo: SocialRepository) : ViewModel() {
                 }
                 incoming = emptyList()
                 rows = if (append) (rows + next).distinctBy { it.id } else next
-                more = next.size == 30
+                // Live matches pinned atop the first "All" page come on top of its 30 others.
+                more = next.count { status != null || it.status != MatchStatus.IN_PROGRESS } == 30
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { failed = true }
             finally { if (kotlin.coroutines.coroutineContext[Job]?.isActive == true) loading = false }

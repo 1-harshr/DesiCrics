@@ -35,6 +35,8 @@ import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.not
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -101,28 +103,37 @@ class ExposedUserStore(private val db: Database) : UserStore {
 class ExposedMatchStore(private val db: Database) : MatchStore {
 
     override suspend fun feedPage(status: MatchStatus?, before: Long?, afterId: String, uid: String, scope: String?, city: String?): List<Match> = db.query {
-        val query = MatchesTable.selectAll()
-        when (if (!city.isNullOrBlank()) "city" else scope) {
-            "following" -> {
-                fun followed(type: FollowType) = FollowsTable.select(FollowsTable.targetId).where { (FollowsTable.uid eq uid) and (FollowsTable.targetType eq type) }
-                val played = MatchPlayersTable.select(MatchPlayersTable.matchId).where { MatchPlayersTable.profileId inSubQuery followed(FollowType.PLAYER) }
-                query.andWhere { (MatchesTable.teamAId inSubQuery followed(FollowType.TEAM)) or (MatchesTable.teamBId inSubQuery followed(FollowType.TEAM)) or (MatchesTable.id inSubQuery played) }
-            }
-            "city" -> {
-                val place = (city?.takeIf { it.isNotBlank() }
-                    ?: UsersTable.select(UsersTable.city).where { UsersTable.uid eq uid }.singleOrNull()?.get(UsersTable.city))?.trim()?.lowercase().orEmpty()
-                if (place.isBlank()) return@query emptyList()
+        val from = audience(uid, scope, city)
+        fun Op<Boolean>.newestFirst(limit: Int) = MatchesTable.selectAll().where { from and this@newestFirst }
+            .orderBy(MatchesTable.createdAt to SortOrder.DESC, MatchesTable.id to SortOrder.DESC)
+            .limit(limit).map { it.toMatch(players = emptyList()) }
+        // "All" pins live matches above the rest: they all come on the first page, and every page holds the others newest first.
+        val isLive = MatchesTable.status eq MatchStatus.IN_PROGRESS
+        val live = if (status == null && before == null) isLive.newestFirst(LIVE_PINNED) else emptyList()
+        var rest: Op<Boolean> = if (status == null) not(isLive) else MatchesTable.status eq status
+        before?.let { time ->
+            rest = rest and ((MatchesTable.createdAt less time) or ((MatchesTable.createdAt eq time) and (MatchesTable.id less afterId)))
+        }
+        live + rest.newestFirst(FEED_PAGE)
+    }
+
+    /** Whose matches the feed shows: everyone's, those of followed teams and players, or a city's (none when the city is unknown). */
+    private fun audience(uid: String, scope: String?, city: String?): Op<Boolean> = when (if (!city.isNullOrBlank()) "city" else scope) {
+        "following" -> {
+            fun followed(type: FollowType) = FollowsTable.select(FollowsTable.targetId).where { (FollowsTable.uid eq uid) and (FollowsTable.targetType eq type) }
+            val played = MatchPlayersTable.select(MatchPlayersTable.matchId).where { MatchPlayersTable.profileId inSubQuery followed(FollowType.PLAYER) }
+            (MatchesTable.teamAId inSubQuery followed(FollowType.TEAM)) or (MatchesTable.teamBId inSubQuery followed(FollowType.TEAM)) or (MatchesTable.id inSubQuery played)
+        }
+        "city" -> {
+            val place = (city?.takeIf { it.isNotBlank() }
+                ?: UsersTable.select(UsersTable.city).where { UsersTable.uid eq uid }.singleOrNull()?.get(UsersTable.city))?.trim()?.lowercase().orEmpty()
+            if (place.isBlank()) Op.FALSE else {
                 val local = TeamsTable.select(TeamsTable.id).where { TeamsTable.city.lowerCase() eq place }
                 val hosts = UsersTable.select(UsersTable.uid).where { UsersTable.city.lowerCase() eq place }
-                query.andWhere { (MatchesTable.teamAId inSubQuery local) or (MatchesTable.teamBId inSubQuery local) or (MatchesTable.createdBy inSubQuery hosts) }
+                (MatchesTable.teamAId inSubQuery local) or (MatchesTable.teamBId inSubQuery local) or (MatchesTable.createdBy inSubQuery hosts)
             }
         }
-        status?.let { query.andWhere { MatchesTable.status eq it } }
-        before?.let { time -> query.andWhere {
-            (MatchesTable.createdAt less time) or ((MatchesTable.createdAt eq time) and (MatchesTable.id less afterId))
-        } }
-        query.orderBy(MatchesTable.createdAt to SortOrder.DESC, MatchesTable.id to SortOrder.DESC)
-            .limit(30).map { it.toMatch(players = emptyList()) }
+        else -> Op.TRUE
     }
 
     override suspend fun recent(limit: Int): List<Match> = db.query {
@@ -541,6 +552,9 @@ private fun UpdateBuilder<*>.setResult(match: Match) {
     this[MatchesTable.inningsScores] = Json.encodeToString(match.innings)
 }
 
+/** A feed page's size, not counting the live matches pinned to the top of the first "All" page. */
+private const val FEED_PAGE = 30
+private const val LIVE_PINNED = 50
 private const val RETIRE = "retire"
 private const val SWAP_ENDS = "swap_ends"
 private const val REPLACE_BOWLER = "replace_bowler"
