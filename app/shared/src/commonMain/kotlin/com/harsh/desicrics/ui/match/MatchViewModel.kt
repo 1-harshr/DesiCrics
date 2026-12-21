@@ -114,6 +114,8 @@ data class FixtureSetup(
     val loadFailed: Boolean = false,
     /** Still loading, the first time or after [loadFailed]. */
     val loading: Boolean = false,
+    /** How many groups the fixture's tournament has, so a one-group league says "Matchday 2", not "Group A". */
+    val groups: Int = 1,
 )
 
 /**
@@ -136,7 +138,7 @@ internal suspend fun fixtureSetup(
     val teamA = load(match.teamA.teamId)
     val teamB = load(match.teamB.teamId)
     // A friendly match starts from its own lineups, so only a fixture needs its teams.
-    return FixtureSetup(organiser, teamA, teamB, loadFailed = failed || (organiser && tournamentId != null && teamFailed))
+    return FixtureSetup(organiser, teamA, teamB, loadFailed = failed || (organiser && tournamentId != null && teamFailed), groups = loaded?.groups ?: 1)
 }
 
 /** A ball that breaks match rules set to warn, waiting for the scorer to record it anyway or drop it. */
@@ -166,6 +168,8 @@ data class MatchUiState(
     val fixture: FixtureSetup? = null,
     /** The name of the tournament a fixture belongs to, once loaded, for the scoreboard. */
     val tournamentName: String? = null,
+    /** The tournament a fixture belongs to, once loaded: its groups and seeds. */
+    val tournament: Tournament? = null,
 ) {
     val strikerId: String? get() = state?.current?.strikerId ?: selection.strikerId
     val nonStrikerId: String? get() = state?.current?.nonStrikerId ?: selection.nonStrikerId
@@ -408,14 +412,17 @@ class MatchViewModel(
 
     private var tournamentNameRequested = false
 
-    /** Loads the fixture's tournament name for the scoreboard, once. Without it the scoreboard shows just the stage. */
+    /**
+     * Loads the fixture's tournament for the scoreboard, once: its name, groups and seeds. Without it the
+     * scoreboard shows just the stage.
+     */
     private fun loadTournamentName(tournamentId: String) {
         if (tournamentNameRequested) return
         tournamentNameRequested = true
         viewModelScope.launch {
             try {
-                val name = tournaments.details(tournamentId).tournament.name
-                _state.update { it.copy(tournamentName = name) }
+                val tournament = tournaments.details(tournamentId).tournament
+                _state.update { it.copy(tournamentName = tournament.name, tournament = tournament) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

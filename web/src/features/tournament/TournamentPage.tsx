@@ -250,7 +250,13 @@ function throughOnSeed({ tournament: t }: TournamentDetails, match: Match): Tour
   return sides.sort((a, b) => a.seed - b.seed)[0] ?? null;
 }
 
-/** Latest round first, since that's what's being played; a league round has a section per group. */
+/**
+ * Knockout rounds first, latest first, since that's what's being played; then the league's matchdays in
+ * playing order, Matchday 1 first, as the app's fixtureSections.
+ */
+const sectionOrder = ({ league, round }: { league: boolean; round: number }) => (league ? 1_000_000 + round : -round);
+
+/** A tournament's fixtures, a section per round (and per group in a league round), in sectionOrder. */
 function Fixtures({ details }: { details: TournamentDetails }) {
   const text = useText();
   const { s } = text;
@@ -262,19 +268,20 @@ function Fixtures({ details }: { details: TournamentDetails }) {
   const skipped = knockoutByes.length > 0 ? knockoutByes : playoffByes(details);
   const playoffRounds = fixtures.filter((match) => match.fixture && match.fixture.stage !== "LEAGUE").map((match) => match.fixture!.round);
   const byeRound = knockoutByes.length > 0 || playoffRounds.length === 0 ? 1 : Math.min(...playoffRounds);
-  const sections = new Map<string, { round: number; group: number; matches: Match[] }>();
+  const sections = new Map<string, { round: number; group: number; league: boolean; matches: Match[] }>();
   for (const match of fixtures) {
     const round = match.fixture?.round ?? 0;
-    const group = match.fixture?.stage === "LEAGUE" ? (match.fixture.group ?? 0) : 0;
+    const league = match.fixture?.stage === "LEAGUE";
+    const group = league ? (match.fixture?.group ?? 0) : 0;
     const key = `${round}-${group}`;
-    const section = sections.get(key) ?? { round, group, matches: [] };
+    const section = sections.get(key) ?? { round, group, league, matches: [] };
     section.matches.push(match);
     sections.set(key, section);
   }
   return (
     <>
       {[...sections.entries()]
-        .sort(([, a], [, b]) => b.round - a.round || a.group - b.group)
+        .sort(([, a], [, b]) => sectionOrder(a) - sectionOrder(b) || a.group - b.group)
         .map(([key, { round, matches }]) => (
           <section key={key}>
             <SectionHeader

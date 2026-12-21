@@ -106,7 +106,7 @@ import com.harsh.desicrics.ui.system.rememberSpeechInput
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
 import com.harsh.desicrics.ui.text.undoText
-import com.harsh.desicrics.ui.tournament.stageText
+import com.harsh.desicrics.ui.tournament.fixtureSectionText
 import androidx.compose.ui.graphics.Color
 import com.harsh.desicrics.util.format2
 import org.jetbrains.compose.resources.DrawableResource
@@ -321,6 +321,7 @@ private fun ColumnScope.Scoring(ui: MatchUiState, state: MatchState, actions: Ma
         state,
         actions.onBack,
         tournamentName = ui.tournamentName,
+        groups = ui.tournament?.groups ?: 1,
         onOpenTournament = actions.onOpenTournament,
         onShare = { sheet = ScoringSheet.Share },
         onOptions = if (ui.isScorer && !state.isComplete) ({ sheet = ScoringSheet.MatchOptions }) else null,
@@ -507,6 +508,7 @@ private fun Scoreboard(
     state: MatchState,
     onBack: () -> Unit,
     tournamentName: String?,
+    groups: Int,
     onOpenTournament: (tournamentId: String) -> Unit,
     onShare: () -> Unit,
     onOptions: (() -> Unit)?,
@@ -614,7 +616,7 @@ private fun Scoreboard(
                 }
             }
         }
-        match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, onGreen) { onOpenTournament(fixture.tournamentId) } }
+        match.fixture?.let { fixture -> FixtureLine(fixture, tournamentName, groups, onGreen) { onOpenTournament(fixture.tournamentId) } }
         Row(Modifier.padding(top = DesiTheme.space.s2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
             if (!state.isComplete) {
                 Box(Modifier.clip(DesiTheme.radius.full).background(colors.surface).padding(start = 2.dp, end = DesiTheme.space.s3, top = 2.dp, bottom = 2.dp)) {
@@ -657,8 +659,8 @@ private fun Scoreboard(
 
 /** Where a tournament fixture sits, "Semi-final · Monsoon Knockout Cup"; tapping it opens the tournament. */
 @Composable
-private fun FixtureLine(fixture: FixtureInfo, tournamentName: String?, color: Color, onOpen: () -> Unit) {
-    val stage = stageText(fixture)
+internal fun FixtureLine(fixture: FixtureInfo, tournamentName: String?, groups: Int, color: Color, onOpen: () -> Unit) {
+    val stage = fixtureSectionText(fixture, groups)
     Row(
         Modifier
             .clip(DesiTheme.radius.md)

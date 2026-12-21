@@ -43,21 +43,30 @@ fun stageText(fixture: FixtureInfo): String = when (fixture.stage) {
 }
 
 /**
- * A tournament's fixtures in the sections the Fixtures tab lists them in: latest round first (that's what's
- * being played), and within a league round one section per group, in group order.
+ * A tournament's fixtures in the sections the Fixtures tab lists them in. Knockout rounds are made one at a
+ * time, so the latest (what's being played) comes first. A league is made up front, so its matchdays follow
+ * in playing order, Matchday 1 first, with one section per group in group order.
  */
 internal fun fixtureSections(fixtures: List<Match>): List<List<Match>> {
-    data class Key(val round: Int, val group: Int)
+    data class Key(val league: Boolean, val round: Int, val group: Int)
     return fixtures
         .groupBy { match ->
             val info = match.fixture!!
-            Key(info.round, if (info.stage == Stage.LEAGUE) info.group ?: 0 else 0)
+            val league = info.stage == Stage.LEAGUE
+            Key(league, info.round, if (league) info.group ?: 0 else 0)
         }
-        .entries.sortedWith(compareByDescending<Map.Entry<Key, List<Match>>> { it.key.round }.thenBy { it.key.group })
+        .entries.sortedWith(
+            compareBy<Map.Entry<Key, List<Match>>> { it.key.league }
+                .thenBy { if (it.key.league) it.key.round else -it.key.round }
+                .thenBy { it.key.group },
+        )
         .map { it.value }
 }
 
-/** A Fixtures tab section's title: "Group B · Matchday 2" or "Matchday 2" in a league, else the stage. */
+/**
+ * A Fixtures tab section's title, and a fixture's place on its own page: "Group B · Matchday 2" or (with one
+ * group, or [groups] not known yet) "Matchday 2" in a league, else the stage.
+ */
 @Composable
 internal fun fixtureSectionText(fixture: FixtureInfo, groups: Int): String {
     val group = fixture.group

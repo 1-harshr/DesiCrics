@@ -60,7 +60,7 @@ import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.ui.newmatch.SquadSheet
 import com.harsh.desicrics.ui.text.dayAndTime
-import com.harsh.desicrics.ui.tournament.stageText
+import com.harsh.desicrics.ui.tournament.fixtureSectionText
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -95,7 +95,7 @@ internal fun FixturePending(
             match,
             onBack,
             chips = listOf(
-                HeroChip(match.fixture?.let { stageText(it) }.orEmpty(), DesiIcons.Trophy),
+                HeroChip(match.fixture?.let { fixtureSectionText(it, setup?.groups ?: 1) }.orEmpty(), DesiIcons.Trophy),
                 // A friendly match with no time was made with Play now; only a tournament fixture waits for one.
                 match.scheduledAt?.let { HeroChip(dayAndTime(it), DesiIcons.Calendar) }
                     ?: if (match.fixture == null) HeroChip(stringResource(Res.string.fixture_starting_now), DesiIcons.Play)

@@ -45,7 +45,7 @@ class SocialService(
             mine = mine,
             myRecent = own.filter { it.status == MatchStatus.COMPLETED }.take(MY_RECENT_SIZE),
             live = all.filter { it.status == MatchStatus.IN_PROGRESS && it !in mine }.followedFirst(),
-            upcoming = all.filter { it.status == MatchStatus.SCHEDULED }.sortedBy { it.scheduledAt ?: Long.MAX_VALUE }.followedFirst(),
+            upcoming = all.filter { it.status == MatchStatus.SCHEDULED }.sortedWith(UPCOMING).followedFirst(),
             recent = all.filter { it.status == MatchStatus.COMPLETED }.followedFirst().take(RECENT_SIZE),
             unreadNotifications = social.unreadCount(user.uid),
         )
@@ -64,7 +64,7 @@ class SocialService(
         suspend fun of(status: MatchStatus) = matches.feedPage(status, null, "", uid = "", scope = null, city = place)
         return TodayFeed(
             live = of(MatchStatus.IN_PROGRESS),
-            upcoming = of(MatchStatus.SCHEDULED).sortedBy { it.scheduledAt ?: Long.MAX_VALUE },
+            upcoming = of(MatchStatus.SCHEDULED).sortedWith(UPCOMING),
             recent = of(MatchStatus.COMPLETED).take(RECENT_SIZE),
         )
     }
@@ -167,5 +167,13 @@ class SocialService(
         const val RECENT_SIZE = 30
         const val MY_RECENT_SIZE = 3
         const val SEARCH_SIZE = 20
+
+        /**
+         * Soonest first; fixtures without a time yet go last, in playing order (Matchday 1 before 2), since a
+         * league's matchdays are all made at the start.
+         */
+        val UPCOMING: Comparator<Match> = compareBy<Match> { it.scheduledAt ?: Long.MAX_VALUE }
+            .thenBy { it.fixture?.round ?: 0 }
+            .thenBy { it.fixture?.number ?: 0 }
     }
 }

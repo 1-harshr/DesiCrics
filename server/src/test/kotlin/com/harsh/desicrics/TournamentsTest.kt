@@ -44,6 +44,7 @@ import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.TournamentDetails
 import com.harsh.desicrics.model.TournamentFormat
 import com.harsh.desicrics.model.TournamentSummary
+import com.harsh.desicrics.model.TodayFeed
 import com.harsh.desicrics.model.Wicket
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -154,6 +155,9 @@ class TournamentsTest {
         teams.forEach { client.enter("asha", league.tournament.id, it.id) }
         val started = client.post("/tournaments/${league.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>()
         assertEquals(3, started.fixtures.size)
+        // Home lists the unscheduled matchdays in playing order, Matchday 1 first (#198).
+        val upcoming = client.get("/feed") { bearerAuth("test-asha") }.body<TodayFeed>().upcoming
+        assertEquals(listOf(1, 2, 3), upcoming.map { it.fixture!!.round })
         started.fixtures.forEach { client.playFixture(it, aWins = true) }
 
         val done = client.details(league.tournament.id)
