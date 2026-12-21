@@ -1,6 +1,7 @@
 package com.harsh.desicrics
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,13 +21,16 @@ import org.koin.dsl.module
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
-/** Edit profile asks before dropping unsaved edits (#112), and doesn't offer a form it couldn't load (#93). */
+/**
+ * Edit profile asks before dropping unsaved edits (#112), closes once when Back is pressed while it shows
+ * 'Saved' (#212), and doesn't offer a form it couldn't load (#93).
+ */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
 class EditProfileBackTest {
 
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Before
     fun setUp() {
@@ -39,11 +43,11 @@ class EditProfileBackTest {
 
     private val form = ProfileFormState(loading = false, name = "Rohan Iyer", city = "Pune")
 
-    private fun show(state: ProfileFormState): () -> Int {
+    private fun show(state: ProfileFormState, saved: Boolean = false): () -> Int {
         var left = 0
         compose.setContent {
             DesiTheme(darkTheme = false) {
-                EditProfileContent(state, isOnboarding = false, onUpdate = {}, onSave = {}, onBack = { left++ }, onChangePhoto = {})
+                EditProfileContent(state, isOnboarding = false, onUpdate = {}, onSave = {}, onBack = { left++ }, onChangePhoto = {}, saved = saved)
             }
         }
         return { left }
@@ -63,6 +67,16 @@ class EditProfileBackTest {
         assertEquals(0, left())
         compose.onNodeWithText("Discard your changes?").assertExists()
         compose.onNodeWithText("Discard").performClick()
+        assertEquals(1, left())
+    }
+
+    @Test
+    fun systemBackWhileSavedClosesThroughItsOwnBack() {
+        // In the pause after "Saved", Back closes the screen through onBack, which only closes Edit profile,
+        // rather than the tab's back, which would leave Me for Home once the screen had gone (#212).
+        val left = show(form, saved = true)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
         assertEquals(1, left())
     }
 
