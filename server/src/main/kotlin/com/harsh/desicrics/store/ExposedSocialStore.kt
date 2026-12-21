@@ -137,4 +137,8 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
         if (tokens.isEmpty()) return
         db.query { PushTokensTable.deleteWhere { PushTokensTable.token inList tokens } }
     }
+
+    override suspend fun deletePushToken(uid: String, token: String) {
+        db.query { PushTokensTable.deleteWhere { (PushTokensTable.uid eq uid) and (PushTokensTable.token eq token) } }
+    }
 }

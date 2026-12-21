@@ -2,12 +2,15 @@ package com.harsh.desicrics
 
 import com.harsh.desicrics.api.AddMemberRequest
 import com.harsh.desicrics.api.ClaimRequest
+import com.harsh.desicrics.api.MatchDetails
 import com.harsh.desicrics.api.SetRoleRequest
 import com.harsh.desicrics.api.SquadPlayer
 import com.harsh.desicrics.api.SquadRequest
 import com.harsh.desicrics.api.SupportCategory
 import com.harsh.desicrics.api.SupportRequest
 import com.harsh.desicrics.api.TeamRequest
+import com.harsh.desicrics.auth.SignInAccounts
+import com.harsh.desicrics.auth.TokenVerifier
 import com.harsh.desicrics.model.HeadToHead
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.Notification
@@ -30,6 +33,7 @@ import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.HttpStatusCode
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -346,6 +350,46 @@ class TeamsTest {
         assertEquals(TeamRole.ADMIN, client.team("asha", team.id).roleOf("asha"))
     }
 
+    /** Logins deleted through the (fake) Admin SDK. */
+    private class RecordingSignIns(override val canDelete: Boolean = true) : SignInAccounts {
+        val deleted: MutableList<String> = CopyOnWriteArrayList()
+        override suspend fun delete(uid: String) {
+            deleted += uid
+        }
+    }
+
+    /** Tokens for users who signed in [minutesAgo]. */
+    private fun signedIn(minutesAgo: Int) = TokenVerifier { token ->
+        fakeTokens.verify(token)?.copy(authTime = System.currentTimeMillis() / 1000 - minutesAgo * 60)
+    }
+
+    @Test
+    fun deletingAnAccountDeletesItsLogin() {
+        val signIns = RecordingSignIns()
+        apiTest(tokens = signedIn(minutesAgo = 60 * 24), signIns = signIns) { client ->
+            client.setUpProfile("asha")
+            assertEquals(HttpStatusCode.NoContent, client.delete("/me") { bearerAuth("test-asha") }.status)
+            // The same email, phone or Google account starts a new account next time (#179).
+            assertEquals(listOf("asha"), signIns.deleted)
+        }
+    }
+
+    @Test
+    fun withoutAdminAccessAnOldSignInMustSignInAgainToDelete() = apiTest(tokens = signedIn(minutesAgo = 10)) { client ->
+        client.setUpProfile("asha")
+        val refused = client.delete("/me") { bearerAuth("test-asha") }
+        assertEquals(HttpStatusCode.Forbidden, refused.status)
+        // Nothing was cleared, so the app's own delete of the login can't be left undone.
+        assertEquals(HttpStatusCode.OK, client.get("/me") { bearerAuth("test-asha") }.status)
+    }
+
+    @Test
+    fun withoutAdminAccessARecentSignInDeletes() = apiTest(tokens = signedIn(minutesAgo = 1)) { client ->
+        client.setUpProfile("asha")
+        assertEquals(HttpStatusCode.NoContent, client.delete("/me") { bearerAuth("test-asha") }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/me") { bearerAuth("test-asha") }.status)
+    }
+
     @Test
     fun deletingAnAccountClearsItButKeepsScorecards() = apiTest { client ->
         client.setUpProfile("asha")
@@ -358,8 +402,10 @@ class TeamsTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/me") { bearerAuth("test-asha") }.status)
         // Dev runs the team now, and the match is still there.
         assertEquals(TeamRole.ADMIN, client.team("dev", team.id).roleOf("dev"))
-        assertEquals(HttpStatusCode.OK, client.get("/matches/${match.id}") { bearerAuth("test-dev") }.status)
+        val scorecard = client.get("/matches/${match.id}") { bearerAuth("test-dev") }.body<MatchDetails>().match
         assertTrue(client.get("/players/search?q=asha") { bearerAuth("test-dev") }.body<List<PlayerSummary>>().isEmpty())
+        // The scorecard (which the public page, search and posters are built from) shows "Former player" (#181).
+        assertEquals(listOf("Former player", "Dev"), scorecard.teamA.players.map { it.name })
     }
 
     @Test

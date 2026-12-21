@@ -14,6 +14,7 @@ import com.harsh.desicrics.db.TournamentTeamsTable
 import com.harsh.desicrics.db.MatchPlayersTable
 import com.harsh.desicrics.db.PlayerMatchLinesTable
 import com.harsh.desicrics.db.PlayersTable
+import com.harsh.desicrics.db.PushTokensTable
 import com.harsh.desicrics.db.SupportRequestsTable
 import com.harsh.desicrics.db.TeamJoinRequestsTable
 import com.harsh.desicrics.db.TeamMembersTable
@@ -218,8 +219,14 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 it[phone] = ""
                 it[claimCode] = null
             }
+            // Each match keeps its own copy of the name for its scorecard, so those change too (#181).
+            MatchPlayersTable.update({ MatchPlayersTable.profileId eq uid }) { it[name] = DELETED_NAME }
             TeamMembersTable.deleteWhere { TeamMembersTable.playerId eq uid }
             TeamJoinRequestsTable.deleteWhere { TeamJoinRequestsTable.playerId eq uid }
+            // Nothing more is sent to a deleted account, and signing up again starts with an empty inbox (#180).
+            FollowsTable.deleteWhere { FollowsTable.uid eq uid }
+            NotificationsTable.deleteWhere { NotificationsTable.uid eq uid }
+            PushTokensTable.deleteWhere { PushTokensTable.uid eq uid }
         }
     }
 

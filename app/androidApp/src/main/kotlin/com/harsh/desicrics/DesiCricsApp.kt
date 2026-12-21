@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import com.harsh.desicrics.auth.GoogleSignInConfig
 import com.harsh.desicrics.data.Analytics
+import com.harsh.desicrics.data.PushTokens
 import com.harsh.desicrics.data.api.ApiConfig
 import com.harsh.desicrics.di.initKoin
 import com.harsh.desicrics.util.AppInfo
@@ -24,6 +25,7 @@ class DesiCricsApp : Application() {
                     single { ApiConfig(baseUrl = BuildConfig.API_BASE_URL, publicUrl = BuildConfig.PUBLIC_URL) }
                     single { AppInfo("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) Android ${Build.VERSION.RELEASE}") }
                     single<Analytics> { FirebaseAnalyticsLogger(get()) }
+                    single<PushTokens> { FcmPushTokens }
                 },
             )
         }

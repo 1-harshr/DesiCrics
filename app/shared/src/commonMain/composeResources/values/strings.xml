@@ -751,6 +751,7 @@
     <string name="profile_delete_body">Your name, number and email are removed and you leave your teams. Scorecards you played in stay, showing "Former player". This can't be undone.</string>
     <string name="profile_delete_confirm">Delete my account</string>
     <string name="profile_delete_failed">Couldn't delete your account. Check your connection and try again.</string>
+    <string name="profile_delete_sign_in_again">To keep your account safe, deleting it needs a fresh sign-in. Sign out, sign back in, then delete your account straight away.</string>
     <string name="common_cancel">Cancel</string>
 
     <!-- Today feed, search, notifications, following -->

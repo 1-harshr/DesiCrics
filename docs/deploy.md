@@ -22,7 +22,7 @@ docker build -t desicrics-server server
 | `DATABASE_POOL_SIZE` | No | Default 10. Keep it under the database's connection limit. |
 | `PORT` | Set by the host | Default 8080. |
 | `FIREBASE_PROJECT_ID` | No | Default `desicrics-45117`. Used to verify sign-in tokens. |
-| `FIREBASE_SERVICE_ACCOUNT` | For push | Path to a Firebase service account JSON key (mount it as a secret file). Without it, notifications only go to the in-app inbox. |
+| `FIREBASE_SERVICE_ACCOUNT` | For push and account deletion | Path to a Firebase service account JSON key (mount it as a secret file). Without it, notifications only go to the in-app inbox, and deleting an account needs a sign-in from the last few minutes, because only the app can then delete the login. |
 | `ANDROID_SHA256_FINGERPRINTS` | For verified links | Comma-separated SHA-256 fingerprints of the app's signing certificates (`./gradlew :app:androidApp:signingReport`, or Play Console › App integrity). Served at `/.well-known/assetlinks.json`, so `/join`, `/m` and `/t` links open the app without a chooser. |
 | `WEB_ORIGINS` | For the web app's dev server | Comma-separated origins allowed to read the public API from a browser, e.g. `http://localhost:5173`. Not needed for the [web app](web.md) served by the proxy, which is on the API's own address. |
 

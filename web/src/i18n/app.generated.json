@@ -602,6 +602,7 @@
   "profile_delete_body": "Your name, number and email are removed and you leave your teams. Scorecards you played in stay, showing \"Former player\". This can't be undone.",
   "profile_delete_confirm": "Delete my account",
   "profile_delete_failed": "Couldn't delete your account. Check your connection and try again.",
+  "profile_delete_sign_in_again": "To keep your account safe, deleting it needs a fresh sign-in. Sign out, sign back in, then delete your account straight away.",
   "common_cancel": "Cancel",
   "home_section_mine": "Your match",
   "home_section_my_recent": "Your recent matches",

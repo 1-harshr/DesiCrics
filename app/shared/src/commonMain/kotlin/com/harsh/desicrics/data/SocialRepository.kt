@@ -26,6 +26,7 @@ class SocialRepository(private val api: DesiCricsApi, private val config: ApiCon
     suspend fun markNotificationsRead() = api.markNotificationsRead()
 
     suspend fun savePushToken(token: String) = api.savePushToken(token)
+    suspend fun removePushToken(token: String) = api.removePushToken(token)
 
     /** A browser source for OBS or Larix: the match's score as a bar along the bottom of a livestream. */
     fun overlayLink(matchId: String): String = "${config.publicUrl.trimEnd('/')}/overlay/$matchId"
