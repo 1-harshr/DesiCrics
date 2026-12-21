@@ -36,5 +36,15 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { runCatching { MatchWidget.refresh(applicationContext) } }
     }
 
-    private fun Intent.linkPath(): String? = data?.takeIf { action == Intent.ACTION_VIEW }?.path
+    private fun Intent.linkPath(): String? = linkPath(this)
+
+    companion object {
+        /**
+         * The path to open for [intent]: a shared link's, or for a push Android showed while the app was in the
+         * background, its match, team or tournament, which Firebase passes as extras on the launcher intent (#217).
+         */
+        fun linkPath(intent: Intent): String? =
+            intent.data?.takeIf { intent.action == Intent.ACTION_VIEW }?.path
+                ?: intent.extras?.let { extras -> PushService.linkFor { key -> extras.getString(key) } }
+    }
 }

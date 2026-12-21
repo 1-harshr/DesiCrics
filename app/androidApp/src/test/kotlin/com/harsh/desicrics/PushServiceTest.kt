@@ -2,11 +2,14 @@ package com.harsh.desicrics
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.messaging.RemoteMessage
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +69,30 @@ class PushServiceTest {
         deliver(live("live", "Strikers 10/0 (1.0)"))
         deliver(live("live", "Kings 8/1 (1.0)").plus("matchId" to "m2"))
         assertEquals(setOf("m1", "m2"), manager.activeNotifications.mapNotNull { it.tag }.toSet())
+    }
+
+    /** What Android starts when a push it showed in the background is tapped: the launcher, with the data as extras. */
+    private fun backgroundTap(vararg data: Pair<String, String>) = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        putExtra("google.message_id", "0:1")
+        data.forEach { (key, value) -> putExtra(key, value) }
+    }
+
+    @Test
+    fun tappingAPushShownInTheBackgroundOpensWhatItIsAbout() {
+        assertEquals("/m/m1", MainActivity.linkPath(backgroundTap("matchId" to "m1")))
+        assertEquals("/team/t1", MainActivity.linkPath(backgroundTap("teamId" to "t1")))
+        assertEquals("/t/tour1", MainActivity.linkPath(backgroundTap("tournamentId" to "tour1")))
+    }
+
+    @Test
+    fun openingTheAppFromItsIconOpensNoLink() {
+        assertNull(MainActivity.linkPath(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)))
+    }
+
+    @Test
+    fun aSharedLinkStillOpensItsPath() {
+        assertEquals("/m/m2", MainActivity.linkPath(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/m/m2"))))
     }
 
     @Test

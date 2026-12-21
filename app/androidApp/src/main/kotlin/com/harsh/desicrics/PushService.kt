@@ -22,8 +22,10 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 /**
- * Match and team updates from the server. In the background Android shows them itself; in the foreground
- * this shows them. Tapping one opens its match or team through the same link handling as a shared /m/ link.
+ * Match and team updates from the server. In the background Android shows them itself, and tapping one opens
+ * the app with the push's data as extras, which [MainActivity] turns into a link; in the foreground this shows
+ * them. Either way tapping one opens its match, team or tournament through the same link handling as a shared
+ * /m/ link.
  */
 class PushService : FirebaseMessagingService() {
 
@@ -52,7 +54,7 @@ class PushService : FirebaseMessagingService() {
             .setContentTitle(message.notification?.title ?: getString(R.string.app_name))
             .setContentText(body)
             .setAutoCancel(true)
-            .setContentIntent(openLink(linkFor(message.data), body.hashCode()))
+            .setContentIntent(openLink(linkFor(message.data::get), body.hashCode()))
             .build()
         post(null, body.hashCode(), notification)
     }
@@ -78,11 +80,6 @@ class PushService : FirebaseMessagingService() {
         post(matchId, LIVE_ID, notification)
     }
 
-
-
-    /** Tournament and team news open those; everything else opens its match. */
-    private fun linkFor(data: Map<String, String>): String? =
-        data["tournamentId"]?.let { "/t/$it" } ?: data["teamId"]?.let { "/team/$it" } ?: data["matchId"]?.let { "/m/$it" }
 
     /** Opens [path] through the same link handling as a shared /m/ link. */
     private fun openLink(path: String?, requestCode: Int): PendingIntent {
@@ -114,6 +111,14 @@ class PushService : FirebaseMessagingService() {
         const val LIVE_CHANNEL = "live_scores"
         /** Live scores are told apart by their match ID tag; the ID itself is shared. */
         const val LIVE_ID = 1
+
+        /**
+         * Where tapping a push goes: tournament and team news open those; everything else opens its match.
+         * [data] reads the push's data, from the message here or from the extras of the intent Android starts
+         * when a push it showed in the background is tapped.
+         */
+        fun linkFor(data: (String) -> String?): String? =
+            data("tournamentId")?.let { "/t/$it" } ?: data("teamId")?.let { "/team/$it" } ?: data("matchId")?.let { "/m/$it" }
         /** Longer than an over or an innings break usually takes, so a match being scored keeps its notification. */
         const val LIVE_TIMEOUT_MS = 45 * 60 * 1000L
 
