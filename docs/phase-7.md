@@ -183,6 +183,7 @@ An auction fills tournament squads the way local IPL-style leagues do. Each team
 - A **countdown** (default 15 s, reset to 10 s on each bid) ends each lot. The highest bid when it runs out wins, and with no bids the player goes unsold.
 - The organiser runs the room: start, next player, pause and resume, and end a lot early or reverse a sale.
 - Owners see their purse, their squad, and how much they can bid at most right now.
+- On a phone turned sideways the bid and organiser buttons move to a column beside the player card, so the current bid, who leads and the clock stay in view while bidding.
 
 ### Rules the server enforces
 

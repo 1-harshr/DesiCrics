@@ -203,6 +203,15 @@ class AuctionScreenshotTest {
         shoot("auction_online_organiser", dark = true) { AuctionContent(state, noActions, millisLeft = 3_100) }
     }
 
+    /** A phone turned sideways: the controls sit beside the bid, who leads and the clock, not under them. */
+    @Test
+    @Config(qualifiers = "w840dp-h340dp-xxhdpi")
+    fun auctionOnlineShortPhone() {
+        val settings = AuctionSettings(mode = AuctionMode.ONLINE)
+        val state = AuctionUiState(myId = "me", loading = false, details = details(settings = settings, events = liveEvents()))
+        shoot("auction_online_short") { AuctionContent(state, noActions, millisLeft = 3_100) }
+    }
+
     @Test
     fun auctionSoldMoment() {
         val details = details(events = liveEvents(sold = true))
