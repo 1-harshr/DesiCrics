@@ -1150,6 +1150,7 @@
     <string name="looking_for_respond_need_phone">Add your 10-digit mobile number so they can call you.</string>
     <string name="looking_for_reply_line">%1$s · %2$s: %3$s</string>
     <string name="looking_for_responded">Sent. They'll call you if it works out.</string>
+    <string name="looking_for_already_responded">You've already replied to this one. They'll call you if it works out.</string>
     <string name="looking_for_mine">Your posts</string>
     <string name="looking_for_close">Close</string>
     <string name="looking_for_closed">Closed</string>

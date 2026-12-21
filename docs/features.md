@@ -21,7 +21,7 @@ Every feature area, what we build, and the phase it lands in. See [roadmap.md](r
 | Player stats | Server-computed career, season and format splits, form chart, player comparison. | 5 |
 | MVP points | One documented formula that ranks every player in a match, computed from deliveries. | 5 |
 | Leaderboards | Scoped to city, tournament and friends. | 5 |
-| Looking for | Post a need (opponent, player, ground, umpire, scorer) with a city and date; others respond. | 6 |
+| Looking for | Post a need (opponent, player, ground, umpire, scorer) with a city and date; others respond, once each, and a post they've answered shows as sent. | 6 |
 | Rankings | City-scoped team and player rankings, weighted by opposition strength ([how](#rankings)). | 6 |
 | Directory | Grounds, umpires and scorers by city, added by players. | 6 |
 | Team insights | For team admins: win record batting first, chasing and after the toss, run rate and wickets by phase, dismissal mix, top performers. Free until an organiser plan is priced. | 6 |

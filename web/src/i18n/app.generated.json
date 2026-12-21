@@ -958,6 +958,7 @@
   "looking_for_respond_need_phone": "Add your 10-digit mobile number so they can call you.",
   "looking_for_reply_line": "{{1}} · {{2}}: {{3}}",
   "looking_for_responded": "Sent. They'll call you if it works out.",
+  "looking_for_already_responded": "You've already replied to this one. They'll call you if it works out.",
   "looking_for_mine": "Your posts",
   "looking_for_close": "Close",
   "looking_for_closed": "Closed",

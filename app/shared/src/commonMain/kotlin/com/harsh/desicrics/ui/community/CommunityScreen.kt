@@ -147,7 +147,7 @@ fun CommunityScreen(
                     others.forEach { post ->
                         PostCard(post) {
                             when {
-                                post.id in state.answered -> Text(stringResource(Res.string.looking_for_responded), style = DesiTheme.type.caption, color = colors.brand)
+                                post.responded || post.id in state.answered -> Text(stringResource(Res.string.looking_for_responded), style = DesiTheme.type.caption, color = colors.brand)
                                 else -> TextButton(onClick = { show(CommunitySheet.Respond(post)) }) {
                                     Text(stringResource(Res.string.looking_for_respond), style = DesiTheme.type.button, color = colors.brand)
                                 }
@@ -236,7 +236,7 @@ fun CommunityScreen(
         CommunitySheet.Post -> PostSheet(state.adminTeams, state.saving, state.actionFailed, onPost = { kind, date, note, team ->
             viewModel.post(kind, date, note, team, onDone = close)
         }, onDismiss = close)
-        is CommunitySheet.Respond -> RespondSheet(current.post, myPhone, state.saving, state.actionFailed, onSend = { message, phone ->
+        is CommunitySheet.Respond -> RespondSheet(current.post, myPhone, state.saving, state.actionFailed, state.alreadyAnswered, onSend = { message, phone ->
             viewModel.respond(current.post.id, message, phone, onDone = close)
         }, onDismiss = close)
         CommunitySheet.AddEntry -> AddEntrySheet(state.directoryKind, state.saving, state.actionFailed, onAdd = { kind, name, phone, notes ->
@@ -373,7 +373,15 @@ private fun PostSheet(
 }
 
 @Composable
-private fun RespondSheet(post: LookingForPost, myPhone: String, saving: Boolean, failed: Boolean, onSend: (String, String) -> Unit, onDismiss: () -> Unit) {
+private fun RespondSheet(
+    post: LookingForPost,
+    myPhone: String,
+    saving: Boolean,
+    failed: Boolean,
+    alreadyAnswered: Boolean,
+    onSend: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val prefix = stringResource(Res.string.common_phone_prefix)
     var message by rememberSaveable { mutableStateOf("") }
     // Digits only, without the country code, as on the profile; their profile's number to start with.
@@ -389,11 +397,15 @@ private fun RespondSheet(post: LookingForPost, myPhone: String, saving: Boolean,
             countryLabel = stringResource(Res.string.common_phone_country),
             placeholder = stringResource(Res.string.common_phone_placeholder),
         )
-        if (failed) ErrorBanner(stringResource(Res.string.community_action_failed))
+        if (alreadyAnswered) {
+            ErrorBanner(stringResource(Res.string.looking_for_already_responded), icon = DesiIcons.Info, warning = true)
+        } else if (failed) {
+            ErrorBanner(stringResource(Res.string.community_action_failed))
+        }
         PrimaryButton(
             stringResource(Res.string.looking_for_respond_send),
             onClick = { onSend(message, prefix + phone) },
-            enabled = message.isNotBlank() && phoneOk,
+            enabled = message.isNotBlank() && phoneOk && !alreadyAnswered,
             loading = saving,
             modifier = Modifier.fillMaxWidth(),
         )

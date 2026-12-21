@@ -33,6 +33,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CommunityTest {
@@ -61,6 +62,10 @@ class CommunityTest {
         assertEquals(1, answered.body<LookingForPost>().responseCount)
         // Responses stay private to the author, once per person, and not on your own post.
         assertTrue(answered.body<LookingForPost>().responses.isEmpty())
+        assertTrue(answered.body<LookingForPost>().responded)
+        // The list remembers the reply for whoever sent it, and only for them.
+        assertTrue(client.get("/looking-for?city=pune") { bearerAuth("test-dev") }.body<List<LookingForPost>>().single().responded)
+        assertFalse(client.get("/looking-for?city=pune") { bearerAuth("test-asha") }.body<List<LookingForPost>>().single().responded)
         assertEquals(HttpStatusCode.Conflict, client.post("/looking-for/${post.id}/responses") { bearerAuth("test-dev"); jsonBody(RespondRequest("Again", "9123456789")) }.status)
         assertEquals(HttpStatusCode.BadRequest, client.post("/looking-for/${post.id}/responses") { bearerAuth("test-asha"); jsonBody(RespondRequest("Me", "9123456789")) }.status)
         val mine = client.get("/looking-for/mine") { bearerAuth("test-asha") }.body<List<LookingForPost>>().single()

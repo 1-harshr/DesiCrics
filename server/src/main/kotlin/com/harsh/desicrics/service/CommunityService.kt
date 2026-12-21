@@ -59,10 +59,12 @@ class CommunityService(
         return view(row, withResponses = true)
     }
 
-    /** Open posts in a city, from the start of today on (yesterday's are history). */
-    suspend fun open(city: String, kind: LookingForKind?): List<LookingForPost> {
+    /** Open posts in a city, from the start of today on (yesterday's are history), marked where [user] replied. */
+    suspend fun open(user: FirebasePrincipal, city: String, kind: LookingForKind?): List<LookingForPost> {
         if (city.isBlank()) return emptyList()
-        return views(community.openPosts(Cities.India.canonical(city), kind, today()), withResponses = false)
+        val posts = views(community.openPosts(Cities.India.canonical(city), kind, today()), withResponses = false)
+        val replied = community.respondedTo(user.uid, posts.map { it.id })
+        return posts.map { it.copy(responded = it.id in replied) }
     }
 
     /**
@@ -89,7 +91,7 @@ class CommunityService(
         if (!community.respond(postId, ResponseRow(user.uid, request.message.trim(), request.phone.trim(), clock()))) {
             throw ApiException(HttpStatusCode.Conflict, "You've already answered this one")
         }
-        return view(post, withResponses = false)
+        return view(post, withResponses = false).copy(responded = true)
     }
 
     suspend fun close(user: FirebasePrincipal, postId: String): LookingForPost {

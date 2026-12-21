@@ -331,6 +331,8 @@ interface CommunityStore {
     suspend fun respond(postId: String, response: ResponseRow): Boolean
     suspend fun responses(postId: String): List<ResponseRow>
     suspend fun responseCounts(postIds: Collection<String>): Map<String, Int>
+    /** Which of [postIds] [uid] has responded to. */
+    suspend fun respondedTo(uid: String, postIds: Collection<String>): Set<String>
 
     suspend fun addEntry(entry: DirectoryEntry, at: Long)
     suspend fun entries(city: String, kind: DirectoryKind?): List<DirectoryEntry>
