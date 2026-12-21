@@ -557,6 +557,8 @@
   "team_add_placeholder_phone": "Their mobile (optional)",
   "team_add_placeholder_phone_hint": "With it, they get the player as soon as they sign in with this number.",
   "team_add_placeholder_action": "Add {{1}}",
+  "team_add_placeholder_action_empty": "Add",
+  "team_add_placeholder_phone_invalid": "Enter a 10-digit mobile number, or leave it empty.",
   "team_record_against": "Record against",
   "team_record_failed": "Couldn't load that record. Check your connection, then tap the team again.",
   "team_record": "Played {{1}} · won {{2}} · lost {{3}} · tied {{4}}",

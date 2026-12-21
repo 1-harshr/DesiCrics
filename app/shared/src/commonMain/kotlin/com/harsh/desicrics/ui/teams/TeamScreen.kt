@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,10 +79,12 @@ import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.FullScreenLoading
 import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.GhostButton
+import com.harsh.desicrics.designsystem.component.PhoneNumberField
 import com.harsh.desicrics.designsystem.component.PlayerRow
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.theme.DesiTheme
+import com.harsh.desicrics.api.isIndianPhoneNumber
 import com.harsh.desicrics.model.PlayerRole
 import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.SavedTeam
@@ -610,7 +613,22 @@ private fun AddMemberSheet(
 ) {
     val memberIds = state.team?.members.orEmpty().map { it.player.profileId }.toSet() + state.adding
     var name by rememberSaveable { mutableStateOf("") }
+    // Digits only, without the country code, as on the profile.
     var phone by rememberSaveable { mutableStateOf("") }
+    var checked by rememberSaveable { mutableStateOf(false) }
+    val prefix = stringResource(Res.string.common_phone_prefix)
+    val number = if (phone.isEmpty()) "" else prefix + phone
+    val phoneValid = number.isEmpty() || isIndianPhoneNumber(number)
+    // Cleared only once the player is in, so a refused add keeps what was typed for correcting.
+    var placeholdersSeen by rememberSaveable { mutableIntStateOf(state.placeholdersAdded) }
+    LaunchedEffect(state.placeholdersAdded) {
+        if (state.placeholdersAdded != placeholdersSeen) {
+            placeholdersSeen = state.placeholdersAdded
+            name = ""
+            phone = ""
+            checked = false
+        }
+    }
     // Counts who actually joined since the sheet opened, so an add the server refused isn't counted.
     val startCount = rememberSaveable { memberIds.size }
     val added = (memberIds.size - startCount).coerceAtLeast(0)
@@ -656,21 +674,25 @@ private fun AddMemberSheet(
             label = stringResource(Res.string.team_add_placeholder_name),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         )
-        DesiTextField(
+        PhoneNumberField(
             value = phone,
-            onValueChange = { new -> phone = new.filter { it.isDigit() || it == '+' || it == ' ' }.take(16) },
+            onValueChange = { phone = it },
             label = stringResource(Res.string.team_add_placeholder_phone),
-            supportingText = stringResource(Res.string.team_add_placeholder_phone_hint),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+            countryCode = prefix,
+            countryLabel = stringResource(Res.string.common_phone_country),
+            placeholder = stringResource(Res.string.common_phone_placeholder),
+            error = stringResource(Res.string.team_add_placeholder_phone_invalid).takeIf { checked && !phoneValid },
         )
+        Text(stringResource(Res.string.team_add_placeholder_phone_hint), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         PrimaryButton(
-            stringResource(Res.string.team_add_placeholder_action, name.trim()),
+            if (name.isBlank()) stringResource(Res.string.team_add_placeholder_action_empty)
+            else stringResource(Res.string.team_add_placeholder_action, name.trim()),
             onClick = {
-                onPlaceholder(name.trim(), phone)
-                name = ""
-                phone = ""
+                checked = true
+                if (phoneValid) onPlaceholder(name.trim(), number)
             },
-            enabled = name.isNotBlank(),
+            enabled = name.isNotBlank() && !state.addingPlaceholder,
+            loading = state.addingPlaceholder,
             modifier = Modifier.fillMaxWidth(),
         )
         if (state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.teams_action_failed))

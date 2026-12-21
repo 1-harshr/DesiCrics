@@ -3,7 +3,6 @@ package com.harsh.desicrics.ui.teams
 import com.harsh.desicrics.model.TeamInsights
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.api.ApiException
@@ -190,6 +189,13 @@ data class TeamUiState(
     val searchFailed: Boolean = false,
     /** Players added from search whose add is still on its way, so their row shows added straight away. */
     val adding: Set<String> = emptySet(),
+    /** A new player ("Not on the app?") is being added. */
+    val addingPlaceholder: Boolean = false,
+    /**
+     * How many new players have gone in. The add sheet clears its name and number when this goes up, so a
+     * refused add keeps what was typed for correcting.
+     */
+    val placeholdersAdded: Int = 0,
     /** The caller's other teams, to compare records against. */
     val otherTeams: List<TeamSummary> = emptyList(),
     val headToHead: HeadToHead? = null,
@@ -221,10 +227,9 @@ class TeamViewModel(
     private val teamId: String,
     private val repository: TeamRepository,
     private val social: SocialRepository,
-    authRepository: AuthRepository,
+    /** The signed-in user's profile ID. */
+    val myId: String?,
 ) : ViewModel() {
-
-    val myId: String? = authRepository.currentUser?.uid
 
     private val _state = MutableStateFlow(TeamUiState(myId = myId))
     val state: StateFlow<TeamUiState> = _state
@@ -281,13 +286,18 @@ class TeamViewModel(
         queueAdd { repository.addPlayer(teamId, profileId) }.invokeOnCompletion { _state.update { it.copy(adding = it.adding - profileId) } }
     }
 
-    fun addPlaceholder(name: String, phone: String) = queueAdd { repository.addPlaceholder(teamId, name, phone) }
+    fun addPlaceholder(name: String, phone: String) {
+        if (_state.value.addingPlaceholder) return
+        _state.update { it.copy(addingPlaceholder = true, actionFailed = false, actionError = null) }
+        queueAdd(onSuccess = { it.copy(placeholdersAdded = it.placeholdersAdded + 1) }) { repository.addPlaceholder(teamId, name, phone) }
+            .invokeOnCompletion { _state.update { it.copy(addingPlaceholder = false) } }
+    }
 
     /** Like [act], but queued rather than dropped while another add runs, and the search stays as it was. */
-    private fun queueAdd(call: suspend () -> SavedTeam) = viewModelScope.launch {
+    private fun queueAdd(onSuccess: (TeamUiState) -> TeamUiState = { it }, call: suspend () -> SavedTeam) = viewModelScope.launch {
         adds.withLock {
             attempt { call() }.fold(
-                onSuccess = { team -> _state.update { it.copy(team = team, actionFailed = false, actionError = null) } },
+                onSuccess = { team -> _state.update { onSuccess(it.copy(team = team, actionFailed = false, actionError = null)) } },
                 onFailure = { e -> _state.update { it.copy(actionFailed = true, actionError = e.refusal()) } },
             )
         }
