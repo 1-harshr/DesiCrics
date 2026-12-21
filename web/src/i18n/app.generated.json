@@ -1094,7 +1094,7 @@
   "setup_mode_phone_hint": "They get this player and its stats when they sign in with this number.",
   "setup_phone_number": "Their mobile number",
   "setup_mode_guest_hint": "A name only. Their runs and wickets stay on this scorecard. Add several at once with commas: Rohan, Kabir, Arjun.",
-  "error_connection_body": "Check that you're online, then try again. Nothing you've entered is lost.",
+  "error_connection_body": "Check that you're online, then try again.",
   "error_team_title": "This team didn't load",
   "error_player_title": "This player didn't load",
   "error_profile_title": "Your profile didn't load",
