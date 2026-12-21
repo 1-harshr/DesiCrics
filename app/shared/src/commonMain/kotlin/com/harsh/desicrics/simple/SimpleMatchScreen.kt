@@ -2,6 +2,7 @@ package com.harsh.desicrics.simple
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -25,11 +26,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harsh.desicrics.designsystem.component.BrandStatusBar
 import com.harsh.desicrics.designsystem.component.ChoiceChips
@@ -45,6 +48,7 @@ import com.harsh.desicrics.designsystem.component.PadKey
 import com.harsh.desicrics.designsystem.component.PadKeyStyle
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.RunPad
+import com.harsh.desicrics.designsystem.component.SegmentedControl
 import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.designsystem.theme.DesiTheme
@@ -102,8 +106,13 @@ import com.harsh.desicrics.resources.scoring_pick_non_striker
 import com.harsh.desicrics.resources.scoring_pick_striker
 import com.harsh.desicrics.resources.scoring_rule_warning_record
 import com.harsh.desicrics.resources.scoring_rule_warning_title
+import com.harsh.desicrics.resources.scoring_wicket_ball
+import com.harsh.desicrics.resources.scoring_wicket_ball_legal
+import com.harsh.desicrics.resources.scoring_wicket_ball_no_ball
+import com.harsh.desicrics.resources.scoring_wicket_ball_wide
 import com.harsh.desicrics.resources.scoring_wicket_confirm
 import com.harsh.desicrics.resources.scoring_wicket_how
+import com.harsh.desicrics.resources.scoring_wicket_runs
 import com.harsh.desicrics.resources.scoring_wicket_title
 import com.harsh.desicrics.resources.scoring_wicket_who
 import com.harsh.desicrics.resources.simple_batter_figures
@@ -134,6 +143,7 @@ import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.text.ballFor
+import com.harsh.desicrics.ui.text.batterStatusText
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
 import com.harsh.desicrics.ui.text.undoText
@@ -170,7 +180,7 @@ internal fun SimpleMatchScreen(
             onRetire = { viewModel.retire(it, out = false) },
             onRuns = { viewModel.recordRuns(it) },
             onExtra = { viewModel.recordExtra(it, 0) },
-            onWicket = { kind, out -> viewModel.recordWicket(kind, out, fielderId = null) },
+            onWicket = { kind, out, runs, ball -> viewModel.recordWicket(kind, out, fielderId = null, runsCompleted = runs, ball = ball) },
             onUndo = viewModel::undo,
             onDismissError = viewModel::dismissError,
             onRetry = viewModel::retry,
@@ -195,7 +205,8 @@ internal class SimpleMatchActions(
     val onRuns: (Int) -> Unit,
     /** A wide or no-ball with nothing else run. */
     val onExtra: (ExtraType) -> Unit,
-    val onWicket: (DismissalKind, playerOutId: String) -> Unit,
+    /** How they got out and who, the runs completed first (a run out), and [ExtraType.WIDE] or [ExtraType.NO_BALL] when the ball wasn't legal. */
+    val onWicket: (DismissalKind, playerOutId: String, runsCompleted: Int, ball: ExtraType?) -> Unit,
     val onUndo: () -> Unit,
     val onDismissError: () -> Unit,
     val onRetry: () -> Unit,
@@ -214,6 +225,9 @@ private enum class BatterOption { CHANGE, SWAP_ENDS, RETIRE }
 private fun InningsState.mustRetire(rules: MatchRules): Set<String> =
     if (rules.retireAtMode == RuleMode.OFF) emptySet()
     else batters.filter { it.runs >= rules.retireAtRuns && it.retiredAtWickets == null }.map { it.player.id }.toSet()
+
+/** Below this the match screen scrolls as one, pad and all: about a phone held sideways. */
+private val SHORT_SCREEN = 520.dp
 
 /** The ways out Simple mode offers; the rarer ones stay in Full mode. */
 private val SimpleDismissals = listOf(
@@ -268,8 +282,12 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         ui.bowlerId == null -> Pick.BOWLER
         else -> null
     }
+    // Everyone's in. The gap last opened is forgotten then, so the same gap coming back (an undo, then the ball
+    // scored again) opens its picker again (#187).
+    val allIn = ui.strikerId != null && (ui.nonStrikerId != null || ui.battingAlone) && ui.bowlerId != null
     var autoOpened by remember { mutableStateOf<Pair<Pick, Int>?>(null) }
-    LaunchedEffect(needed, ui.nextSeq, picking == null) {
+    LaunchedEffect(allIn, needed, ui.nextSeq, picking == null) {
+        if (allIn) autoOpened = null
         val gap = needed?.let { it to ui.nextSeq } ?: return@LaunchedEffect
         if (picking == null && autoOpened != gap) {
             autoOpened = gap
@@ -281,40 +299,48 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
     var undoSeq by remember { mutableStateOf<Int?>(null) }
     val askUndo = { undoSeq = ui.nextSeq }
 
-    Header(state, actions.onBack)
-    Column(
-        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(DesiTheme.space.screen),
-        verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
-    ) {
-        if (!state.isComplete) {
-            Crease(
-                ui,
-                innings,
-                state.match.rules,
-                onPick = { pick -> picking = pick.takeIf { ui.canEdit } },
-                onOpen = { pick ->
-                    when (pick) {
-                        Pick.STRIKER, Pick.NON_STRIKER -> batterOptions = pick
-                        else -> picking = Pick.REPLACE_BOWLER
-                    }
-                },
-                canOpen = { pick -> if (pick == Pick.BOWLER) ui.canEdit else optionsFor(pick).isNotEmpty() },
-            )
+    // A short screen (a phone on its side) can't fit the header and the pad with room between, so the whole
+    // screen scrolls as one there and every key can be reached (#189). Otherwise the pad stays put at the bottom.
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val short = maxHeight < SHORT_SCREEN
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
+            Header(state, actions.onBack)
+            Column(
+                Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll)).padding(DesiTheme.space.screen),
+                verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3),
+            ) {
+                if (!state.isComplete) {
+                    Crease(
+                        ui,
+                        innings,
+                        state.match.rules,
+                        onPick = { pick -> picking = pick.takeIf { ui.canEdit } },
+                        onOpen = { pick ->
+                            when (pick) {
+                                Pick.STRIKER, Pick.NON_STRIKER -> batterOptions = pick
+                                else -> picking = Pick.REPLACE_BOWLER
+                            }
+                        },
+                        canOpen = { pick -> if (pick == Pick.BOWLER) ui.canEdit else optionsFor(pick).isNotEmpty() },
+                    )
+                }
+                if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+                if (state.isComplete) {
+                    state.innings.forEach { InningsSummary(it) }
+                    PrimaryButton(stringResource(Res.string.simple_done), onClick = actions.onBack, modifier = Modifier.fillMaxWidth())
+                    TonalButton(stringResource(Res.string.share_result_action), onClick = actions.onShare, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Share)
+                }
+                if (state.isComplete && ui.canUndo) {
+                    GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
+                }
+                // The pad (and its error line) is gone once it's over, so a refused undo says why here.
+                if (state.isComplete) ui.error?.let { ScoringErrorLine(it, actions.onDismissError) }
+            }
+            if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
         }
-        if (ui.saving) Text(stringResource(Res.string.score_saving), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
-        if (!ui.isScorer && !state.isComplete) Text(stringResource(Res.string.match_not_your_match), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
-        if (state.isComplete) {
-            state.innings.forEach { InningsSummary(it) }
-            PrimaryButton(stringResource(Res.string.simple_done), onClick = actions.onBack, modifier = Modifier.fillMaxWidth())
-            TonalButton(stringResource(Res.string.share_result_action), onClick = actions.onShare, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Share)
-        }
-        if (state.isComplete && ui.canUndo) {
-            GhostButton(stringResource(Res.string.match_undo_last_ball), onClick = askUndo, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.History)
-        }
-        // The pad (and its error line) is gone once it's over, so a refused undo says why here.
-        if (state.isComplete) ui.error?.let { ScoringErrorLine(it, actions.onDismissError) }
     }
-    if (scoring) Pad(ui, actions, onOut = { wicket = true }, onUndo = askUndo)
 
     picking?.let { pick ->
         val players = when (pick) {
@@ -373,8 +399,8 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         } else {
             // Ways out an enforced rule rules out (a free hit) aren't offered.
             val dismissals = SimpleDismissals.filter { state.dismissalRuleBreak(it)?.mode != RuleMode.ENFORCE }
-            WicketSheet(striker, batting.firstOrNull { it.id == ui.nonStrikerId }, dismissals, onOut = { kind, out ->
-                actions.onWicket(kind, out.id)
+            WicketSheet(striker, batting.firstOrNull { it.id == ui.nonStrikerId }, dismissals, onOut = { kind, out, runs, ball ->
+                actions.onWicket(kind, out.id, runs, ball)
                 wicket = false
             }, onDismiss = { wicket = false })
         }
@@ -614,11 +640,11 @@ private fun InningsSummary(innings: InningsState) {
             color = DesiTheme.colors.muted,
         )
         if (batters.isEmpty() && bowlers.isEmpty()) return@Column
-        val batting = stringResource(Res.string.simple_batting)
         val bowling = stringResource(Res.string.simple_bowling)
         ListCard {
+            // How each one's innings ended, as on the scorecard, so a batter who was out doesn't read as still in (#190).
             batters.forEachIndexed { index, card ->
-                SummaryRow(card.player.name, batting, stringResource(Res.string.simple_batter_figures, card.runs, card.balls), divider = index > 0)
+                SummaryRow(card.player.name, batterStatusText(card), stringResource(Res.string.simple_batter_figures, card.runs, card.balls), divider = index > 0)
             }
             bowlers.forEachIndexed { index, card ->
                 SummaryRow(card.player.name, bowling, stringResource(Res.string.simple_bowler_figures, card.wickets, card.runs, card.oversText), divider = index > 0 || batters.isNotEmpty())
@@ -648,25 +674,55 @@ private fun OptionsSheet(title: String, options: List<BatterOption>, onPick: (Ba
     }
 }
 
-/** How they were out, and for a run out, which batter. Runs and fielders are left to Full mode. */
+/**
+ * What kind of ball it was, how they were out, and for a run out, which batter and the runs completed first (#85).
+ * Off a wide those runs are wides; otherwise they're the batter's. Fielders, byes and leg byes are left to Full mode.
+ */
 @Composable
-private fun WicketSheet(striker: Player, nonStriker: Player?, dismissals: List<DismissalKind>, onOut: (DismissalKind, Player) -> Unit, onDismiss: () -> Unit) {
-    var kind by remember { mutableStateOf<DismissalKind?>(null) }
-    var out by remember { mutableStateOf(striker) }
+private fun WicketSheet(striker: Player, nonStriker: Player?, dismissals: List<DismissalKind>, onOut: (DismissalKind, Player, runs: Int, ball: ExtraType?) -> Unit, onDismiss: () -> Unit) {
+    // Saveable, so the choices so far survive turning the phone. Players are kept by ID.
+    var ball by rememberSaveable { mutableStateOf<ExtraType?>(null) }
+    var kind by rememberSaveable { mutableStateOf<DismissalKind?>(null) }
+    var outId by rememberSaveable { mutableStateOf(striker.id) }
+    var runs by rememberSaveable { mutableStateOf(0) }
+    val out = if (outId == nonStriker?.id) nonStriker else striker
     DesiSheet(stringResource(Res.string.scoring_wicket_title), onDismiss) {
+        Text(stringResource(Res.string.scoring_wicket_ball), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.ink)
+        SegmentedControl(
+            listOf(null, ExtraType.WIDE, ExtraType.NO_BALL),
+            selected = ball,
+            label = {
+                stringResource(
+                    when (it) {
+                        ExtraType.WIDE -> Res.string.scoring_wicket_ball_wide
+                        ExtraType.NO_BALL -> Res.string.scoring_wicket_ball_no_ball
+                        else -> Res.string.scoring_wicket_ball_legal
+                    },
+                )
+            },
+            onSelect = { picked ->
+                ball = picked
+                // Stumped off a no-ball can't happen, so a way out the new ball rules out is cleared.
+                if (kind?.possibleOn(picked) == false) kind = null
+            },
+        )
         Text(stringResource(Res.string.scoring_wicket_how), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.ink)
-        ChoiceChips(dismissals, kind, label = { stringResource(it.label) }, onSelect = { picked ->
+        ChoiceChips(dismissals.filter { it.possibleOn(ball) }, kind, label = { stringResource(it.label) }, onSelect = { picked ->
             kind = picked
-            if (picked.strikerOnly) out = striker
+            if (picked.strikerOnly) outId = striker.id
         })
         val chosen = kind
         if (chosen != null && !chosen.strikerOnly && nonStriker != null) {
             Text(stringResource(Res.string.scoring_wicket_who), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.ink)
-            ChoiceChips(listOf(striker, nonStriker), out, label = { it.name }, onSelect = { out = it })
+            ChoiceChips(listOf(striker, nonStriker), out, label = { it.name }, onSelect = { outId = it.id })
+        }
+        if (chosen?.allowsRuns == true) {
+            Text(stringResource(Res.string.scoring_wicket_runs), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.ink)
+            ChoiceChips(listOf(0, 1, 2, 3), runs, label = { "$it" }, onSelect = { runs = it })
         }
         PrimaryButton(
             stringResource(Res.string.scoring_wicket_confirm),
-            onClick = { chosen?.let { onOut(it, out) } },
+            onClick = { chosen?.let { onOut(it, if (it.strikerOnly) striker else out, if (it.allowsRuns) runs else 0, ball) } },
             enabled = chosen != null,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -690,7 +746,7 @@ internal fun simplePreviewUi(runs: List<Int> = listOf(1, 4, 0, 6, 1)): MatchUiSt
     )
 }
 
-internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
+internal val SimplePreviewActions = SimpleMatchActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _, _, _ -> }, {}, {}, {}, {}, {}, {})
 
 @Preview
 @Composable

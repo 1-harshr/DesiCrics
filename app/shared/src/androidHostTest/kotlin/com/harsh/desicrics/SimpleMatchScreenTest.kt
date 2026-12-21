@@ -1,5 +1,11 @@
 package com.harsh.desicrics
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
@@ -17,7 +23,10 @@ import com.harsh.desicrics.simple.SimplePreviewActions
 import com.harsh.desicrics.simple.simplePreviewUi
 import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.Selection
+import com.harsh.desicrics.model.DismissalKind
+import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.MatchRules
+import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.model.RuleMode
 import com.harsh.desicrics.scoring.ScoringEngine
 import org.junit.After
@@ -63,9 +72,10 @@ class SimpleMatchScreenTest {
     private var backs = 0
     private val replaced = mutableListOf<String>()
     private val retired = mutableListOf<String>()
+    private val wickets = mutableListOf<List<Any?>>()
     private val actions = SimpleMatchActions(
         onBack = { backs++ }, onStriker = {}, onNonStriker = {}, onBowler = {}, onReplaceBowler = { replaced += it }, onSwapEnds = { swaps++ }, onRetire = { retired += it },
-        onRuns = {}, onExtra = {}, onWicket = { _, _ -> }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {}, onShare = { shares++ },
+        onRuns = {}, onExtra = {}, onWicket = { kind, out, runs, ball -> wickets += listOf(kind, out, runs, ball) }, onUndo = { undos++ }, onDismissError = {}, onRetry = {}, onRecordPending = {}, onDropPending = {}, onShare = { shares++ },
     )
 
     /** Undo names the ball and asks before taking it back (#88). */
@@ -147,6 +157,77 @@ class SimpleMatchScreenTest {
         compose.onNodeWithText("Rohan").performClick()
         compose.onNodeWithText("Retired not out").performClick()
         assertEquals(listOf("a0"), retired)
+    }
+
+    /** A stumping off a wide is a wide, not a legal ball (#85). */
+    @Test
+    fun aStumpingOffAWideIsRecordedAsAWide() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Wide").performClick()
+        compose.onNodeWithText("Stumped").performClick()
+        compose.onNodeWithText("Out").performClick()
+        // Aarav is on strike after Rohan's single off the fifth ball.
+        assertEquals(listOf(listOf<Any?>(DismissalKind.STUMPED, "a1", 0, ExtraType.WIDE)), wickets)
+    }
+
+    /** The single they completed before the run out counts (#85). */
+    @Test
+    fun runsCompletedBeforeARunOutCount() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        compose.onNodeWithText("Runs completed before the wicket").assertExists()
+        // The chip in the sheet, not the run pad's key behind it.
+        compose.onAllNodes(hasText("1") and hasClickAction()).onLast().performClick()
+        compose.onNodeWithText("Out").performClick()
+        assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, "a1", 1, null)), wickets)
+    }
+
+    /** After an undo, the same gap scored again opens its picker again, as it did the first time (#187). */
+    @Test
+    fun thePickerOpensAgainAfterAnUndoAndRescore() {
+        val overDone = simplePreviewUi(listOf(1, 1, 1, 1, 1, 1))
+        // The next bowler picked, then that pick and the last ball undone: everyone's in again.
+        val undone = simplePreviewUi(listOf(1, 1, 1, 1, 1))
+        var ui by mutableStateOf(overDone)
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(ui, actions) } }
+        compose.onNodeWithText("Who's bowling?").assertExists()
+        compose.onNodeWithText("Esha").performClick()
+        compose.onNodeWithText("Who's bowling?").assertDoesNotExist()
+        ui = undone
+        compose.waitForIdle()
+        // The sixth ball scored again.
+        ui = overDone
+        compose.onNodeWithText("Who's bowling?").assertExists()
+    }
+
+    /** On a phone held sideways the screen scrolls, so OUT and Undo can still be reached (#189). */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xxhdpi")
+    fun everyKeyCanBeReachedInLandscape() {
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("Undo").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("OUT").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("How out?").assertExists()
+    }
+
+    /** A batter who was out reads as out in the summary, not as still batting (#190). */
+    @Test
+    fun theSummarySaysHowEachBatterGotOut() {
+        val ui = simplePreviewUi(listOf(6, 0, 0, 0, 0, 0))
+        val match = ui.match!!.copy(oversPerInnings = 1)
+        val chase = ui.deliveries.first().copy(innings = 2, strikerId = "b0", nonStrikerId = "b1", bowlerId = "a2")
+        val deliveries = ui.deliveries + listOf(
+            chase.copy(seq = 6, runsOffBat = 4),
+            chase.copy(seq = 7, runsOffBat = 0, wicket = Wicket(DismissalKind.BOWLED, "b0")),
+            chase.copy(seq = 8, strikerId = "b2", runsOffBat = 4),
+        )
+        val done = ui.copy(match = match, deliveries = deliveries, state = ScoringEngine.compute(match, deliveries, emptyList()))
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(done, actions) } }
+        compose.onNodeWithText("b Kabir").assertExists()
+        compose.onAllNodesWithText("not out").assertCountEquals(3)
+        compose.onAllNodesWithText("Batting").assertCountEquals(0)
     }
 
     /** A 6-run first innings, then a one-over chase won with two fours. */

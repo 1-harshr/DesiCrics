@@ -35,8 +35,7 @@ import com.harsh.desicrics.stats.MvpPoints
 import com.harsh.desicrics.ui.stats.mvpText
 import com.harsh.desicrics.ui.share.battingShareKey
 import com.harsh.desicrics.ui.share.bowlingShareKey
-import com.harsh.desicrics.scoring.Retirement
-import com.harsh.desicrics.ui.text.dismissalText
+import com.harsh.desicrics.ui.text.batterStatusText
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.util.format2
 import org.jetbrains.compose.resources.stringResource
@@ -80,12 +79,7 @@ internal fun InningsScorecard(innings: InningsState, modifier: Modifier = Modifi
             StatRow(
                 listOf(card.player.name, "${card.runs}", "${card.balls}", "${card.fours}", "${card.sixes}", card.strikeRate.format2()),
                 onClick = onShare?.takeIf { card.balls > 0 || card.runs > 0 }?.let { { it(battingShareKey(innings.number, card.player.id)) } },
-                subtitle = when (card.retired) {
-                    Retirement.HURT -> stringResource(Res.string.scorecard_retired_hurt)
-                    Retirement.NOT_OUT -> stringResource(Res.string.scorecard_retired_not_out)
-                    Retirement.OUT -> stringResource(Res.string.scorecard_retired_out)
-                    null -> dismissalText(card.dismissal)
-                },
+                subtitle = batterStatusText(card),
             )
         }
         val extras = innings.extras
