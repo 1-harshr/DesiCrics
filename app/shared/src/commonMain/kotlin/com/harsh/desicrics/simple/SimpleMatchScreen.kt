@@ -269,8 +269,12 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         ui.bowlerId == null -> Pick.BOWLER
         else -> null
     }
+    // Everyone's in. The gap last opened is forgotten then, so the same gap coming back (an undo, then the ball
+    // scored again) opens its picker again (#187).
+    val allIn = ui.strikerId != null && (ui.nonStrikerId != null || ui.battingAlone) && ui.bowlerId != null
     var autoOpened by remember { mutableStateOf<Pair<Pick, Int>?>(null) }
-    LaunchedEffect(needed, ui.nextSeq, picking == null) {
+    LaunchedEffect(allIn, needed, ui.nextSeq, picking == null) {
+        if (allIn) autoOpened = null
         val gap = needed?.let { it to ui.nextSeq } ?: return@LaunchedEffect
         if (picking == null && autoOpened != gap) {
             autoOpened = gap

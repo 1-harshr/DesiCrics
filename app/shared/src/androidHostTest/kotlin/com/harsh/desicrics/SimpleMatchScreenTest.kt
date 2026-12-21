@@ -1,5 +1,8 @@
 package com.harsh.desicrics
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
@@ -149,6 +152,24 @@ class SimpleMatchScreenTest {
         compose.onNodeWithText("Rohan").performClick()
         compose.onNodeWithText("Retired not out").performClick()
         assertEquals(listOf("a0"), retired)
+    }
+
+    /** After an undo, the same gap scored again opens its picker again, as it did the first time (#187). */
+    @Test
+    fun thePickerOpensAgainAfterAnUndoAndRescore() {
+        val overDone = simplePreviewUi(listOf(1, 1, 1, 1, 1, 1))
+        // The next bowler picked, then that pick and the last ball undone: everyone's in again.
+        val undone = simplePreviewUi(listOf(1, 1, 1, 1, 1))
+        var ui by mutableStateOf(overDone)
+        compose.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(ui, actions) } }
+        compose.onNodeWithText("Who's bowling?").assertExists()
+        compose.onNodeWithText("Esha").performClick()
+        compose.onNodeWithText("Who's bowling?").assertDoesNotExist()
+        ui = undone
+        compose.waitForIdle()
+        // The sixth ball scored again.
+        ui = overDone
+        compose.onNodeWithText("Who's bowling?").assertExists()
     }
 
     /** A batter who was out reads as out in the summary, not as still batting (#190). */
