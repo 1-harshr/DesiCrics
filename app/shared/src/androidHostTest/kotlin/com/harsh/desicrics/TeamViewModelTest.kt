@@ -113,4 +113,27 @@ class TeamViewModelTest {
         assertEquals(false, added.actionFailed)
         assertTrue(added.team!!.members.any { it.player.name == "Kedar" })
     }
+
+    @Test
+    fun aSecondPlayerOfTheSameNameIsAskedAboutFirst() = runTest {
+        val adds = CopyOnWriteArrayList<AddMemberRequest>()
+        val vm = viewModel(listOf(member("asha", "Asha", TeamRole.ADMIN), member("p1", "Rahul", placeholder = true)), adds)
+        vm.awaitState { it.team != null && it.following != null }
+
+        // Without a number, the name already in the team is held back for the admin to confirm.
+        vm.addPlaceholder(" rahul ", "")
+        assertEquals("rahul", vm.state.value.sameName)
+        assertTrue(adds.isEmpty())
+
+        // With a number they can be told apart, so it goes straight in.
+        vm.addPlaceholder("Rahul", "+919876543210")
+        vm.awaitState { !it.addingPlaceholder && it.placeholdersAdded == 1 }
+
+        // Confirmed: a second Rahul.
+        vm.addPlaceholder("Rahul", "", sameNameOk = true)
+        val added = vm.awaitState { !it.addingPlaceholder && it.placeholdersAdded == 2 }
+        assertEquals(listOf(false, true), adds.map { it.sameNameOk })
+        assertEquals(null, added.sameName)
+        assertEquals(3, added.team!!.members.count { it.player.name == "Rahul" })
+    }
 }

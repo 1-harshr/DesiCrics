@@ -196,6 +196,11 @@ data class TeamUiState(
      * refused add keeps what was typed for correcting.
      */
     val placeholdersAdded: Int = 0,
+    /**
+     * The new player's name, without a number, matches someone already in the team. Nothing was sent; the
+     * sheet asks whether it's a second player of that name.
+     */
+    val sameName: String? = null,
     /** The caller's other teams, to compare records against. */
     val otherTeams: List<TeamSummary> = emptyList(),
     val headToHead: HeadToHead? = null,
@@ -286,10 +291,22 @@ class TeamViewModel(
         queueAdd { repository.addPlayer(teamId, profileId) }.invokeOnCompletion { _state.update { it.copy(adding = it.adding - profileId) } }
     }
 
-    fun addPlaceholder(name: String, phone: String) {
-        if (_state.value.addingPlaceholder) return
-        _state.update { it.copy(addingPlaceholder = true, actionFailed = false, actionError = null) }
-        queueAdd(onSuccess = { it.copy(placeholdersAdded = it.placeholdersAdded + 1) }) { repository.addPlaceholder(teamId, name, phone) }
+    /**
+     * Adds someone who isn't on the app. Without a number, a name already in the team is likely the same
+     * person, so it's held back for the admin to confirm ([TeamUiState.sameName]) and sent again with
+     * [sameNameOk] if it's someone else.
+     */
+    fun addPlaceholder(name: String, phone: String, sameNameOk: Boolean = false) {
+        val s = _state.value
+        if (s.addingPlaceholder) return
+        val trimmed = name.trim()
+        val taken = s.team?.members.orEmpty().any { it.player.name.trim().equals(trimmed, ignoreCase = true) }
+        if (!sameNameOk && phone.isBlank() && taken) {
+            _state.update { it.copy(sameName = trimmed, actionFailed = false, actionError = null) }
+            return
+        }
+        _state.update { it.copy(addingPlaceholder = true, sameName = null, actionFailed = false, actionError = null) }
+        queueAdd(onSuccess = { it.copy(placeholdersAdded = it.placeholdersAdded + 1) }) { repository.addPlaceholder(teamId, name, phone, sameNameOk) }
             .invokeOnCompletion { _state.update { it.copy(addingPlaceholder = false) } }
     }
 

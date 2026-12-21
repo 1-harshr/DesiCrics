@@ -608,7 +608,7 @@ private fun AddMemberSheet(
     state: TeamUiState,
     onSearch: (String) -> Unit,
     onPick: (PlayerSummary) -> Unit,
-    onPlaceholder: (name: String, phone: String) -> Unit,
+    onPlaceholder: (name: String, phone: String, sameNameOk: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val memberIds = state.team?.members.orEmpty().map { it.player.profileId }.toSet() + state.adding
@@ -684,12 +684,20 @@ private fun AddMemberSheet(
             error = stringResource(Res.string.team_add_placeholder_phone_invalid).takeIf { checked && !phoneValid },
         )
         Text(stringResource(Res.string.team_add_placeholder_phone_hint), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+        // Two players can share a name; asked once, then "Add anyway" sends it.
+        val sameName = state.sameName?.takeIf { it.equals(name.trim(), ignoreCase = true) && phone.isEmpty() }
+        if (sameName != null) {
+            ErrorBanner(stringResource(Res.string.team_add_same_name, sameName), icon = DesiIcons.Info, warning = true)
+        }
         PrimaryButton(
-            if (name.isBlank()) stringResource(Res.string.team_add_placeholder_action_empty)
-            else stringResource(Res.string.team_add_placeholder_action, name.trim()),
+            when {
+                name.isBlank() -> stringResource(Res.string.team_add_placeholder_action_empty)
+                sameName != null -> stringResource(Res.string.team_add_same_name_action)
+                else -> stringResource(Res.string.team_add_placeholder_action, name.trim())
+            },
             onClick = {
                 checked = true
-                if (phoneValid) onPlaceholder(name.trim(), number)
+                if (phoneValid) onPlaceholder(name.trim(), number, sameName != null)
             },
             enabled = name.isNotBlank() && !state.addingPlaceholder,
             loading = state.addingPlaceholder,
