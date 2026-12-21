@@ -12,13 +12,17 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    /** The path of a link the app was opened with, e.g. "/join/AB3XY9", until the app has handled it. */
+    /**
+     * The path of a link the app was opened with, e.g. "/join/AB3XY9", until the app has handled it. Kept in
+     * the saved state, so a link opened while signed out outlasts a rotation or the app being killed while
+     * the person signs in (#220).
+     */
     private val link = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) link.value = intent.linkPath()
+        link.value = if (savedInstanceState == null) intent.linkPath() else savedInstanceState.getString(KEY_LINK)
 
         setContent {
             App(link = link.value, onLinkHandled = { link.value = null })
@@ -30,6 +34,11 @@ class MainActivity : ComponentActivity() {
         intent.linkPath()?.let { link.value = it }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_LINK, link.value)
+    }
+
     /** The widget catches up with whatever was just scored or followed here. */
     override fun onStop() {
         super.onStop()
@@ -39,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private fun Intent.linkPath(): String? = linkPath(this)
 
     companion object {
+        private const val KEY_LINK = "pending_link"
+
         /**
          * The path to open for [intent]: a shared link's, or for a push Android showed while the app was in the
          * background, its match, team or tournament, which Firebase passes as extras on the launcher intent (#217).
