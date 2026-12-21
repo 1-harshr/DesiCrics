@@ -55,6 +55,7 @@ import com.harsh.desicrics.designsystem.component.BrandStatusBar
 import com.harsh.desicrics.designsystem.component.DesiCard
 import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.ErrorBanner
+import com.harsh.desicrics.designsystem.component.ErrorState
 import com.harsh.desicrics.designsystem.component.FullScreenLoading
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.IconTile
@@ -97,11 +98,19 @@ import org.koin.compose.viewmodel.koinViewModel
  * First run after sign-up, one question per screen: the profile over three steps (saved on leaving the
  * third), then a photo, claiming past matches, a team, people to follow and notifications, each of
  * which can be skipped. [joinCode] comes from a team link the app was opened with; [onJoinedFromLink]
- * clears that link once it's used here. The view models are keyed to the account, so signing out and
- * up again as someone else starts afresh.
+ * clears that link once it's used here. [profileSaved] says the profile already exists, as when onboarding
+ * resumes after the app was closed. The view models are keyed to the account, so signing out and up again
+ * as someone else starts afresh.
  */
 @Composable
-fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Unit, onSignOut: () -> Unit, onFinished: () -> Unit) {
+fun OnboardingScreen(
+    uid: String,
+    joinCode: String?,
+    onJoinedFromLink: () -> Unit,
+    onSignOut: () -> Unit,
+    onFinished: () -> Unit,
+    profileSaved: Boolean = false,
+) {
     val account = koinInject<AuthRepository>().currentUser?.let { it.email ?: it.phone }
     val profile = koinViewModel<EditProfileViewModel>(key = "onboarding-profile-$uid")
     val viewModel = koinViewModel<OnboardingViewModel>(key = "onboarding-$uid")
@@ -125,8 +134,8 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
     }
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
     // Back past the profile after the app was recreated: the suggestions to follow need loading again.
-    LaunchedEffect(form.loading, state.step) {
-        if (!form.loading && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
+    LaunchedEffect(form.loading, form.loadFailed, state.step) {
+        if (!form.loading && !form.loadFailed && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
     }
 
     // The profile is saved: on to the optional steps, even if the app was recreated while it saved.
@@ -143,6 +152,7 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
         state = state,
         joinCode = joinCode,
         account = account,
+        profileSaved = profileSaved,
         actions = OnboardingActions(
             onUpdate = profile::update,
             onContinue = {
@@ -169,6 +179,7 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
             onWithdrawRequest = viewModel::withdrawJoinRequest,
             onToggleFollow = viewModel::toggleFollow,
             onSignOut = onSignOut,
+            onRetry = profile::retry,
         ),
     )
 }
@@ -188,6 +199,7 @@ class OnboardingActions(
     val onWithdrawRequest: (teamId: String) -> Unit = {},
     val onToggleFollow: (Suggestion) -> Unit = {},
     val onSignOut: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 /** Onboarding without its view models, so previews and tests can render any step. */
@@ -198,10 +210,25 @@ fun OnboardingContent(
     actions: OnboardingActions,
     joinCode: String? = null,
     account: String? = null,
+    profileSaved: Boolean = false,
 ) {
     val colors = DesiTheme.colors
     if (form.loading) {
         FullScreenLoading(Modifier.background(colors.bg))
+        return
+    }
+    if (form.loadFailed && profileSaved) {
+        // Resumed without a connection: the form holds a new user's blanks, not the saved name, city and
+        // role, and the steps after it would use them (#213). Load it again first, as Edit profile does.
+        Column(Modifier.fillMaxSize().background(colors.bg)) {
+            BrandStatusBar()
+            ErrorState(
+                stringResource(Res.string.error_profile_title),
+                stringResource(Res.string.error_connection_body),
+                Modifier.padding(DesiTheme.space.screen),
+                onRetry = actions.onRetry,
+            )
+        }
         return
     }
     val steps = state.steps
