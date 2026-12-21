@@ -56,8 +56,12 @@ fun BallChip(ball: Ball, modifier: Modifier = Modifier) {
             .border(DesiTheme.shapes.borderControl, outline, DesiTheme.shapes.pill),
         contentAlignment = Alignment.Center,
     ) {
-        // Two-letter extras ("Wd", "Nb") need a smaller size to fit the 32dp circle.
-        val size = if (ball.label.length > 1) 12.sp else 15.sp
+        // Longer labels ("wd", "2wd", a wicket off a wide "2wdW") need a smaller size to fit the 32dp circle.
+        val size = when {
+            ball.label.length > 3 -> 10.sp
+            ball.label.length > 1 -> 12.sp
+            else -> 15.sp
+        }
         Text(ball.label, style = DesiTheme.type.scoreMd.copy(fontSize = size, lineHeight = 16.sp), color = text, maxLines = 1)
     }
 }

@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -152,7 +151,7 @@ internal fun OptionsSheet(title: String, options: List<SheetOption>, onDismiss: 
  */
 @Composable
 internal fun ExtraRunsSheet(type: ExtraType, penalty: Int, onPick: (runs: Int, byes: Boolean) -> Unit, onDismiss: () -> Unit) {
-    var byes by remember { mutableStateOf(false) }
+    var byes by rememberSaveable { mutableStateOf(false) }
     val (title, hint, options) = when (type) {
         ExtraType.WIDE -> Triple(
             Res.string.scoring_wide_title,

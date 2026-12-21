@@ -66,7 +66,7 @@ Status: ✅ done · 🟡 partial · ⬜ to do. Status refers to `main`.
 - ✅ Wagon wheel (8 fielding zones): optional per match; a tap per scoring shot, shown per innings and per batter on the scorecard
 - ✅ Haptics per event type (wicket, boundary, other)
 - ✅ Scorer handover to another device with a one-time 6-digit code (10 minutes)
-- ✅ Powerplay configuration (overs per innings, shown on the scoreboard)
+- ✅ Powerplay configuration (overs per innings, shown on the scoreboard; a short innings gets at most 30% of its balls, as the ICC scales it, so Standard rules give a 5-over match 1.3 overs)
 
 **Exit:** a 20-over match scored on one phone ends with totals that match a paper scorebook. Automated by `ScorebookReconciliationTest`: 50 seeded 20-over matches, each checked against the scorebook cross-checks (batting + extras, bowling + byes + leg byes + penalties, balls, wickets).
 

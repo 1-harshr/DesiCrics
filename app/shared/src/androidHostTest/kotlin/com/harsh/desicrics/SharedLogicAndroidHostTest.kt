@@ -139,6 +139,26 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
+    fun undoingTheFirstBallKeepsTheBattersItWasBowledTo() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val first = Delivery(0, 1, "a0", "a1", "b0")
+        val start = ScoringEngine.compute(match, emptyList()).current
+        assertEquals(Selection("a0", "a1", "b0"), Selection().stillValid(start, ballAdded = false, undone = first))
+        // After a wicket, undoing the new batter's first ball keeps the new batter.
+        val out = Delivery(0, 1, "a0", "a1", "b0", wicket = Wicket(DismissalKind.BOWLED, "a0"))
+        val newBatter = Delivery(1, 1, "a2", "a1", "b0")
+        val afterWicket = ScoringEngine.compute(match, listOf(out)).current
+        val kept = Selection().stillValid(afterWicket, ballAdded = false, undone = newBatter)
+        assertEquals("a2", kept.strikerId)
+        assertNull(kept.nonStrikerId)
+        // A batter the scorecard already has at the crease isn't picked again.
+        val inPlay = ScoringEngine.compute(match, listOf(first)).current
+        assertEquals(Selection(), Selection().stillValid(inPlay, ballAdded = false, undone = Delivery(1, 1, "a0", "a1", "b0")))
+    }
+
+    @Test
     fun aFinishedOverClearsFromTheStripOnceTheNextBowlerIsPicked() {
         val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
         val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })

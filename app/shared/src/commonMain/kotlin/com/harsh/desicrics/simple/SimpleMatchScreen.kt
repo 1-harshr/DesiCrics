@@ -134,9 +134,9 @@ import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.system.rememberShareText
 import com.harsh.desicrics.ui.text.ballFor
-import com.harsh.desicrics.ui.text.commentaryText
 import com.harsh.desicrics.ui.text.label
 import com.harsh.desicrics.ui.text.resultText
+import com.harsh.desicrics.ui.text.undoText
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -380,11 +380,10 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
         }
     }
     if (undoSeq == ui.nextSeq && ui.canUndo) {
-        val ball = state.innings.flatMap { it.overs }.flatMap { it.balls }.lastOrNull { it.delivery.seq == ui.nextSeq - 1 }
         AlertDialog(
             onDismissRequest = { undoSeq = null },
             title = { Text(stringResource(Res.string.scoring_key_undo)) },
-            text = { Text(ball?.let { stringResource(Res.string.common_joined, it.ballNumber, commentaryText(it)) } ?: stringResource(Res.string.undo_event)) },
+            text = { Text(undoText(state, ui.events, ui.nextSeq)) },
             confirmButton = {
                 TextButton(onClick = {
                     undoSeq = null

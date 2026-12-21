@@ -106,12 +106,30 @@ export function useMatchText() {
       }
     };
 
-    /** How a ball looks in an over strip: "4", "W", "1W" (a run out after a run), "2wd", "nb", "1lb", "•". */
-    const ballFor = (d: Delivery): { kind: BallKind; text: string } => {
+    /** "wd", "3wd", "nb", "2nb", "1lb". */
+    const extraLabel = (d: Delivery, extra: NonNullable<Delivery["extra"]>): string => {
       const bat = d.runsOffBat ?? 0;
       const extraRuns = d.extraRuns ?? 0;
+      const [key, runs]: [StringKey, number] = {
+        WIDE: ["scoring_ball_wide", extraRuns],
+        NO_BALL: ["scoring_ball_no_ball", bat + extraRuns],
+        BYE: ["scoring_ball_bye", extraRuns],
+        LEG_BYE: ["scoring_ball_leg_bye", extraRuns],
+      }[extra] as [StringKey, number];
+      const short = s(key);
+      const plain = (extra === "WIDE" || extra === "NO_BALL") && runs <= (d.extraPenalty ?? 1);
+      return plain ? short : s("scoring_ball_extra_with_runs", runs, short);
+    };
+
+    /**
+     * How a ball looks in an over strip: "4", "W", "1W" (a run out after a run), "2wd", "nb", "1lb", "•". A wicket
+     * off an extra keeps the extra: "wdW", "2wdW".
+     */
+    const ballFor = (d: Delivery): { kind: BallKind; text: string } => {
+      const bat = d.runsOffBat ?? 0;
       if (d.wicket) {
         const runsRun = runsRunOn(d);
+        if (d.extra) return { kind: "Wicket", text: s("scoring_ball_extra_wicket", extraLabel(d, d.extra)) };
         return { kind: "Wicket", text: runsRun > 0 ? s("scoring_ball_wicket_with_runs", runsRun) : s("scoring_ball_wicket") };
       }
       if (!d.extra) {
@@ -120,23 +138,33 @@ export function useMatchText() {
         if (bat === 6) return { kind: "Six", text: "6" };
         return { kind: "Runs", text: String(bat) };
       }
-      const [key, runs]: [StringKey, number] = {
-        WIDE: ["scoring_ball_wide", extraRuns],
-        NO_BALL: ["scoring_ball_no_ball", bat + extraRuns],
-        BYE: ["scoring_ball_bye", extraRuns],
-        LEG_BYE: ["scoring_ball_leg_bye", extraRuns],
-      }[d.extra] as [StringKey, number];
-      const short = s(key);
-      const plain = (d.extra === "WIDE" || d.extra === "NO_BALL") && runs <= (d.extraPenalty ?? 1);
-      return { kind: "Extra", text: plain ? short : s("scoring_ball_extra_with_runs", runs, short) };
+      return { kind: "Extra", text: extraLabel(d, d.extra) };
     };
 
-    /** "Dev to Rohan, FOUR", "Dev to Rohan, OUT! Rohan c Esha b Dev". */
-    const commentaryText = (ball: BallView): string => {
-      const d = ball.delivery;
+    /** What a ball gave, leaving out any wicket: "FOUR", "wide, 2 runs", "no-ball, 1 bye", "no run". */
+    const runsText = (d: Delivery): string => {
       const bat = d.runsOffBat ?? 0;
       const extraRuns = d.extraRuns ?? 0;
       const penalty = d.extraPenalty ?? 1;
+      if (d.extra === "WIDE") return extraRuns <= penalty ? s("commentary_wide") : p("commentary_wide_runs", extraRuns, extraRuns);
+      if (d.extra === "NO_BALL") {
+        const byes = extraRuns - penalty;
+        return bat > 0 ? p("commentary_no_ball_runs", bat, bat) : byes > 0 ? p("commentary_no_ball_byes", byes, byes) : s("commentary_no_ball");
+      }
+      if (d.extra === "BYE") return p("commentary_byes", extraRuns, extraRuns);
+      if (d.extra === "LEG_BYE") return p("commentary_leg_byes", extraRuns, extraRuns);
+      if (bat === 4) return s("commentary_four");
+      if (bat === 6) return s("commentary_six");
+      if (bat === 0) return s("commentary_dot");
+      return p("commentary_runs", bat, bat);
+    };
+
+    /**
+     * "Dev to Rohan, FOUR", "Dev to Rohan, OUT! Rohan c Esha b Dev". A wicket off an extra says the extra first:
+     * "Dev to Rohan, wide, OUT! Rohan st Esha b Dev".
+     */
+    const commentaryText = (ball: BallView): string => {
+      const d = ball.delivery;
       let event: string;
       if (d.wicket) {
         const kind = d.wicket.kind;
@@ -144,24 +172,13 @@ export function useMatchText() {
         const dismissal = dismissalText({ dismissal: { kind, bowler: creditedToBowler ? ball.bowler : null, fielder: ball.fielder }, retired: null });
         const runsRun = runsRunOn(d);
         const out = ball.playerOut ?? "";
-        event = runsRun > 0 ? p("commentary_out_after_runs", runsRun, runsRun, out, dismissal) : s("commentary_out", out, dismissal);
-      } else if (d.extra === "WIDE") {
-        event = extraRuns <= penalty ? s("commentary_wide") : p("commentary_wide_runs", extraRuns, extraRuns);
-      } else if (d.extra === "NO_BALL") {
-        const byes = extraRuns - penalty;
-        event = bat > 0 ? p("commentary_no_ball_runs", bat, bat) : byes > 0 ? p("commentary_no_ball_byes", byes, byes) : s("commentary_no_ball");
-      } else if (d.extra === "BYE") {
-        event = p("commentary_byes", extraRuns, extraRuns);
-      } else if (d.extra === "LEG_BYE") {
-        event = p("commentary_leg_byes", extraRuns, extraRuns);
-      } else if (bat === 4) {
-        event = s("commentary_four");
-      } else if (bat === 6) {
-        event = s("commentary_six");
-      } else if (bat === 0) {
-        event = s("commentary_dot");
+        if (d.extra) {
+          event = s(runsRun > 0 ? "commentary_out_after_extra_runs" : "commentary_out_after_extra", runsText(d), out, dismissal);
+        } else {
+          event = runsRun > 0 ? p("commentary_out_after_runs", runsRun, runsRun, out, dismissal) : s("commentary_out", out, dismissal);
+        }
       } else {
-        event = p("commentary_runs", bat, bat);
+        event = runsText(d);
       }
       return s("commentary_line", ball.bowler, ball.striker, event);
     };

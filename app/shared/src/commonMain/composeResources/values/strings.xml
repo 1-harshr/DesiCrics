@@ -151,12 +151,12 @@
     <string name="scorecard_out_bowled">b %1$s</string>
     <string name="scorecard_out_caught">c %1$s b %2$s</string>
     <string name="scorecard_out_caught_and_bowled">c &amp; b %1$s</string>
-    <string name="scorecard_out_caught_no_fielder">c b %1$s</string>
+    <string name="scorecard_out_caught_no_fielder">caught b %1$s</string>
     <string name="scorecard_out_lbw">lbw b %1$s</string>
     <string name="scorecard_out_run_out">run out (%1$s)</string>
     <string name="scorecard_out_run_out_no_fielder">run out</string>
     <string name="scorecard_out_stumped">st %1$s b %2$s</string>
-    <string name="scorecard_out_stumped_no_fielder">st b %1$s</string>
+    <string name="scorecard_out_stumped_no_fielder">stumped b %1$s</string>
     <string name="scorecard_out_hit_wicket">hit wicket b %1$s</string>
     <string name="scorecard_out_obstructing">obstructing the field</string>
     <string name="scorecard_out_hit_twice">hit the ball twice</string>
@@ -355,6 +355,8 @@
     <string name="scoring_ball_bye">b</string>
     <string name="scoring_ball_leg_bye">lb</string>
     <string name="scoring_ball_extra_with_runs">%1$d%2$s</string>
+    <!-- A wicket off an extra, e.g. "wdW" for a stumping off a wide, "2wdW" for a run out off a wide after a run. -->
+    <string name="scoring_ball_extra_wicket">%1$sW</string>
 
     <!-- Scoring sheets -->
     <string name="scoring_pick_striker">Who's on strike?</string>
@@ -467,6 +469,8 @@
         <item quantity="one">%1$d run, then OUT! %2$s %3$s</item>
         <item quantity="other">%1$d runs, then OUT! %2$s %3$s</item>
     </plurals>
+    <string name="commentary_out_after_extra">%1$s, OUT! %2$s %3$s</string>
+    <string name="commentary_out_after_extra_runs">%1$s, then OUT! %2$s %3$s</string>
     <string name="commentary_retired_hurt">%1$s retired hurt</string>
     <string name="commentary_retired_not_out">%1$s retired not out</string>
     <string name="commentary_retired_out">%1$s retired out</string>
@@ -622,7 +626,7 @@
     <string name="rules_wagon_wheel">Wagon wheel</string>
     <string name="rules_wagon_wheel_hint">Ask where each scoring shot went. One more tap per run.</string>
     <string name="rules_powerplay">Powerplay</string>
-    <string name="rules_powerplay_hint">Fielding restrictions for the first overs of each innings. 0 for none.</string>
+    <string name="rules_powerplay_hint">Fielding restrictions for the first overs of each innings. 0 for none. A short innings gets at most 30% of its overs, so 5 overs get 1.3.</string>
     <string name="rules_powerplay_label">overs</string>
     <string name="rules_powerplay_fewer">Fewer powerplay overs</string>
     <string name="rules_powerplay_more">More powerplay overs</string>
@@ -1215,6 +1219,23 @@
     <string name="undo_retired_hurt">%1$s retired hurt</string>
     <string name="undo_retired_not_out">%1$s retired not out</string>
     <string name="undo_retired_out">%1$s retired out</string>
+    <string name="undo_declared">%1$s declared at %2$s</string>
+    <string name="undo_bowler_change_to">Bowler change to %1$s</string>
+    <string name="undo_bowler_change">Bowler change</string>
+    <string name="undo_swap_ends">Batters swapped ends</string>
+    <plurals name="undo_penalty">
+        <item quantity="one">%1$d penalty run to %2$s</item>
+        <item quantity="other">%1$d penalty runs to %2$s</item>
+    </plurals>
+    <plurals name="undo_revised_overs">
+        <item quantity="one">Overs revised to %1$d</item>
+        <item quantity="other">Overs revised to %1$d</item>
+    </plurals>
+    <plurals name="undo_revised_target">
+        <item quantity="one">Revised to %1$d over, target %2$d</item>
+        <item quantity="other">Revised to %1$d overs, target %2$d</item>
+    </plurals>
+    <string name="undo_end_match">%1$s. Undo reopens the match.</string>
     <string name="score_saving">Saving…</string>
     <string name="score_checking">Checking the last score…</string>
     <string name="score_confirmed">Last confirmed %1$s</string>

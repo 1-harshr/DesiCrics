@@ -59,13 +59,16 @@ data class Selection(
  * Keeps the scorer's picks that still apply after a save, e.g. a new striker picked before the other
  * batter retired. A pick is dropped once the engine fills that slot or the player can't come in, and
  * the bowler pick after any new ball, so a finished over always asks who bowls next. Undoing [undone]
- * hands its bowler back when that leaves nobody bowling, as they were picked before it was bowled.
+ * hands back its batters and bowler for any slot that leaves empty, e.g. both openers after undoing the
+ * innings' first ball, as they were picked before it was bowled.
  */
 internal fun Selection.stillValid(innings: InningsState, ballAdded: Boolean, undone: Delivery? = null): Selection {
     val canComeIn = innings.canComeIn.map { it.id }.toSet()
+    val striker = (strikerId ?: undone?.strikerId).takeIf { innings.strikerId == null && it in canComeIn }
+    val nonStriker = (nonStrikerId ?: undone?.nonStrikerId).takeIf { innings.nonStrikerId == null && it in canComeIn && it != striker }
     return Selection(
-        strikerId = strikerId.takeIf { innings.strikerId == null && it in canComeIn },
-        nonStrikerId = nonStrikerId.takeIf { innings.nonStrikerId == null && it in canComeIn },
+        strikerId = striker,
+        nonStrikerId = nonStriker,
         bowlerId = if (innings.bowlerId != null || ballAdded) null else bowlerId ?: undone?.bowlerId,
     )
 }
