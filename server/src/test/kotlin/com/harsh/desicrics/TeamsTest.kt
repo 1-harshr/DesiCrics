@@ -2,6 +2,7 @@ package com.harsh.desicrics
 
 import com.harsh.desicrics.api.AddMemberRequest
 import com.harsh.desicrics.api.ClaimRequest
+import com.harsh.desicrics.api.MatchDetails
 import com.harsh.desicrics.api.SetRoleRequest
 import com.harsh.desicrics.api.SquadPlayer
 import com.harsh.desicrics.api.SquadRequest
@@ -358,8 +359,10 @@ class TeamsTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/me") { bearerAuth("test-asha") }.status)
         // Dev runs the team now, and the match is still there.
         assertEquals(TeamRole.ADMIN, client.team("dev", team.id).roleOf("dev"))
-        assertEquals(HttpStatusCode.OK, client.get("/matches/${match.id}") { bearerAuth("test-dev") }.status)
+        val scorecard = client.get("/matches/${match.id}") { bearerAuth("test-dev") }.body<MatchDetails>().match
         assertTrue(client.get("/players/search?q=asha") { bearerAuth("test-dev") }.body<List<PlayerSummary>>().isEmpty())
+        // The scorecard (which the public page, search and posters are built from) shows "Former player" (#181).
+        assertEquals(listOf("Former player", "Dev"), scorecard.teamA.players.map { it.name })
     }
 
     @Test

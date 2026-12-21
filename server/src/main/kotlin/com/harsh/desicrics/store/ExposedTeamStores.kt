@@ -218,6 +218,8 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 it[phone] = ""
                 it[claimCode] = null
             }
+            // Each match keeps its own copy of the name for its scorecard, so those change too (#181).
+            MatchPlayersTable.update({ MatchPlayersTable.profileId eq uid }) { it[name] = DELETED_NAME }
             TeamMembersTable.deleteWhere { TeamMembersTable.playerId eq uid }
             TeamJoinRequestsTable.deleteWhere { TeamJoinRequestsTable.playerId eq uid }
         }
