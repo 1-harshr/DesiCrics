@@ -139,6 +139,40 @@ class SocialTest {
     }
 
     @Test
+    fun undoingAndScoringAgainDoesNotRepeatAMilestoneOrResult() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val match = client.createMatch("asha", overs = 20, teamA = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")))).match
+            val (a1, a2) = match.teamA.players
+            val (b1, b2) = match.teamB.players
+
+            suspend fun ball(seq: Int, striker: String, nonStriker: String, bowler: String, runs: Int = 0, wicket: Wicket? = null, innings: Int = 1) =
+                assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(seq, innings, striker, nonStriker, bowler, runs, wicket = wicket)).status)
+            suspend fun undo() = assertEquals(HttpStatusCode.OK, client.delete("/matches/${match.id}/last") { bearerAuth("test-asha") }.status)
+
+            repeat(6) { ball(it, a1.id, a2.id, b1.id, runs = 6) }
+            ball(6, a2.id, a1.id, b2.id, runs = 1)
+            repeat(3) { ball(7 + it, a1.id, a2.id, b2.id, runs = 6) }
+            // The six that took her past 50, taken back and scored again.
+            undo()
+            ball(9, a1.id, a2.id, b2.id, runs = 6)
+            ball(10, a1.id, a2.id, b2.id, wicket = Wicket(DismissalKind.BOWLED, a1.id))
+            // The winning wicket, taken back and taken again.
+            ball(11, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+            undo()
+            ball(11, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+
+            val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+            assertEquals(listOf(NotificationKind.MATCH_RESULT, NotificationKind.MILESTONE_RUNS, NotificationKind.MATCH_STARTED), inbox.map { it.kind })
+            assertEquals(3, push.sent.size)
+        }
+    }
+
+    @Test
     fun followsAreListedAndCanBeUndone() = apiTest { client ->
         client.setUpProfile("asha", name = "Asha Rao")
         client.setUpProfile("dev", name = "Dev")

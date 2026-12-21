@@ -107,6 +107,17 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
                 .map { it[NotificationsTable.uid] }.toSet()
         }
 
+    override suspend fun toldAboutMatch(uids: Collection<String>, kind: NotificationKind, matchId: String, playerName: String?, value: Int?): Set<String> =
+        if (uids.isEmpty()) emptySet() else db.query {
+            NotificationsTable.select(NotificationsTable.uid)
+                .where {
+                    (NotificationsTable.uid inList uids) and (NotificationsTable.kind eq kind) and (NotificationsTable.matchId eq matchId) and
+                        (if (playerName == null) NotificationsTable.playerName.isNull() else NotificationsTable.playerName eq playerName) and
+                        (if (value == null) NotificationsTable.amount.isNull() else NotificationsTable.amount eq value)
+                }
+                .map { it[NotificationsTable.uid] }.toSet()
+        }
+
     override suspend fun unreadCount(uid: String): Int = db.query {
         NotificationsTable.selectAll().where { (NotificationsTable.uid eq uid) and NotificationsTable.readAt.isNull() }.count().toInt()
     }

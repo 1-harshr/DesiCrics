@@ -37,7 +37,8 @@ object LoggingPushSender : PushSender {
 /**
  * Tells followers about the matches they care about: when one starts, when it ends, and when a followed
  * player passes 50 or 100 runs or takes 5 wickets. Each goes in the inbox and, where a device is
- * registered, out as a push. The scorer isn't told about their own match.
+ * registered, out as a push. The scorer isn't told about their own match, and nobody is told the same thing
+ * about a match twice.
  */
 class Notifier(
     private val social: SocialStore,
@@ -130,6 +131,8 @@ class Notifier(
             title,
             detail = match.scheduledAt?.toString().orEmpty(),
             message = "$title has been rescheduled",
+            // Each new time is news.
+            once = false,
         )
     }
 
@@ -217,7 +220,10 @@ class Notifier(
         value: Int? = null,
         detail: String? = null,
         message: String,
+        once: Boolean = true,
     ) {
+        // Undoing a ball and scoring it again crosses the same line again; followers hear the first time only (#219).
+        val uids = if (once) uids - social.toldAboutMatch(uids, kind, match.id, playerName, value) else uids
         if (uids.isEmpty()) return
         val at = clock()
         social.addNotifications(
