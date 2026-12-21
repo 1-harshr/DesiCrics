@@ -1338,6 +1338,7 @@
     <string name="error_list_title">This list didn't load</string>
     <string name="home_error_title">You're offline</string>
     <string name="home_error_body">Showing what we had. We'll keep trying in the background.</string>
+    <string name="home_error_nothing_body">Your matches will show here once we can reach the server. We'll keep trying in the background.</string>
     <string name="match_offline_title">Can't reach the server</string>
     <string name="scoring_error_save_title">That ball didn't save</string>
     <string name="scoring_error_next_round_started">The next round has already started, so this result can't change.</string>

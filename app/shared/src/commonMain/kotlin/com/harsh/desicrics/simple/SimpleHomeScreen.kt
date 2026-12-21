@@ -64,6 +64,7 @@ import com.harsh.desicrics.resources.home_empty_body
 import com.harsh.desicrics.resources.home_empty_title
 import com.harsh.desicrics.resources.home_section_my_recent
 import com.harsh.desicrics.resources.home_error_body
+import com.harsh.desicrics.resources.home_error_nothing_body
 import com.harsh.desicrics.resources.home_error_title
 import com.harsh.desicrics.resources.home_greeting
 import com.harsh.desicrics.resources.home_profile
@@ -157,7 +158,8 @@ internal fun SimpleHomeContent(
         item { Greeting(playerName, playerPhoto, onProfile) }
         item { StartCard(onNewMatch) }
         if (state.loadFailed) {
-            item { ErrorBanner(stringResource(Res.string.home_error_body), title = stringResource(Res.string.home_error_title), icon = DesiIcons.CloudOff, warning = true) }
+            val body = if (state.loaded) Res.string.home_error_body else Res.string.home_error_nothing_body
+            item { ErrorBanner(stringResource(body), title = stringResource(Res.string.home_error_title), icon = DesiIcons.CloudOff, warning = true) }
         }
         when {
             state.loading -> item {

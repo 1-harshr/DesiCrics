@@ -2,6 +2,7 @@ package com.harsh.desicrics.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harsh.desicrics.data.HomeFeedCache
 import com.harsh.desicrics.data.MatchRepository
 import com.harsh.desicrics.model.TodayFeed
 import kotlinx.coroutines.CancellationException
@@ -23,6 +24,8 @@ data class HomeUiState(
     val feed: TodayFeed = TodayFeed(),
     /** The latest refresh failed; the last feed we got stays on screen. */
     val loadFailed: Boolean = false,
+    /** [feed] is one we got, now or on an earlier run; false while nothing has loaded, so an empty feed means nothing. */
+    val loaded: Boolean = !loading,
     /** A pull to refresh is on its way. */
     val refreshing: Boolean = false,
 ) {
@@ -38,6 +41,7 @@ data class TakeOverState(val saving: Boolean = false, val failed: Boolean = fals
 class HomeViewModel(
     private val matchRepository: MatchRepository,
     val currentUid: String?,
+    private val cache: HomeFeedCache? = null,
 ) : ViewModel() {
 
     private val _takeOver = MutableStateFlow(TakeOverState())
@@ -80,8 +84,11 @@ class HomeViewModel(
         }
     }
 
-    /** The feed on screen, kept while nobody watches so coming back to Home doesn't start empty. */
-    private var latest = HomeUiState()
+    /**
+     * The feed on screen, kept while nobody watches so coming back to Home doesn't start empty. It starts from the
+     * feed saved on the last run, so an app opened with no connection still shows the user's matches (#205).
+     */
+    private var latest = currentUid?.let { cache?.get(it) }?.let { HomeUiState(loading = false, feed = it, loaded = true) } ?: HomeUiState()
 
     val state: StateFlow<HomeUiState> = flow {
         // Each restart (after more than 5 s away) carries on from the feed already shown.
@@ -90,7 +97,10 @@ class HomeViewModel(
                 // Keep showing the last feed we got if a later refresh fails.
                 .scan(latest) { previous, result ->
                     result.fold(
-                        onSuccess = { HomeUiState(loading = false, feed = it) },
+                        onSuccess = { feed ->
+                            currentUid?.let { cache?.put(it, feed) }
+                            HomeUiState(loading = false, feed = feed, loaded = true)
+                        },
                         onFailure = { previous.copy(loading = false, loadFailed = true) },
                     )
                 }
@@ -98,5 +108,5 @@ class HomeViewModel(
         )
     }
         .combine(refreshing) { state, pulling -> state.copy(refreshing = pulling) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), latest)
 }

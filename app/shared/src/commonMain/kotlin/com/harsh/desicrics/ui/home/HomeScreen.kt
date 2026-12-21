@@ -198,7 +198,9 @@ fun HomeContent(
             item { Greeting(playerName, playerPhoto, feed.unreadNotifications, onProfile, onSearch, onNotifications) }
             item { StartMatchCard(onNewMatch) }
             if (state.loadFailed) {
-                item { ErrorBanner(stringResource(Res.string.home_error_body), title = stringResource(Res.string.home_error_title), icon = DesiIcons.CloudOff, warning = true) }
+                // With nothing loaded yet there's no old feed to show, and an empty one would claim you have no matches (#205).
+                val body = if (state.loaded) Res.string.home_error_body else Res.string.home_error_nothing_body
+                item { ErrorBanner(stringResource(body), title = stringResource(Res.string.home_error_title), icon = DesiIcons.CloudOff, warning = true) }
             }
             when {
                 state.loading -> item {
@@ -207,7 +209,7 @@ fun HomeContent(
                     }
                 }
                 // A match you just finished counts: it shows under your recent ones instead (#27).
-                feed.mine.isEmpty() && feed.myRecent.isEmpty() -> item { EmptyMatches() }
+                state.loaded && feed.mine.isEmpty() && feed.myRecent.isEmpty() -> item { EmptyMatches() }
             }
             feedSection(Res.string.home_section_mine, feed.mine, currentUid, onOpenMatch, first = true)
             feedSection(Res.string.home_section_my_recent, feed.myRecent, currentUid, onOpenMatch, first = feed.mine.isEmpty())
