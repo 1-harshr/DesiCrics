@@ -29,6 +29,8 @@ import com.harsh.desicrics.model.TeamRole
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Tournament
+import com.harsh.desicrics.model.TournamentTeam
+import com.harsh.desicrics.tournament.TournamentEngine
 import com.harsh.desicrics.ui.teams.attempt
 import kotlinx.coroutines.Job
 import com.harsh.desicrics.model.Wicket
@@ -171,6 +173,18 @@ data class MatchUiState(
     /** The tournament a fixture belongs to, once loaded: its groups and seeds. */
     val tournament: Tournament? = null,
 ) {
+    /**
+     * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes
+     * to the higher seed), once its tournament has loaded, so the result can say who went through and why.
+     */
+    val throughOnSeed: TournamentTeam?
+        get() {
+            val tournament = tournament ?: return null
+            val result = state?.result ?: return null
+            val finished = state.match.copy(status = MatchStatus.COMPLETED, result = result)
+            return runCatching { TournamentEngine.throughOnSeed(tournament, finished) }.getOrNull()
+        }
+
     val strikerId: String? get() = state?.current?.strikerId ?: selection.strikerId
     val nonStrikerId: String? get() = state?.current?.nonStrikerId ?: selection.nonStrikerId
     val bowlerId: String? get() = state?.current?.bowlerId ?: selection.bowlerId

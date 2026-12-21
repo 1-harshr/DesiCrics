@@ -56,4 +56,11 @@ class FixtureSetupTest {
         assertFalse(setup.canStart)
         assertFalse(setup.loadFailed)
     }
+
+    @Test
+    fun aOneGroupLeagueFixtureSaysMatchdayNotGroupA() = runTest {
+        // #198: the fixture page labels a league fixture with the tournament's group count.
+        assertEquals(1, fixtureSetup(fixture, "someone", { tournament.copy(format = TournamentFormat.ROUND_ROBIN) }, offline).groups)
+        assertEquals(3, fixtureSetup(fixture, "someone", { tournament.copy(format = TournamentFormat.GROUPS_KNOCKOUT, groups = 3) }, offline).groups)
+    }
 }
