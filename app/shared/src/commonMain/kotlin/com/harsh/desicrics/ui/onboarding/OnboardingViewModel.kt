@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  * The onboarding steps in order. The first three build the profile, which is saved on leaving [GAME]; the
  * rest need it and can each be skipped, as can [CITY]. [CLAIM] and [NOTIFY] only show when they have something
  * to offer, both known before the count is shown. [FOLLOW] always shows, even with nothing nearby to suggest,
- * so the count never changes partway through (#151).
+ * so the count never changes partway through (#151); with the city skipped it asks for it there (#184).
  */
 enum class OnboardingStep { ABOUT, CITY, GAME, PHOTO, CLAIM, TEAM, FOLLOW, NOTIFY }
 

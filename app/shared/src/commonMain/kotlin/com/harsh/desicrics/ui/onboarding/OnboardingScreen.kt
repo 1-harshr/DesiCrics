@@ -138,12 +138,13 @@ fun OnboardingScreen(
         if (!form.loading && !form.loadFailed && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
     }
 
-    // The profile is saved: on to the optional steps, even if the app was recreated while it saved.
+    // The profile is saved: on to the optional steps, even if the app was recreated while it saved. A city
+    // added on the follow step saves it again, and stays there to show who's nearby.
     LaunchedEffect(form.saved) {
         if (form.saved) {
             profile.savedHandled()
             viewModel.loadSuggestions(form.city)
-            viewModel.next()
+            if (state.step == OnboardingStep.GAME) viewModel.next()
         }
     }
     LightStatusBarIcons()
@@ -180,6 +181,7 @@ fun OnboardingScreen(
             onToggleFollow = viewModel::toggleFollow,
             onSignOut = onSignOut,
             onRetry = profile::retry,
+            onSaveCity = profile::save,
         ),
     )
 }
@@ -200,6 +202,8 @@ class OnboardingActions(
     val onToggleFollow: (Suggestion) -> Unit = {},
     val onSignOut: () -> Unit = {},
     val onRetry: () -> Unit = {},
+    /** Saves the city added on the follow step, after it was skipped earlier. */
+    val onSaveCity: () -> Unit = {},
 )
 
 /** Onboarding without its view models, so previews and tests can render any step. */
@@ -254,8 +258,8 @@ fun OnboardingContent(
                     title = stringResource(step.title),
                     subtitle = when {
                         step != OnboardingStep.FOLLOW -> stringResource(step.subtitle)
-                        form.city.isBlank() -> stringResource(Res.string.onboarding_follow_subtitle_no_city)
-                        else -> stringResource(Res.string.onboarding_follow_subtitle, form.city.trim())
+                        state.suggestionsCity.isNullOrEmpty() -> stringResource(Res.string.onboarding_follow_subtitle_no_city)
+                        else -> stringResource(Res.string.onboarding_follow_subtitle, state.suggestionsCity)
                     },
                     onBack = if (index > 0) actions.onBack else null,
                 ) { if (state.stepsKnown) StepProgress(steps.indexOf(step).coerceAtLeast(0), steps.size) }
@@ -273,7 +277,7 @@ fun OnboardingContent(
                         OnboardingStep.PHOTO -> PhotoStep(form, actions)
                         OnboardingStep.CLAIM -> ClaimStep(state, actions)
                         OnboardingStep.TEAM -> TeamStep(state, actions, joinCode)
-                        OnboardingStep.FOLLOW -> FollowStep(state, form.city.trim(), actions)
+                        OnboardingStep.FOLLOW -> FollowStep(form, state, actions)
                         OnboardingStep.NOTIFY -> NotifyStep()
                     }
                 }
@@ -496,8 +500,14 @@ private fun CodeEntry(state: OnboardingUiState, actions: OnboardingActions, join
 }
 
 @Composable
-private fun FollowStep(state: OnboardingUiState, city: String, actions: OnboardingActions) {
+private fun FollowStep(form: ProfileFormState, state: OnboardingUiState, actions: OnboardingActions) {
+    // The city the suggestions are for, as saved; not the field below, which changes as it's typed in.
+    val city = state.suggestionsCity.orEmpty()
     val suggestions = state.suggestions
+    if (suggestions != null && city.isEmpty()) {
+        AddCity(form, actions)
+        return
+    }
     if (suggestions == null) {
         Box(Modifier.fillMaxWidth().padding(DesiTheme.space.s8), contentAlignment = Alignment.Center) {
             BallSpinner(size = 28.dp)
@@ -508,7 +518,7 @@ private fun FollowStep(state: OnboardingUiState, city: String, actions: Onboardi
         DesiCard(Modifier.fillMaxWidth()) {
             IconTile(DesiIcons.Search)
             Text(
-                if (city.isEmpty()) stringResource(Res.string.onboarding_follow_no_city) else stringResource(Res.string.onboarding_follow_none, city),
+                stringResource(Res.string.onboarding_follow_none, city),
                 style = DesiTheme.type.body,
                 color = DesiTheme.colors.ink,
             )
@@ -517,6 +527,25 @@ private fun FollowStep(state: OnboardingUiState, city: String, actions: Onboardi
     }
     FollowGroup(Res.string.onboarding_follow_teams, DesiIcons.Teams, suggestions.filter { it.type == FollowType.TEAM }, actions)
     FollowGroup(Res.string.onboarding_follow_players, DesiIcons.Person, suggestions.filter { it.type == FollowType.PLAYER }, actions)
+}
+
+/**
+ * The city was skipped earlier, so there's nobody nearby to suggest: ask for it here, popular cities first,
+ * rather than leave an empty step (#184). Saving it updates the profile and loads the suggestions.
+ */
+@Composable
+private fun AddCity(form: ProfileFormState, actions: OnboardingActions) {
+    Text(stringResource(Res.string.onboarding_follow_no_city), style = DesiTheme.type.body, color = DesiTheme.colors.muted)
+    ProfileCityField(form, actions.onUpdate, popularWhenEmpty = true)
+    if (form.error == ProfileFormError.SaveFailed) ErrorBanner(stringResource(Res.string.profile_error_save_failed))
+    TonalButton(
+        stringResource(Res.string.onboarding_follow_city_action),
+        onClick = actions.onSaveCity,
+        leadingIcon = DesiIcons.Location,
+        enabled = form.city.isNotBlank() && !form.saving,
+        loading = form.saving,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -601,8 +630,10 @@ private fun BottomBar(form: ProfileFormState, state: OnboardingUiState, isLast: 
         OnboardingStep.PHOTO -> form.photoUrl != null
         OnboardingStep.CLAIM -> state.claimed != null
         OnboardingStep.TEAM -> state.teamName != null || state.requestedTeams.isNotEmpty()
-        // Nothing to suggest leaves nothing to skip.
-        OnboardingStep.FOLLOW -> state.suggestions?.let { list -> list.isEmpty() || list.any { it.following } } ?: false
+        // Nobody nearby leaves nothing to skip; without a city there's still one to add, so it's skippable.
+        OnboardingStep.FOLLOW -> state.suggestions?.let { list ->
+            (list.isEmpty() && !state.suggestionsCity.isNullOrEmpty()) || list.any { it.following }
+        } ?: false
         OnboardingStep.NOTIFY -> true
     }
     val primary = when {
