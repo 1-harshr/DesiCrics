@@ -39,6 +39,7 @@ import com.harsh.desicrics.model.Notification
 import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.SavedTeam
 import com.harsh.desicrics.model.Stage
+import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.TournamentDetails
@@ -327,6 +328,35 @@ class TournamentsTest {
         assertEquals(before[1].id, after[1].id)
         assertTrue(after[0].id != before[0].id)
         assertTrue(after.all { it.scheduledAt == 1_800_000_000_000 })
+    }
+
+    @Test
+    fun undoingTheLastBallAndEnteringItAgainKeepsTheNextRound() = apiTest { client ->
+        client.setUpProfile("asha")
+        val teams = (1..5).map { client.team("asha", "Team $it") }
+        val cup = client.tournament("asha", CreateTournamentRequest("Typo Cup", format = TournamentFormat.KNOCKOUT, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", cup.tournament.id, it.id) }
+        val quarter = client.post("/tournaments/${cup.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures.single()
+        suspend fun semis() = client.details(cup.tournament.id).fixtures.filter { it.fixture!!.stage == Stage.SEMIFINAL }.sortedBy { it.fixture!!.number }
+        client.playFixture(quarter, aWins = true)
+        val before = semis()
+        before.forEach { client.put("/matches/${it.id}/schedule") { bearerAuth("test-asha"); jsonBody(ScheduleRequest(1_800_000_000_000)) } }
+
+        // The scorer undoes the winning ball (#202): the semis stay, but neither can start until it's settled.
+        val last = client.get("/matches/${quarter.id}") { bearerAuth("test-asha") }.body<MatchDetails>().deliveries.last()
+        assertEquals(HttpStatusCode.OK, client.delete("/matches/${quarter.id}/last") { bearerAuth("test-asha") }.status)
+        assertEquals(before.map { it.id }, semis().map { it.id })
+        val squad = { team: Team -> SquadRequest(team.name, listOf(SquadPlayer("${team.name} 1"), SquadPlayer("${team.name} 2")), teamId = team.teamId) }
+        val early = client.post("/matches/${before[1].id}/start") {
+            bearerAuth("test-asha")
+            jsonBody(StartFixtureRequest(squad(before[1].teamA), squad(before[1].teamB), TeamSide.A, TossDecision.BAT))
+        }
+        assertEquals(HttpStatusCode.Conflict, early.status)
+        assertTrue(early.bodyAsText().contains(TournamentError.EARLIER_ROUND_REOPENED.message))
+
+        // Entering the same ball again changes nothing.
+        assertEquals(HttpStatusCode.OK, client.record("asha", quarter.id, last).status)
+        assertEquals(before.map { it.id to 1_800_000_000_000 }, semis().map { it.id to it.scheduledAt })
     }
 
     @Test
