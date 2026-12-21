@@ -49,6 +49,11 @@ data class SavedTeam(
     val joinRequests: List<PlayerSummary> = emptyList(),
     /** The caller has asked to join and is waiting for an admin. */
     val requested: Boolean = false,
+    /**
+     * A match, tournament or post names the team, so it can't be deleted. Only sent to an admin who's the
+     * only one in it with an account, whom it stops from leaving until someone else is an admin.
+     */
+    val inUse: Boolean = false,
 ) {
     fun roleOf(profileId: String?): TeamRole? = members.firstOrNull { it.player.profileId == profileId }?.role
 }

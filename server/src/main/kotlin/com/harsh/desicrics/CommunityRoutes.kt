@@ -20,7 +20,7 @@ fun Route.communityRoutes(community: CommunityService) {
         get {
             val query = call.request.queryParameters
             val kind = query["kind"]?.let { k -> LookingForKind.entries.firstOrNull { it.name.equals(k, ignoreCase = true) } }
-            call.respond(community.open(query["city"].orEmpty(), kind))
+            call.respond(community.open(call.user, query["city"].orEmpty(), kind))
         }
         get("/mine") { call.respond(community.mine(call.user)) }
         post { call.respond(HttpStatusCode.Created, community.post(call.user, call.receive<LookingForRequest>())) }

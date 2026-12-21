@@ -244,9 +244,9 @@ class TeamsTest {
     fun theSameNewPlayerIsntAddedTwice() = apiTest { client ->
         client.setUpProfile("asha")
         val team = client.createTeam("asha")
-        suspend fun add(name: String, phone: String? = null) = client.post("/teams/${team.id}/members") {
+        suspend fun add(name: String, phone: String? = null, sameNameOk: Boolean = false) = client.post("/teams/${team.id}/members") {
             bearerAuth("test-asha")
-            jsonBody(AddMemberRequest(placeholderName = name, placeholderPhone = phone))
+            jsonBody(AddMemberRequest(placeholderName = name, placeholderPhone = phone, sameNameOk = sameNameOk))
         }
         assertEquals(HttpStatusCode.OK, add("Kedar Shah", "98765 43210").status)
         // The same number, however it's written, is the same person.
@@ -255,9 +255,16 @@ class TeamsTest {
         // Without a number, the same name is.
         assertEquals(HttpStatusCode.OK, add("Bilal").status)
         assertEquals(HttpStatusCode.Conflict, add("bilal ").status)
+        // Unless the admin says it's a second player of that name.
+        assertEquals(HttpStatusCode.OK, add("Bilal", sameNameOk = true).status)
+        // That never lets the same number in twice.
+        assertEquals(HttpStatusCode.Conflict, add("Kedar Shah", "9876543210", sameNameOk = true).status)
         // A different number is someone else.
         assertEquals(HttpStatusCode.OK, add("Kedar Shah", "9876500000").status)
-        assertEquals(listOf("asha", "Kedar Shah", "Bilal", "Kedar Shah"), client.team("asha", team.id).members.map { if (it.player.isPlaceholder) it.player.name else it.player.profileId })
+        assertEquals(
+            listOf("asha", "Kedar Shah", "Bilal", "Bilal", "Kedar Shah"),
+            client.team("asha", team.id).members.map { if (it.player.isPlaceholder) it.player.name else it.player.profileId },
+        )
     }
 
     @Test
@@ -343,7 +350,11 @@ class TeamsTest {
     fun aTeamWithMatchesKeepsItsLastAdmin() = apiTest { client ->
         client.setUpProfile("asha")
         val team = client.createTeam("asha")
+        // Nothing names it yet, so leaving would delete it.
+        assertFalse(client.team("asha", team.id).inUse)
         client.createMatch("asha", teamA = SquadRequest(team.name, listOf(SquadPlayer("Asha"), SquadPlayer("Bilal")), teamId = team.id))
+        // The app is told up front, so it doesn't offer a Leave that can't work.
+        assertTrue(client.team("asha", team.id).inUse)
 
         val refused = client.delete("/teams/${team.id}/members/asha") { bearerAuth("test-asha") }
         assertEquals(HttpStatusCode.Conflict, refused.status)

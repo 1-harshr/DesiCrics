@@ -99,7 +99,9 @@ class TeamService(
             TeamRole.ADMIN -> {
                 val asking = teams.joinRequests(teamId)
                 val summaries = players.summaries(asking)
-                team.copy(lastSquad = lastSquad, joinRequests = asking.mapNotNull { summaries[it] })
+                // Only asked when leaving would delete the team, so the app can say up front it won't.
+                val alone = team.members.none { it.player.profileId != user.uid && !it.player.isPlaceholder }
+                team.copy(lastSquad = lastSquad, joinRequests = asking.mapNotNull { summaries[it] }, inUse = alone && teams.inUse(teamId))
             }
             else -> team.copy(
                 joinCode = null,
@@ -153,9 +155,12 @@ class TeamService(
     suspend fun addMember(user: FirebasePrincipal, teamId: String, request: AddMemberRequest): SavedTeam {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it.message) }
         requireAdmin(user, teamId)
-        // Adding the same new player twice would leave a second, never-claimed copy in the roster.
-        if (request.profileId == null && teams.hasPlaceholder(teamId, request.placeholderName!!, request.placeholderPhone.orEmpty())) {
-            throw ApiException(HttpStatusCode.Conflict, "They're already in the team")
+        // Adding the same new player twice would leave a second, never-claimed copy in the roster. The same
+        // number is always the same person; the same name without one may not be, once the admin says so.
+        val phone = request.placeholderPhone.orEmpty()
+        val nameOnly = phone.isBlank()
+        if (request.profileId == null && !(nameOnly && request.sameNameOk) && teams.hasPlaceholder(teamId, request.placeholderName!!, phone)) {
+            throw ApiException(HttpStatusCode.Conflict, if (nameOnly) "There's already a player with that name in the team" else "They're already in the team")
         }
         val profileId = request.profileId ?: withFreshCode { code ->
             val id = "p-" + UUID.randomUUID()
@@ -197,7 +202,7 @@ class TeamService(
             if (teams.deleteIfUnused(teamId)) return null
             throw ApiException(
                 HttpStatusCode.Conflict,
-                "This team has matches or tournaments, so it needs an admin. Invite someone and make them an admin first",
+                "This team has matches or tournaments, so it needs an admin. Invite someone and make them an admin first.",
             )
         }
         teams.removeMember(teamId, profileId)

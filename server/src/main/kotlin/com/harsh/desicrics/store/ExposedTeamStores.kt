@@ -39,6 +39,7 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -392,14 +393,19 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
         db.query { TeamMembersTable.deleteWhere { (TeamMembersTable.teamId eq teamId) and (TeamMembersTable.playerId eq profileId) } }
     }
 
-    override suspend fun deleteIfUnused(teamId: String): Boolean = db.query {
-        val inUse = MatchesTable.select(MatchesTable.id).where { (MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId) }.limit(1).any() ||
+    /** A match, tournament or looking-for post names the team. Runs inside a transaction. */
+    private fun named(teamId: String): Boolean =
+        MatchesTable.select(MatchesTable.id).where { (MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId) }.limit(1).any() ||
             TournamentTeamsTable.selectAll().where { TournamentTeamsTable.teamId eq teamId }.limit(1).any() ||
             TournamentPlayersTable.selectAll().where { TournamentPlayersTable.teamId eq teamId }.limit(1).any() ||
             TournamentSquadOffersTable.selectAll().where { TournamentSquadOffersTable.teamId eq teamId }.limit(1).any() ||
             TournamentSquadChangesTable.selectAll().where { TournamentSquadChangesTable.teamId eq teamId }.limit(1).any() ||
             LookingForPostsTable.selectAll().where { LookingForPostsTable.teamId eq teamId }.limit(1).any()
-        if (inUse) return@query false
+
+    override suspend fun inUse(teamId: String): Boolean = db.query { named(teamId) }
+
+    override suspend fun deleteIfUnused(teamId: String): Boolean = db.query {
+        if (named(teamId)) return@query false
         FollowsTable.deleteWhere { (FollowsTable.targetType eq FollowType.TEAM) and (FollowsTable.targetId eq teamId) }
         NotificationsTable.deleteWhere { NotificationsTable.teamId eq teamId }
         // Members and join requests go with it (ON DELETE CASCADE).
@@ -425,8 +431,10 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
     }
 
     override suspend fun requestedBy(profileId: String): List<TeamSummary> = db.query {
+        // A team they've since joined (say, bought at an auction) isn't one they're still asking to join.
+        val joined = TeamMembersTable.select(TeamMembersTable.teamId).where { TeamMembersTable.playerId eq profileId }
         val asked = TeamJoinRequestsTable.select(TeamJoinRequestsTable.teamId)
-            .where { TeamJoinRequestsTable.playerId eq profileId }
+            .where { (TeamJoinRequestsTable.playerId eq profileId) and (TeamJoinRequestsTable.teamId notInSubQuery joined) }
             .map { it[TeamJoinRequestsTable.teamId] }
         if (asked.isEmpty()) return@query emptyList()
         val count = TeamMembersTable.playerId.count()
@@ -441,8 +449,9 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
     }
 
     override suspend fun joinRequests(teamId: String): List<String> = db.query {
+        val members = TeamMembersTable.select(TeamMembersTable.playerId).where { TeamMembersTable.teamId eq teamId }
         TeamJoinRequestsTable.select(TeamJoinRequestsTable.playerId)
-            .where { TeamJoinRequestsTable.teamId eq teamId }
+            .where { (TeamJoinRequestsTable.teamId eq teamId) and (TeamJoinRequestsTable.playerId notInSubQuery members) }
             .orderBy(TeamJoinRequestsTable.requestedAt)
             .map { it[TeamJoinRequestsTable.playerId] }
     }

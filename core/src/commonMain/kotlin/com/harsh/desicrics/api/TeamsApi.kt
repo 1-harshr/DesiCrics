@@ -42,6 +42,11 @@ data class AddMemberRequest(
     val profileId: String? = null,
     val placeholderName: String? = null,
     val placeholderPhone: String? = null,
+    /**
+     * A placeholder with no number whose name matches one already in the team is taken for the same person
+     * and refused; true when the admin has confirmed it's someone else (two Rahuls in one side).
+     */
+    val sameNameOk: Boolean = false,
 ) {
     fun validate(): TeamError? = when {
         (profileId == null) == (placeholderName == null) -> TeamError.MEMBER_INVALID

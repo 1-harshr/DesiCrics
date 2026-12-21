@@ -20,6 +20,8 @@ data class LookingForPost(
     val open: Boolean = true,
     /** Only for the author. */
     val responses: List<LookingForResponse> = emptyList(),
+    /** The caller has replied; one reply per person, so the app shows it as sent rather than offering Reply. */
+    val responded: Boolean = false,
 )
 
 @Serializable

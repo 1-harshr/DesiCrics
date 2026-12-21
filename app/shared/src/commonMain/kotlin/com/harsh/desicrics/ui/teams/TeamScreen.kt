@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,10 +79,12 @@ import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.FullScreenLoading
 import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.GhostButton
+import com.harsh.desicrics.designsystem.component.PhoneNumberField
 import com.harsh.desicrics.designsystem.component.PlayerRow
 import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.theme.DesiTheme
+import com.harsh.desicrics.api.isIndianPhoneNumber
 import com.harsh.desicrics.model.PlayerRole
 import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.SavedTeam
@@ -298,11 +301,26 @@ fun TeamContent(
         { confirmLeave = false; leaveTapped = false },
         when {
             state.mustHandOver -> stringResource(Res.string.team_leave_hand_over)
+            state.leaveNeedsAdmin -> stringResource(Res.string.team_leave_needs_admin)
             state.leaveDeletesTeam -> stringResource(Res.string.team_leave_deletes)
             else -> null
         },
     ) {
-        if (!state.mustHandOver) {
+        if (state.leaveNeedsAdmin) {
+            // Leaving can't work yet; bring someone in who can take over instead.
+            PrimaryButton(
+                stringResource(Res.string.team_invite_short),
+                { confirmLeave = false; onInvite() },
+                Modifier.fillMaxWidth(),
+                leadingIcon = DesiIcons.QrCode,
+            )
+            TonalButton(
+                stringResource(Res.string.team_add_player),
+                { confirmLeave = false; onAdd() },
+                Modifier.fillMaxWidth(),
+                leadingIcon = DesiIcons.PersonAdd,
+            )
+        } else if (!state.mustHandOver) {
             if (leaveTapped && state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.teams_action_failed))
             DestructiveButton(
                 stringResource(Res.string.team_leave),
@@ -605,12 +623,27 @@ private fun AddMemberSheet(
     state: TeamUiState,
     onSearch: (String) -> Unit,
     onPick: (PlayerSummary) -> Unit,
-    onPlaceholder: (name: String, phone: String) -> Unit,
+    onPlaceholder: (name: String, phone: String, sameNameOk: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val memberIds = state.team?.members.orEmpty().map { it.player.profileId }.toSet() + state.adding
     var name by rememberSaveable { mutableStateOf("") }
+    // Digits only, without the country code, as on the profile.
     var phone by rememberSaveable { mutableStateOf("") }
+    var checked by rememberSaveable { mutableStateOf(false) }
+    val prefix = stringResource(Res.string.common_phone_prefix)
+    val number = if (phone.isEmpty()) "" else prefix + phone
+    val phoneValid = number.isEmpty() || isIndianPhoneNumber(number)
+    // Cleared only once the player is in, so a refused add keeps what was typed for correcting.
+    var placeholdersSeen by rememberSaveable { mutableIntStateOf(state.placeholdersAdded) }
+    LaunchedEffect(state.placeholdersAdded) {
+        if (state.placeholdersAdded != placeholdersSeen) {
+            placeholdersSeen = state.placeholdersAdded
+            name = ""
+            phone = ""
+            checked = false
+        }
+    }
     // Counts who actually joined since the sheet opened, so an add the server refused isn't counted.
     val startCount = rememberSaveable { memberIds.size }
     val added = (memberIds.size - startCount).coerceAtLeast(0)
@@ -656,21 +689,33 @@ private fun AddMemberSheet(
             label = stringResource(Res.string.team_add_placeholder_name),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         )
-        DesiTextField(
+        PhoneNumberField(
             value = phone,
-            onValueChange = { new -> phone = new.filter { it.isDigit() || it == '+' || it == ' ' }.take(16) },
+            onValueChange = { phone = it },
             label = stringResource(Res.string.team_add_placeholder_phone),
-            supportingText = stringResource(Res.string.team_add_placeholder_phone_hint),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+            countryCode = prefix,
+            countryLabel = stringResource(Res.string.common_phone_country),
+            placeholder = stringResource(Res.string.common_phone_placeholder),
+            error = stringResource(Res.string.team_add_placeholder_phone_invalid).takeIf { checked && !phoneValid },
         )
+        Text(stringResource(Res.string.team_add_placeholder_phone_hint), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+        // Two players can share a name; asked once, then "Add anyway" sends it.
+        val sameName = state.sameName?.takeIf { it.equals(name.trim(), ignoreCase = true) && phone.isEmpty() }
+        if (sameName != null) {
+            ErrorBanner(stringResource(Res.string.team_add_same_name, sameName), icon = DesiIcons.Info, warning = true)
+        }
         PrimaryButton(
-            stringResource(Res.string.team_add_placeholder_action, name.trim()),
-            onClick = {
-                onPlaceholder(name.trim(), phone)
-                name = ""
-                phone = ""
+            when {
+                name.isBlank() -> stringResource(Res.string.team_add_placeholder_action_empty)
+                sameName != null -> stringResource(Res.string.team_add_same_name_action)
+                else -> stringResource(Res.string.team_add_placeholder_action, name.trim())
             },
-            enabled = name.isNotBlank(),
+            onClick = {
+                checked = true
+                if (phoneValid) onPlaceholder(name.trim(), number, sameName != null)
+            },
+            enabled = name.isNotBlank() && !state.addingPlaceholder,
+            loading = state.addingPlaceholder,
             modifier = Modifier.fillMaxWidth(),
         )
         if (state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.teams_action_failed))

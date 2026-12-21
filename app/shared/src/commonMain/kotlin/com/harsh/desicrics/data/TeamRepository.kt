@@ -40,8 +40,8 @@ class TeamRepository(private val api: DesiCricsApi, private val config: ApiConfi
 
     suspend fun addPlayer(teamId: String, profileId: String): SavedTeam = api.addMember(teamId, AddMemberRequest(profileId = profileId))
 
-    suspend fun addPlaceholder(teamId: String, name: String, phone: String): SavedTeam =
-        api.addMember(teamId, AddMemberRequest(placeholderName = name.trim(), placeholderPhone = phone.trim().ifEmpty { null }))
+    suspend fun addPlaceholder(teamId: String, name: String, phone: String, sameNameOk: Boolean = false): SavedTeam =
+        api.addMember(teamId, AddMemberRequest(placeholderName = name.trim(), placeholderPhone = phone.trim().ifEmpty { null }, sameNameOk = sameNameOk))
 
     suspend fun setRole(teamId: String, profileId: String, role: TeamRole): SavedTeam = api.setRole(teamId, profileId, role)
 

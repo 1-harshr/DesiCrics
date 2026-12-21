@@ -1,5 +1,7 @@
 package com.harsh.desicrics
 
+import androidx.lifecycle.viewModelScope
+import com.harsh.desicrics.api.ApiError
 import com.harsh.desicrics.api.DirectoryRequest
 import com.harsh.desicrics.data.Analytics
 import com.harsh.desicrics.data.CommunityRepository
@@ -24,7 +26,10 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -37,6 +42,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The community screen's directory against a fake server that keeps what's added. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,8 +52,13 @@ class CommunityViewModelTest {
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
+    private val created = mutableListOf<CommunityViewModel>()
+
     @AfterTest
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        runBlocking { created.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
@@ -56,6 +68,9 @@ class CommunityViewModelTest {
         val http = HttpClient(MockEngine { request ->
             val path = request.url.encodedPath
             when {
+                // Asha's post was answered already, from another phone.
+                request.method == HttpMethod.Post && path == "/looking-for/p1/responses" ->
+                    respond(json.encodeToString(ApiError.serializer(), ApiError("You've already answered this one")), HttpStatusCode.Conflict, jsonHeaders)
                 request.method == HttpMethod.Post && path == "/directory" -> {
                     val body = json.decodeFromString(DirectoryRequest.serializer(), (request.body as TextContent).text)
                     val entry = DirectoryEntry("e${entries.size + 1}", body.kind, body.name, body.city, body.phone, body.notes, "me")
@@ -72,7 +87,7 @@ class CommunityViewModelTest {
         }) { install(ContentNegotiation) { json(json) } }
         val config = ApiConfig("http://test")
         val api = DesiCricsApi(http, { null }, config)
-        return CommunityViewModel("Pune", CommunityRepository(api), TeamRepository(api, config, Analytics.None))
+        return CommunityViewModel("Pune", CommunityRepository(api), TeamRepository(api, config, Analytics.None)).also { created += it }
     }
 
     private suspend fun CommunityViewModel.awaitState(check: (CommunityUiState) -> Boolean) =
@@ -95,5 +110,23 @@ class CommunityViewModelTest {
         // The list switches to umpires, where the new entry is.
         assertEquals(DirectoryKind.UMPIRE, state.directoryKind)
         assertEquals(listOf("Ramesh"), state.directory.map { it.name })
+    }
+
+    @Test
+    fun aSecondReplyToTheSamePostSaysSoRatherThanBlamingTheConnection() = runTest {
+        val vm = viewModel()
+        vm.awaitState { !it.loading }
+
+        var done = false
+        vm.respond("p1", "Still keen", "+919876543210", onDone = { done = true })
+        val state = vm.awaitState { !it.saving }
+
+        assertTrue(state.alreadyAnswered)
+        assertFalse(state.actionFailed)
+        assertTrue("p1" in state.answered)
+        // The sheet stays open to say why.
+        assertFalse(done)
+        vm.clearError()
+        assertFalse(vm.state.value.alreadyAnswered)
     }
 }

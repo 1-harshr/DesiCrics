@@ -3,10 +3,10 @@ package com.harsh.desicrics.ui.teams
 import com.harsh.desicrics.model.TeamInsights
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.api.ApiException
+import io.ktor.http.HttpStatusCode
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.HeadToHead
 import com.harsh.desicrics.model.PlayerSummary
@@ -190,6 +190,18 @@ data class TeamUiState(
     val searchFailed: Boolean = false,
     /** Players added from search whose add is still on its way, so their row shows added straight away. */
     val adding: Set<String> = emptySet(),
+    /** A new player ("Not on the app?") is being added. */
+    val addingPlaceholder: Boolean = false,
+    /**
+     * How many new players have gone in. The add sheet clears its name and number when this goes up, so a
+     * refused add keeps what was typed for correcting.
+     */
+    val placeholdersAdded: Int = 0,
+    /**
+     * The new player's name, without a number, matches someone already in the team. Nothing was sent; the
+     * sheet asks whether it's a second player of that name.
+     */
+    val sameName: String? = null,
     /** The caller's other teams, to compare records against. */
     val otherTeams: List<TeamSummary> = emptyList(),
     val headToHead: HeadToHead? = null,
@@ -213,18 +225,23 @@ data class TeamUiState(
     /** The only admin, with others in the team: the server won't let them leave until someone else is one. */
     val mustHandOver: Boolean get() = isOnlyAdmin && anyoneElse
 
-    /** Nobody else with an account is in the team, so leaving deletes it (or is refused if it has matches). */
-    val leaveDeletesTeam: Boolean get() = isOnlyAdmin && !anyoneElse
+    /** Nobody else with an account is in the team and nothing names it, so leaving deletes it. */
+    val leaveDeletesTeam: Boolean get() = isOnlyAdmin && !anyoneElse && team?.inUse != true
+
+    /**
+     * Nobody else with an account is in the team, but it has matches or tournaments, so it can't be deleted
+     * and the server won't let its only admin leave until someone joins and is made an admin.
+     */
+    val leaveNeedsAdmin: Boolean get() = isOnlyAdmin && !anyoneElse && team?.inUse == true
 }
 
 class TeamViewModel(
     private val teamId: String,
     private val repository: TeamRepository,
     private val social: SocialRepository,
-    authRepository: AuthRepository,
+    /** The signed-in user's profile ID. */
+    val myId: String?,
 ) : ViewModel() {
-
-    val myId: String? = authRepository.currentUser?.uid
 
     private val _state = MutableStateFlow(TeamUiState(myId = myId))
     val state: StateFlow<TeamUiState> = _state
@@ -281,14 +298,42 @@ class TeamViewModel(
         queueAdd { repository.addPlayer(teamId, profileId) }.invokeOnCompletion { _state.update { it.copy(adding = it.adding - profileId) } }
     }
 
-    fun addPlaceholder(name: String, phone: String) = queueAdd { repository.addPlaceholder(teamId, name, phone) }
+    /**
+     * Adds someone who isn't on the app. Without a number, a name already in the team is likely the same
+     * person, so it's held back for the admin to confirm ([TeamUiState.sameName]) and sent again with
+     * [sameNameOk] if it's someone else.
+     */
+    fun addPlaceholder(name: String, phone: String, sameNameOk: Boolean = false) {
+        val s = _state.value
+        if (s.addingPlaceholder) return
+        val trimmed = name.trim()
+        val taken = s.team?.members.orEmpty().any { it.player.name.trim().equals(trimmed, ignoreCase = true) }
+        if (!sameNameOk && phone.isBlank() && taken) {
+            _state.update { it.copy(sameName = trimmed, actionFailed = false, actionError = null) }
+            return
+        }
+        _state.update { it.copy(addingPlaceholder = true, sameName = null, actionFailed = false, actionError = null) }
+        queueAdd(
+            onSuccess = { it.copy(placeholdersAdded = it.placeholdersAdded + 1) },
+            // Someone of that name joined since the team was loaded (another admin, say): ask, as above.
+            onRefused = { e, s -> s.copy(sameName = trimmed).takeIf { !sameNameOk && phone.isBlank() && (e as? ApiException)?.status == HttpStatusCode.Conflict } },
+        ) { repository.addPlaceholder(teamId, name, phone, sameNameOk) }
+            .invokeOnCompletion { _state.update { it.copy(addingPlaceholder = false) } }
+    }
 
-    /** Like [act], but queued rather than dropped while another add runs, and the search stays as it was. */
-    private fun queueAdd(call: suspend () -> SavedTeam) = viewModelScope.launch {
+    /**
+     * Like [act], but queued rather than dropped while another add runs, and the search stays as it was.
+     * [onRefused] may turn a failure into a state of its own instead of an error; null shows the error.
+     */
+    private fun queueAdd(
+        onSuccess: (TeamUiState) -> TeamUiState = { it },
+        onRefused: (Throwable, TeamUiState) -> TeamUiState? = { _, _ -> null },
+        call: suspend () -> SavedTeam,
+    ) = viewModelScope.launch {
         adds.withLock {
             attempt { call() }.fold(
-                onSuccess = { team -> _state.update { it.copy(team = team, actionFailed = false, actionError = null) } },
-                onFailure = { e -> _state.update { it.copy(actionFailed = true, actionError = e.refusal()) } },
+                onSuccess = { team -> _state.update { onSuccess(it.copy(team = team, actionFailed = false, actionError = null)) } },
+                onFailure = { e -> _state.update { onRefused(e, it) ?: it.copy(actionFailed = true, actionError = e.refusal()) } },
             )
         }
     }
@@ -345,7 +390,7 @@ class TeamViewModel(
         }
     }
 
-    fun clearError() = _state.update { it.copy(actionFailed = false, actionError = null) }
+    fun clearError() = _state.update { it.copy(actionFailed = false, actionError = null, sameName = null) }
 
     private fun act(call: suspend () -> SavedTeam) {
         if (_state.value.saving) return

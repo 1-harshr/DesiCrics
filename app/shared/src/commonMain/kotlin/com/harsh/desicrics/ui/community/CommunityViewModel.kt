@@ -6,6 +6,7 @@ import com.harsh.desicrics.api.DirectoryRequest
 import com.harsh.desicrics.api.LookingForRequest
 import com.harsh.desicrics.data.CommunityRepository
 import com.harsh.desicrics.data.TeamRepository
+import com.harsh.desicrics.data.api.ApiException
 import com.harsh.desicrics.model.DirectoryEntry
 import com.harsh.desicrics.model.DirectoryKind
 import com.harsh.desicrics.model.LookingForKind
@@ -15,6 +16,7 @@ import com.harsh.desicrics.model.TeamRanking
 import com.harsh.desicrics.model.TeamRole
 import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.ui.teams.attempt
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +35,10 @@ data class CommunityUiState(
     val saving: Boolean = false,
     val posts: List<LookingForPost> = emptyList(),
     val myPosts: List<LookingForPost> = emptyList(),
-    /** Posts this user has answered in this session, to show "sent". */
+    /** Posts this user has answered in this session, to show "sent" before the list is loaded again. */
     val answered: Set<String> = emptySet(),
+    /** The reply was refused because this user had already answered the post (say, on another device). */
+    val alreadyAnswered: Boolean = false,
     val rankPlayers: Boolean = false,
     val teamRankings: List<TeamRanking> = emptyList(),
     val playerRankings: List<PlayerRanking> = emptyList(),
@@ -78,9 +82,29 @@ class CommunityViewModel(
         repository.post(LookingForRequest(kind, _state.value.city.trim(), date, note.trim(), teamId))
     }
 
-    fun respond(postId: String, message: String, phone: String, onDone: () -> Unit) = act(onDone) {
-        repository.respond(postId, message, phone)
-        _state.update { it.copy(answered = it.answered + postId) }
+    /**
+     * One reply per person per post. If the server says this user already answered, that's not a
+     * connection problem: the post is marked answered and [CommunityUiState.alreadyAnswered] says so.
+     */
+    fun respond(postId: String, message: String, phone: String, onDone: () -> Unit) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true, actionFailed = false, alreadyAnswered = false) }
+        viewModelScope.launch {
+            val result = attempt { repository.respond(postId, message, phone) }
+            val already = (result.exceptionOrNull() as? ApiException)?.status == HttpStatusCode.Conflict
+            _state.update {
+                it.copy(
+                    saving = false,
+                    actionFailed = result.isFailure && !already,
+                    alreadyAnswered = already,
+                    answered = if (result.isSuccess || already) it.answered + postId else it.answered,
+                )
+            }
+            if (result.isSuccess) {
+                onDone()
+                loadNow()
+            }
+        }
     }
 
     fun close(postId: String) = act({}) { repository.close(postId) }
@@ -93,7 +117,7 @@ class CommunityViewModel(
 
     fun removeEntry(id: String) = act({}) { repository.removeEntry(id) }
 
-    fun clearError() = _state.update { it.copy(actionFailed = false) }
+    fun clearError() = _state.update { it.copy(actionFailed = false, alreadyAnswered = false) }
 
     private fun update(transform: (CommunityUiState) -> CommunityUiState) {
         _state.update(transform)

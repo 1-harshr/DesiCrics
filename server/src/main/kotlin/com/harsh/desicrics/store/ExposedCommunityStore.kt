@@ -96,6 +96,13 @@ class ExposedCommunityStore(private val db: Database) : CommunityStore {
             .associate { it[LookingForResponsesTable.postId] to it[count].toInt() }
     }
 
+    override suspend fun respondedTo(uid: String, postIds: Collection<String>): Set<String> = if (postIds.isEmpty()) emptySet() else db.query {
+        LookingForResponsesTable.select(LookingForResponsesTable.postId)
+            .where { (LookingForResponsesTable.uid eq uid) and (LookingForResponsesTable.postId inList postIds) }
+            .map { it[LookingForResponsesTable.postId] }
+            .toSet()
+    }
+
     override suspend fun addEntry(entry: DirectoryEntry, at: Long) {
         db.query {
             DirectoryEntriesTable.insert {
