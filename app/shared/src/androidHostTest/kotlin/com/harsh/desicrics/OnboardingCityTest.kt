@@ -124,6 +124,28 @@ class OnboardingCityTest {
         compose.onNodeWithText("Pune 1").assertIsDisplayed()
     }
 
+    @Test
+    fun aSkippedCityCanBeAddedOnTheFollowStep() {
+        // The city was skipped, so there's nobody to suggest: the step asks for it rather than standing empty (#184).
+        var form by mutableStateOf(ProfileFormState(loading = false, name = "Rohan"))
+        var saved = 0
+        var skipped = 0
+        val state = OnboardingUiState(step = OnboardingStep.FOLLOW, claimable = emptyList(), suggestionsCity = "", suggestions = emptyList())
+        compose.setContent {
+            DesiTheme(darkTheme = false) {
+                OnboardingContent(form, state, OnboardingActions(onUpdate = { form = it(form) }, onSaveCity = { saved++ }, onSkip = { skipped++ }))
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextExists("Popular cities") }
+        compose.onNodeWithText("Skip").assertExists()
+        compose.onNodeWithText("Delhi").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("Delhi", form.city)
+        compose.onNodeWithText("Show teams and players here").performScrollTo().performClick()
+        assertEquals(1, saved)
+        assertEquals(0, skipped)
+    }
+
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextExists(text: String) =
         onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
 }

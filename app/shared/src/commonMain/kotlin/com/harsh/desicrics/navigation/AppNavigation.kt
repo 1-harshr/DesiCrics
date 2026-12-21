@@ -221,7 +221,10 @@ fun AppNavigation(
                 )
             }
             entry<EditProfileRoute> {
-                EditProfileScreen(isOnboarding = false, onDone = back, onBack = back)
+                // Closes only itself: "Saved" closes the screen after a pause, and Back may already have
+                // closed it, while it's still sliding out, so a plain back would leave Me for Home (#212).
+                val close = { backStack.removeLastIf(EditProfileRoute) }
+                EditProfileScreen(isOnboarding = false, onDone = close, onBack = close)
             }
             entry<NewMatchRoute> {
                 // The new match replaces the form, so back from the match goes home, not to the form.
@@ -361,6 +364,11 @@ internal fun routeFor(path: String): NavKey? {
         "team" -> TeamRoute(value)
         else -> null
     }
+}
+
+/** Removes [route] if it's still the top of the stack, so a screen closing twice can't close the one under it. */
+private fun NavBackStack<NavKey>.removeLastIf(route: NavKey) {
+    if (lastOrNull() == route) removeLastOrNull()
 }
 
 private fun NavBackStack<NavKey>.replaceLast(route: NavKey) {

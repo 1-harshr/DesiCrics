@@ -55,10 +55,13 @@ import com.harsh.desicrics.designsystem.component.BrandStatusBar
 import com.harsh.desicrics.designsystem.component.DesiCard
 import com.harsh.desicrics.designsystem.component.DesiTextField
 import com.harsh.desicrics.designsystem.component.ErrorBanner
+import com.harsh.desicrics.designsystem.component.ErrorState
 import com.harsh.desicrics.designsystem.component.FullScreenLoading
 import com.harsh.desicrics.designsystem.component.GhostButton
 import com.harsh.desicrics.designsystem.component.IconTile
 import com.harsh.desicrics.designsystem.component.ListCard
+import com.harsh.desicrics.designsystem.component.DesiSheet
+import com.harsh.desicrics.designsystem.component.DestructiveButton
 import com.harsh.desicrics.designsystem.component.ListRow
 import com.harsh.desicrics.designsystem.component.PillButton
 import com.harsh.desicrics.designsystem.component.PlayerCard
@@ -95,11 +98,19 @@ import org.koin.compose.viewmodel.koinViewModel
  * First run after sign-up, one question per screen: the profile over three steps (saved on leaving the
  * third), then a photo, claiming past matches, a team, people to follow and notifications, each of
  * which can be skipped. [joinCode] comes from a team link the app was opened with; [onJoinedFromLink]
- * clears that link once it's used here. The view models are keyed to the account, so signing out and
- * up again as someone else starts afresh.
+ * clears that link once it's used here. [profileSaved] says the profile already exists, as when onboarding
+ * resumes after the app was closed. The view models are keyed to the account, so signing out and up again
+ * as someone else starts afresh.
  */
 @Composable
-fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Unit, onSignOut: () -> Unit, onFinished: () -> Unit) {
+fun OnboardingScreen(
+    uid: String,
+    joinCode: String?,
+    onJoinedFromLink: () -> Unit,
+    onSignOut: () -> Unit,
+    onFinished: () -> Unit,
+    profileSaved: Boolean = false,
+) {
     val account = koinInject<AuthRepository>().currentUser?.let { it.email ?: it.phone }
     val profile = koinViewModel<EditProfileViewModel>(key = "onboarding-profile-$uid")
     val viewModel = koinViewModel<OnboardingViewModel>(key = "onboarding-$uid")
@@ -123,16 +134,17 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
     }
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
     // Back past the profile after the app was recreated: the suggestions to follow need loading again.
-    LaunchedEffect(form.loading, state.step) {
-        if (!form.loading && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
+    LaunchedEffect(form.loading, form.loadFailed, state.step) {
+        if (!form.loading && !form.loadFailed && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
     }
 
-    // The profile is saved: on to the optional steps, even if the app was recreated while it saved.
+    // The profile is saved: on to the optional steps, even if the app was recreated while it saved. A city
+    // added on the follow step saves it again, and stays there to show who's nearby.
     LaunchedEffect(form.saved) {
         if (form.saved) {
             profile.savedHandled()
             viewModel.loadSuggestions(form.city)
-            viewModel.next()
+            if (state.step == OnboardingStep.GAME) viewModel.next()
         }
     }
     LightStatusBarIcons()
@@ -141,6 +153,7 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
         state = state,
         joinCode = joinCode,
         account = account,
+        profileSaved = profileSaved,
         actions = OnboardingActions(
             onUpdate = profile::update,
             onContinue = {
@@ -163,9 +176,12 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
             onJoin = { code -> viewModel.join(code) { if (code == joinCode) onJoinedFromLink() } },
             onCreateTeam = { name -> viewModel.createTeam(name, form.city) },
             onSearchTeams = viewModel::searchTeams,
-            onToggleRequest = viewModel::toggleJoinRequest,
+            onAskToJoin = viewModel::askToJoin,
+            onWithdrawRequest = viewModel::withdrawJoinRequest,
             onToggleFollow = viewModel::toggleFollow,
             onSignOut = onSignOut,
+            onRetry = profile::retry,
+            onSaveCity = profile::save,
         ),
     )
 }
@@ -181,9 +197,13 @@ class OnboardingActions(
     val onJoin: (code: String) -> Unit = {},
     val onCreateTeam: (name: String) -> Unit = {},
     val onSearchTeams: (query: String) -> Unit = {},
-    val onToggleRequest: (teamId: String) -> Unit = {},
+    val onAskToJoin: (teamId: String) -> Unit = {},
+    val onWithdrawRequest: (teamId: String) -> Unit = {},
     val onToggleFollow: (Suggestion) -> Unit = {},
     val onSignOut: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    /** Saves the city added on the follow step, after it was skipped earlier. */
+    val onSaveCity: () -> Unit = {},
 )
 
 /** Onboarding without its view models, so previews and tests can render any step. */
@@ -194,10 +214,25 @@ fun OnboardingContent(
     actions: OnboardingActions,
     joinCode: String? = null,
     account: String? = null,
+    profileSaved: Boolean = false,
 ) {
     val colors = DesiTheme.colors
     if (form.loading) {
         FullScreenLoading(Modifier.background(colors.bg))
+        return
+    }
+    if (form.loadFailed && profileSaved) {
+        // Resumed without a connection: the form holds a new user's blanks, not the saved name, city and
+        // role, and the steps after it would use them (#213). Load it again first, as Edit profile does.
+        Column(Modifier.fillMaxSize().background(colors.bg)) {
+            BrandStatusBar()
+            ErrorState(
+                stringResource(Res.string.error_profile_title),
+                stringResource(Res.string.error_connection_body),
+                Modifier.padding(DesiTheme.space.screen),
+                onRetry = actions.onRetry,
+            )
+        }
         return
     }
     val steps = state.steps
@@ -223,8 +258,8 @@ fun OnboardingContent(
                     title = stringResource(step.title),
                     subtitle = when {
                         step != OnboardingStep.FOLLOW -> stringResource(step.subtitle)
-                        form.city.isBlank() -> stringResource(Res.string.onboarding_follow_subtitle_no_city)
-                        else -> stringResource(Res.string.onboarding_follow_subtitle, form.city.trim())
+                        state.suggestionsCity.isNullOrEmpty() -> stringResource(Res.string.onboarding_follow_subtitle_no_city)
+                        else -> stringResource(Res.string.onboarding_follow_subtitle, state.suggestionsCity)
                     },
                     onBack = if (index > 0) actions.onBack else null,
                 ) { if (state.stepsKnown) StepProgress(steps.indexOf(step).coerceAtLeast(0), steps.size) }
@@ -242,7 +277,7 @@ fun OnboardingContent(
                         OnboardingStep.PHOTO -> PhotoStep(form, actions)
                         OnboardingStep.CLAIM -> ClaimStep(state, actions)
                         OnboardingStep.TEAM -> TeamStep(state, actions, joinCode)
-                        OnboardingStep.FOLLOW -> FollowStep(state, form.city.trim(), actions)
+                        OnboardingStep.FOLLOW -> FollowStep(form, state, actions)
                         OnboardingStep.NOTIFY -> NotifyStep()
                     }
                 }
@@ -362,6 +397,24 @@ private fun TeamStep(state: OnboardingUiState, actions: OnboardingActions, joinC
         return
     }
     val query = state.teamQuery.trim()
+    // Taking a request back needs a second tap, as on the team's page, so a stray one on "Requested"
+    // doesn't quietly undo it and asking again doesn't notify the admins twice (#107).
+    var withdrawId by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawName by rememberSaveable { mutableStateOf("") }
+    val withdrawing = withdrawId
+    if (withdrawing != null) DesiSheet(
+        stringResource(Res.string.team_withdraw_title, withdrawName),
+        { withdrawId = null },
+        stringResource(Res.string.team_withdraw_hint),
+    ) {
+        DestructiveButton(
+            stringResource(Res.string.team_withdraw_action),
+            { withdrawId = null; actions.onWithdrawRequest(withdrawing) },
+            Modifier.fillMaxWidth(),
+            enabled = !state.working,
+        )
+        GhostButton(stringResource(Res.string.common_cancel), { withdrawId = null }, Modifier.fillMaxWidth())
+    }
     DesiTextField(
         value = state.teamQuery,
         onValueChange = { actions.onSearchTeams(it.take(60)) },
@@ -384,7 +437,14 @@ private fun TeamStep(state: OnboardingUiState, actions: OnboardingActions, joinC
                     trailing = {
                         PillButton(
                             stringResource(if (asked) Res.string.onboarding_team_requested else Res.string.onboarding_team_ask),
-                            { actions.onToggleRequest(team.id) },
+                            {
+                                if (asked) {
+                                    withdrawName = team.name
+                                    withdrawId = team.id
+                                } else {
+                                    actions.onAskToJoin(team.id)
+                                }
+                            },
                             selected = asked,
                             enabled = !state.working,
                         )
@@ -440,8 +500,14 @@ private fun CodeEntry(state: OnboardingUiState, actions: OnboardingActions, join
 }
 
 @Composable
-private fun FollowStep(state: OnboardingUiState, city: String, actions: OnboardingActions) {
+private fun FollowStep(form: ProfileFormState, state: OnboardingUiState, actions: OnboardingActions) {
+    // The city the suggestions are for, as saved; not the field below, which changes as it's typed in.
+    val city = state.suggestionsCity.orEmpty()
     val suggestions = state.suggestions
+    if (suggestions != null && city.isEmpty()) {
+        AddCity(form, actions)
+        return
+    }
     if (suggestions == null) {
         Box(Modifier.fillMaxWidth().padding(DesiTheme.space.s8), contentAlignment = Alignment.Center) {
             BallSpinner(size = 28.dp)
@@ -452,7 +518,7 @@ private fun FollowStep(state: OnboardingUiState, city: String, actions: Onboardi
         DesiCard(Modifier.fillMaxWidth()) {
             IconTile(DesiIcons.Search)
             Text(
-                if (city.isEmpty()) stringResource(Res.string.onboarding_follow_no_city) else stringResource(Res.string.onboarding_follow_none, city),
+                stringResource(Res.string.onboarding_follow_none, city),
                 style = DesiTheme.type.body,
                 color = DesiTheme.colors.ink,
             )
@@ -461,6 +527,25 @@ private fun FollowStep(state: OnboardingUiState, city: String, actions: Onboardi
     }
     FollowGroup(Res.string.onboarding_follow_teams, DesiIcons.Teams, suggestions.filter { it.type == FollowType.TEAM }, actions)
     FollowGroup(Res.string.onboarding_follow_players, DesiIcons.Person, suggestions.filter { it.type == FollowType.PLAYER }, actions)
+}
+
+/**
+ * The city was skipped earlier, so there's nobody nearby to suggest: ask for it here, popular cities first,
+ * rather than leave an empty step (#184). Saving it updates the profile and loads the suggestions.
+ */
+@Composable
+private fun AddCity(form: ProfileFormState, actions: OnboardingActions) {
+    Text(stringResource(Res.string.onboarding_follow_no_city), style = DesiTheme.type.body, color = DesiTheme.colors.muted)
+    ProfileCityField(form, actions.onUpdate, popularWhenEmpty = true)
+    if (form.error == ProfileFormError.SaveFailed) ErrorBanner(stringResource(Res.string.profile_error_save_failed))
+    TonalButton(
+        stringResource(Res.string.onboarding_follow_city_action),
+        onClick = actions.onSaveCity,
+        leadingIcon = DesiIcons.Location,
+        enabled = form.city.isNotBlank() && !form.saving,
+        loading = form.saving,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -545,8 +630,10 @@ private fun BottomBar(form: ProfileFormState, state: OnboardingUiState, isLast: 
         OnboardingStep.PHOTO -> form.photoUrl != null
         OnboardingStep.CLAIM -> state.claimed != null
         OnboardingStep.TEAM -> state.teamName != null || state.requestedTeams.isNotEmpty()
-        // Nothing to suggest leaves nothing to skip.
-        OnboardingStep.FOLLOW -> state.suggestions?.let { list -> list.isEmpty() || list.any { it.following } } ?: false
+        // Nobody nearby leaves nothing to skip; without a city there's still one to add, so it's skippable.
+        OnboardingStep.FOLLOW -> state.suggestions?.let { list ->
+            (list.isEmpty() && !state.suggestionsCity.isNullOrEmpty()) || list.any { it.following }
+        } ?: false
         OnboardingStep.NOTIFY -> true
     }
     val primary = when {

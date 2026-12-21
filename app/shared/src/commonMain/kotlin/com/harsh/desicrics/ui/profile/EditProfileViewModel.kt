@@ -149,7 +149,8 @@ class EditProfileViewModel(
             try {
                 userRepository.saveProfile(request)
                 unchanged = _state.value
-                _state.update { it.copy(hasChanges = false, saved = true) }
+                // What's saved is the profile now, whatever failed to load before.
+                _state.update { it.copy(hasChanges = false, saved = true, loadFailed = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

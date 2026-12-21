@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  * The onboarding steps in order. The first three build the profile, which is saved on leaving [GAME]; the
  * rest need it and can each be skipped, as can [CITY]. [CLAIM] and [NOTIFY] only show when they have something
  * to offer, both known before the count is shown. [FOLLOW] always shows, even with nothing nearby to suggest,
- * so the count never changes partway through (#151).
+ * so the count never changes partway through (#151); with the city skipped it asks for it there (#184).
  */
 enum class OnboardingStep { ABOUT, CITY, GAME, PHOTO, CLAIM, TEAM, FOLLOW, NOTIFY }
 
@@ -114,9 +114,16 @@ class OnboardingViewModel(
         // Only needs the verified number on the sign-in, not a profile, so it can load straight away.
         viewModelScope.launch {
             val found = runCatching { teams.claimable() }.getOrDefault(emptyList())
-            _state.update { it.copy(claimable = found) }
+            _state.update { it.copy(claimable = found).onAShownStep() }
         }
     }
+
+    /**
+     * Onboarding resumed on a step that no longer shows, such as Claim after the claim went through but
+     * before Continue (it isn't kept): on to the next step that does, so the count and Back stay right (#214).
+     */
+    private fun OnboardingUiState.onAShownStep(): OnboardingUiState =
+        if (step in steps) this else steps.firstOrNull { it > step }?.let { copy(step = it) } ?: this
 
     fun setNeedsNotifications(needed: Boolean) = _state.update { it.copy(needsNotifications = needed) }
 
@@ -178,12 +185,21 @@ class OnboardingViewModel(
         }
     }
 
-    /** Asks the team's admins, or takes the request back if it's already been made. */
-    fun toggleJoinRequest(teamId: String) {
-        val asked = teamId in _state.value.requestedTeams
+    /** Asks the team's admins to let this player in. */
+    fun askToJoin(teamId: String) {
+        if (teamId in _state.value.requestedTeams) return
         work(onFailure = { it.copy(requestFailed = true) }) {
-            if (asked) teams.cancelJoinRequest(teamId) else teams.requestToJoin(teamId)
-            _state.update { it.copy(requestedTeams = if (asked) it.requestedTeams - teamId else it.requestedTeams + teamId) }
+            teams.requestToJoin(teamId)
+            _state.update { it.copy(requestedTeams = it.requestedTeams + teamId) }
+        }
+    }
+
+    /** Takes back a request to join; the screen asks first, so a stray tap on "Requested" doesn't (#107). */
+    fun withdrawJoinRequest(teamId: String) {
+        if (teamId !in _state.value.requestedTeams) return
+        work(onFailure = { it.copy(requestFailed = true) }) {
+            teams.cancelJoinRequest(teamId)
+            _state.update { it.copy(requestedTeams = it.requestedTeams - teamId) }
         }
     }
 

@@ -20,7 +20,17 @@ import com.russhwolf.settings.SharedPreferencesSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -61,13 +71,20 @@ class OnboardingViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** A server that can't be reached: nothing to claim, nothing nearby. */
-    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()): OnboardingViewModel {
+    /** By default a server that can't be reached: nothing to claim, nothing nearby. */
+    private fun viewModel(
+        saved: SavedStateHandle = SavedStateHandle(),
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { respond("", HttpStatusCode.InternalServerError) },
+    ): OnboardingViewModel {
         val config = ApiConfig("http://test")
-        val api = DesiCricsApi(HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }), { null }, config)
+        val http = HttpClient(MockEngine(handler)) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+        val api = DesiCricsApi(http, { null }, config)
         return OnboardingViewModel(TeamRepository(api, config, Analytics.None), SocialRepository(api, config), CommunityRepository(api), saved, progress)
             .also { store.put("vm${store.keys().size}", it) }
     }
+
+    private suspend fun OnboardingViewModel.awaitState(check: (OnboardingUiState) -> Boolean) =
+        withContext(Dispatchers.Default) { withTimeout(5_000) { state.first(check) } }
 
     private suspend fun OnboardingViewModel.awaitClaimChecked() =
         withContext(Dispatchers.Default) { withTimeout(5_000) { state.first { it.stepsKnown } } }
@@ -116,13 +133,45 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun aResumedStepThatNoLongerShowsStillMovesOn() = runTest {
+    fun aResumedStepThatNoLongerShowsMovesOn() = runTest {
+        // Closed on Claim after claiming: the claim isn't kept and there's nothing left to claim (#214).
         progress.start("u1")
         progress.saveStep(OnboardingStep.CLAIM.name)
         val vm = viewModel()
         vm.awaitClaimChecked()
-        assertEquals(OnboardingStep.CLAIM, vm.state.value.step)
-        vm.next()
-        assertEquals(OnboardingStep.TEAM, vm.state.value.step)
+        val state = vm.state.value
+        assertEquals(OnboardingStep.TEAM, state.step)
+        assertTrue(state.step in state.steps)
+        vm.back()
+        assertEquals(OnboardingStep.PHOTO, vm.state.value.step)
+    }
+
+    @Test
+    fun askingAndWithdrawingAreSeparate() = runTest {
+        // Tapping "Requested" opens a confirmation; only confirming it withdraws (#107).
+        val sent = ConcurrentLinkedQueue<String>()
+        val vm = viewModel { request ->
+            if (request.url.encodedPath.endsWith("/join-requests")) {
+                sent += request.method.value
+                respond(
+                    """{"id":"t1","name":"Kothrud Kings","city":"Pune","createdBy":"admin","members":[]}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            } else {
+                respond("", HttpStatusCode.InternalServerError)
+            }
+        }
+        vm.awaitClaimChecked()
+        vm.withdrawJoinRequest("t1")
+        vm.askToJoin("t1")
+        vm.awaitState { "t1" in it.requestedTeams && !it.working }
+        // Asking again doesn't take it back, or notify the admins twice.
+        vm.askToJoin("t1")
+        vm.awaitState { !it.working }
+        assertTrue("t1" in vm.state.value.requestedTeams)
+        vm.withdrawJoinRequest("t1")
+        vm.awaitState { "t1" !in it.requestedTeams && !it.working }
+        assertEquals(listOf("POST", "DELETE"), sent.toList())
     }
 }

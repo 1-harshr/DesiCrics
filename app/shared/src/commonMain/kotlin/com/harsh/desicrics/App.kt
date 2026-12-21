@@ -70,6 +70,7 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
                     onJoinedFromLink = onLinkHandled,
                     onSignOut = session::signOut,
                     onFinished = session::finishOnboarding,
+                    profileSaved = current is SessionState.SignedIn,
                 )
                 current == SessionState.Loading -> FullScreenLoading()
                 current == SessionState.SignedOut -> SignInScreen()

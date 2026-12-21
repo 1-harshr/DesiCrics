@@ -1292,7 +1292,7 @@
     <string name="setup_phone_number">Their mobile number</string>
     <string name="setup_mode_guest_hint">A name only. Their runs and wickets stay on this scorecard. Add several at once with commas: Rohan, Kabir, Arjun.</string>
     <!-- Errors: a title saying what didn't happen, a body saying what to do -->
-    <string name="error_connection_body">Check that you're online, then try again. Nothing you've entered is lost.</string>
+    <string name="error_connection_body">Check that you're online, then try again.</string>
     <string name="error_team_title">This team didn't load</string>
     <string name="error_player_title">This player didn't load</string>
     <string name="error_profile_title">Your profile didn't load</string>
@@ -1421,7 +1421,8 @@
     <string name="onboarding_follow_subtitle">The top teams and players in %1$s. You'll hear when they play, win or hit a milestone.</string>
     <string name="onboarding_follow_subtitle_no_city">Follow teams and players to hear when they play, win or hit a milestone.</string>
     <string name="onboarding_follow_none">No teams or players in %1$s to suggest yet. You can find people to follow in Search any time.</string>
-    <string name="onboarding_follow_no_city">Add your city to your profile to see teams and players near you. You can find people to follow in Search any time.</string>
+    <string name="onboarding_follow_no_city">Add your city to see teams and players near you. You can also find people to follow in Search any time.</string>
+    <string name="onboarding_follow_city_action">Show teams and players here</string>
     <string name="onboarding_follow_teams">Teams</string>
     <string name="onboarding_follow_players">Players</string>
     <string name="onboarding_notify_title">Never miss a ball</string>
