@@ -159,7 +159,13 @@ fun EditProfileContent(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val asksFirst = onBack != null && !isOnboarding && !saved && state.hasChanges
     val back: (() -> Unit)? = if (onBack == null) null else ({ if (asksFirst) confirmDiscard = true else onBack() })
-    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = asksFirst, onBackCompleted = { confirmDiscard = true })
+    // Once saved the screen closes by itself; Back in that pause closes it now through [onBack], not the
+    // stack's back, so a back gesture held across the pause can't close a second screen and leave the tab (#212).
+    NavigationBackHandler(
+        rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = asksFirst || (saved && onBack != null),
+        onBackCompleted = { if (asksFirst) confirmDiscard = true else onBack?.invoke() },
+    )
     if (confirmDiscard && onBack != null) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
