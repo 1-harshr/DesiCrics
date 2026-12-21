@@ -612,8 +612,11 @@ private fun ColumnScope.Teams(
         }
     }
     // Organisers can always search for a team to add; others need a team of their own to register.
+    // The auction's teams are fixed when it starts: a team added now would have no purse to bid with.
     val canEnter = !t.started && !t.full && (state.isOrganiser || state.canEnterTeam)
-    if (canEnter) {
+    if (canEnter && state.auctionRunning) {
+        Text(stringResource(Res.string.tournament_teams_locked_auction), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+    } else if (canEnter) {
         val action = if (state.isOrganiser) Res.string.tournament_add_team else Res.string.tournament_register_team
         TonalButton(stringResource(action), onClick = { onSheet(TournamentSheet.EnterTeam) }, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Add)
     }
@@ -629,6 +632,7 @@ private fun ColumnScope.Teams(
                 state.isOrganiser && !t.started,
                 onReview,
                 canRemove = !locked,
+                canConfirm = !state.auctionRunning,
                 divider = index > 0,
                 onClick = { onOpenTeam(team.teamId) },
                 onWithdraw = if (canWithdraw) ({ onSheet(TournamentSheet.Confirm(TournamentConfirm.WithdrawTeam(team))) }) else null,
@@ -667,6 +671,7 @@ private fun EntryRow(
     onWithdraw: (() -> Unit)? = null,
     onRemove: () -> Unit = {},
     canRemove: Boolean = true,
+    canConfirm: Boolean = true,
 ) {
     val pending = team.status == EntryStatus.PENDING
     val invited = team.status == EntryStatus.INVITED
@@ -678,7 +683,7 @@ private fun EntryRow(
         trailing = if (!(canReview && canRemove) && team.status == EntryStatus.CONFIRMED && onWithdraw == null) null else ({
             if (canReview && team.status == EntryStatus.WAITLISTED) {
                 Tag(stringResource(Res.string.entry_waitlisted_tag), tone = TagTone.NEUTRAL, icon = DesiIcons.Clock)
-                TextButton(onClick = { onReview(team.teamId, true) }) {
+                if (canConfirm) TextButton(onClick = { onReview(team.teamId, true) }) {
                     Text(stringResource(Res.string.tournament_confirm), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
                 }
             } else if (team.status == EntryStatus.WAITLISTED) {
@@ -699,7 +704,7 @@ private fun EntryRow(
                 TextButton(onClick = { onReview(team.teamId, false) }) {
                     Text(stringResource(Res.string.tournament_decline), style = DesiTheme.type.button, color = DesiTheme.colors.muted)
                 }
-                TextButton(onClick = { onReview(team.teamId, true) }) {
+                if (canConfirm) TextButton(onClick = { onReview(team.teamId, true) }) {
                     Text(stringResource(Res.string.tournament_confirm), style = DesiTheme.type.button, color = DesiTheme.colors.brand)
                 }
             } else if (canReview && canRemove) {

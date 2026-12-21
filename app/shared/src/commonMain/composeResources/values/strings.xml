@@ -968,6 +968,7 @@
     <string name="entry_leave_confirm_title">Leave the tournament?</string>
     <string name="entry_leave_confirm_body">You come out of the tournament. To come back you'll have to join again, and if it's full by then you'll go on the waiting list.</string>
     <string name="tournament_add_team">Add a team</string>
+    <string name="tournament_teams_locked_auction">The auction is running, so new teams can join once it's over.</string>
     <string name="tournament_team_search">Team name or code</string>
     <string name="tournament_needs_teams">Needs %1$d confirmed teams to start.</string>
     <string name="tournament_best_of_three_too_many">Best of three is between two teams. Remove one to start.</string>

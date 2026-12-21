@@ -208,6 +208,7 @@ class TournamentService(
         val tournament = tournament(tournamentId)
         if (tournament.started) throw ApiException(HttpStatusCode.Conflict, "The tournament has started; its teams are fixed")
         if (tournament.full) throw ApiException(HttpStatusCode.Conflict, "Best of three is between two teams, and both are in")
+        requireNoAuction(tournamentId, joining = true)
         val team = teams.get(teamId) ?: throw ApiException(HttpStatusCode.NotFound, "Team not found")
         val organiser = tournament.isOrganiser(user.uid)
         val status = when {
@@ -239,6 +240,7 @@ class TournamentService(
         val entry = tournament.teams.firstOrNull { it.teamId == teamId } ?: throw ApiException(HttpStatusCode.NotFound, "That team isn't in the tournament")
         val team = teams.get(teamId)
         if (confirm) {
+            if (entry.status != EntryStatus.CONFIRMED) requireNoAuction(tournamentId, joining = true)
             tournaments.setTeamStatus(tournamentId, teamId, EntryStatus.CONFIRMED)
             if (entry.status != EntryStatus.CONFIRMED && team != null) {
                 fillSquad(user.uid, tournamentId, team)
@@ -267,10 +269,14 @@ class TournamentService(
         return details(tournamentId)
     }
 
-    /** A confirmed team bids in the auction once it starts, so it can't leave while the auction runs. */
-    private suspend fun requireNoAuction(tournamentId: String) {
+    /**
+     * The auction's teams are fixed when it starts: a confirmed team can't leave while it runs, and no team can
+     * come in ([joining]), since it would have no purse and no say in the bidding.
+     */
+    private suspend fun requireNoAuction(tournamentId: String, joining: Boolean = false) {
         if (auctionRunning(tournamentId)) {
-            throw ApiException(HttpStatusCode.Conflict, "The auction is running; teams can't leave until it's finished")
+            val message = if (joining) "The auction is running; teams can't join until it's finished" else "The auction is running; teams can't leave until it's finished"
+            throw ApiException(HttpStatusCode.Conflict, message)
         }
     }
 
@@ -279,6 +285,7 @@ class TournamentService(
         val tournament = tournament(tournamentId)
         val team = requireTeamAdmin(user, tournament, teamId)
         if (tournament.teams.first { it.teamId == teamId }.status != EntryStatus.INVITED) throw ApiException(HttpStatusCode.Conflict, "There's no invite to accept")
+        requireNoAuction(tournamentId, joining = true)
         tournaments.setTeamStatus(tournamentId, teamId, EntryStatus.CONFIRMED)
         fillSquad(user.uid, tournamentId, team)
         tell(tournament.organiserIds() - user.uid, NotificationKind.ENTRY_JOINED, tournament, team.name, TEAM)
@@ -670,7 +677,9 @@ class TournamentService(
         while (true) {
             val t = tournament(tournamentId)
             if (t.started) return
-            val team = t.teams.firstOrNull { it.status == EntryStatus.WAITLISTED }?.takeIf { !t.teamsFull }
+            // Where entry is open a waiting team would go straight in, so it waits while the auction runs.
+            val team = t.teams.firstOrNull { it.status == EntryStatus.WAITLISTED }
+                ?.takeIf { !t.teamsFull && (t.teamEntry != EntryPolicy.OPEN || !auctionRunning(tournamentId)) }
             val player = t.players.firstOrNull { it.status == EntryStatus.WAITLISTED }?.takeIf { !t.playersFull }
             if (team == null && player == null) return
             if (team != null) {
