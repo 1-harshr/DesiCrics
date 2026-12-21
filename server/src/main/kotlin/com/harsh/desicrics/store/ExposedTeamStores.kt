@@ -393,14 +393,19 @@ class ExposedTeamStore(private val db: Database) : TeamStore {
         db.query { TeamMembersTable.deleteWhere { (TeamMembersTable.teamId eq teamId) and (TeamMembersTable.playerId eq profileId) } }
     }
 
-    override suspend fun deleteIfUnused(teamId: String): Boolean = db.query {
-        val inUse = MatchesTable.select(MatchesTable.id).where { (MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId) }.limit(1).any() ||
+    /** A match, tournament or looking-for post names the team. Runs inside a transaction. */
+    private fun named(teamId: String): Boolean =
+        MatchesTable.select(MatchesTable.id).where { (MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId) }.limit(1).any() ||
             TournamentTeamsTable.selectAll().where { TournamentTeamsTable.teamId eq teamId }.limit(1).any() ||
             TournamentPlayersTable.selectAll().where { TournamentPlayersTable.teamId eq teamId }.limit(1).any() ||
             TournamentSquadOffersTable.selectAll().where { TournamentSquadOffersTable.teamId eq teamId }.limit(1).any() ||
             TournamentSquadChangesTable.selectAll().where { TournamentSquadChangesTable.teamId eq teamId }.limit(1).any() ||
             LookingForPostsTable.selectAll().where { LookingForPostsTable.teamId eq teamId }.limit(1).any()
-        if (inUse) return@query false
+
+    override suspend fun inUse(teamId: String): Boolean = db.query { named(teamId) }
+
+    override suspend fun deleteIfUnused(teamId: String): Boolean = db.query {
+        if (named(teamId)) return@query false
         FollowsTable.deleteWhere { (FollowsTable.targetType eq FollowType.TEAM) and (FollowsTable.targetId eq teamId) }
         NotificationsTable.deleteWhere { NotificationsTable.teamId eq teamId }
         // Members and join requests go with it (ON DELETE CASCADE).

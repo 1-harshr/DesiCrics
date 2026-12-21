@@ -301,11 +301,26 @@ fun TeamContent(
         { confirmLeave = false; leaveTapped = false },
         when {
             state.mustHandOver -> stringResource(Res.string.team_leave_hand_over)
+            state.leaveNeedsAdmin -> stringResource(Res.string.team_leave_needs_admin)
             state.leaveDeletesTeam -> stringResource(Res.string.team_leave_deletes)
             else -> null
         },
     ) {
-        if (!state.mustHandOver) {
+        if (state.leaveNeedsAdmin) {
+            // Leaving can't work yet; bring someone in who can take over instead.
+            PrimaryButton(
+                stringResource(Res.string.team_invite_short),
+                { confirmLeave = false; onInvite() },
+                Modifier.fillMaxWidth(),
+                leadingIcon = DesiIcons.QrCode,
+            )
+            TonalButton(
+                stringResource(Res.string.team_add_player),
+                { confirmLeave = false; onAdd() },
+                Modifier.fillMaxWidth(),
+                leadingIcon = DesiIcons.PersonAdd,
+            )
+        } else if (!state.mustHandOver) {
             if (leaveTapped && state.actionFailed) ErrorBanner(state.actionError ?: stringResource(Res.string.teams_action_failed))
             DestructiveButton(
                 stringResource(Res.string.team_leave),

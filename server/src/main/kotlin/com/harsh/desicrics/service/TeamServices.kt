@@ -99,7 +99,9 @@ class TeamService(
             TeamRole.ADMIN -> {
                 val asking = teams.joinRequests(teamId)
                 val summaries = players.summaries(asking)
-                team.copy(lastSquad = lastSquad, joinRequests = asking.mapNotNull { summaries[it] })
+                // Only asked when leaving would delete the team, so the app can say up front it won't.
+                val alone = team.members.none { it.player.profileId != user.uid && !it.player.isPlaceholder }
+                team.copy(lastSquad = lastSquad, joinRequests = asking.mapNotNull { summaries[it] }, inUse = alone && teams.inUse(teamId))
             }
             else -> team.copy(
                 joinCode = null,
@@ -200,7 +202,7 @@ class TeamService(
             if (teams.deleteIfUnused(teamId)) return null
             throw ApiException(
                 HttpStatusCode.Conflict,
-                "This team has matches or tournaments, so it needs an admin. Invite someone and make them an admin first",
+                "This team has matches or tournaments, so it needs an admin. Invite someone and make them an admin first.",
             )
         }
         teams.removeMember(teamId, profileId)

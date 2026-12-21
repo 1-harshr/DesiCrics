@@ -177,6 +177,9 @@ interface TeamStore {
 
     suspend fun removeMember(teamId: String, profileId: String)
 
+    /** A match, tournament or looking-for post names the team, so [deleteIfUnused] would keep it. */
+    suspend fun inUse(teamId: String): Boolean
+
     /**
      * Deletes the team with its members, join requests, follows and notifications, unless a match,
      * tournament or looking-for post still names it. False if it's in use and was kept.

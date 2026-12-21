@@ -15,14 +15,24 @@ class TeamLeaveTest {
     private fun member(id: String, role: TeamRole = TeamRole.MEMBER, placeholder: Boolean = false) =
         TeamMember(PlayerSummary(id, id, isPlaceholder = placeholder), role)
 
-    private fun state(vararg members: TeamMember) =
-        TeamUiState(myId = "asha", loading = false, team = SavedTeam("t", "QA Orphan", "", "asha", members.toList()))
+    private fun state(vararg members: TeamMember, inUse: Boolean = false) =
+        TeamUiState(myId = "asha", loading = false, team = SavedTeam("t", "QA Orphan", "", "asha", members.toList(), inUse = inUse))
 
     @Test
     fun theOnlyMemberIsWarnedThatLeavingDeletesTheTeam() {
         val alone = state(member("asha", TeamRole.ADMIN))
         assertTrue(alone.leaveDeletesTeam)
         assertFalse(alone.mustHandOver)
+    }
+
+    @Test
+    fun aTeamWithMatchesIsntOfferedForDeletion() {
+        // #197: the server would refuse, so the sheet asks for someone to take over instead.
+        val withHistory = state(member("asha", TeamRole.ADMIN), member("p-zoya", placeholder = true), inUse = true)
+        assertTrue(withHistory.leaveNeedsAdmin)
+        assertFalse(withHistory.leaveDeletesTeam)
+        assertFalse(withHistory.mustHandOver)
+        assertFalse(state(member("asha", TeamRole.ADMIN)).leaveNeedsAdmin)
     }
 
     @Test

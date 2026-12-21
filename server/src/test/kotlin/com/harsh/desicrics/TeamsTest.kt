@@ -350,7 +350,11 @@ class TeamsTest {
     fun aTeamWithMatchesKeepsItsLastAdmin() = apiTest { client ->
         client.setUpProfile("asha")
         val team = client.createTeam("asha")
+        // Nothing names it yet, so leaving would delete it.
+        assertFalse(client.team("asha", team.id).inUse)
         client.createMatch("asha", teamA = SquadRequest(team.name, listOf(SquadPlayer("Asha"), SquadPlayer("Bilal")), teamId = team.id))
+        // The app is told up front, so it doesn't offer a Leave that can't work.
+        assertTrue(client.team("asha", team.id).inUse)
 
         val refused = client.delete("/teams/${team.id}/members/asha") { bearerAuth("test-asha") }
         assertEquals(HttpStatusCode.Conflict, refused.status)

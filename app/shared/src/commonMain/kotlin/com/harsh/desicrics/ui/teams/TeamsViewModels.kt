@@ -224,8 +224,14 @@ data class TeamUiState(
     /** The only admin, with others in the team: the server won't let them leave until someone else is one. */
     val mustHandOver: Boolean get() = isOnlyAdmin && anyoneElse
 
-    /** Nobody else with an account is in the team, so leaving deletes it (or is refused if it has matches). */
-    val leaveDeletesTeam: Boolean get() = isOnlyAdmin && !anyoneElse
+    /** Nobody else with an account is in the team and nothing names it, so leaving deletes it. */
+    val leaveDeletesTeam: Boolean get() = isOnlyAdmin && !anyoneElse && team?.inUse != true
+
+    /**
+     * Nobody else with an account is in the team, but it has matches or tournaments, so it can't be deleted
+     * and the server won't let its only admin leave until someone joins and is made an admin.
+     */
+    val leaveNeedsAdmin: Boolean get() = isOnlyAdmin && !anyoneElse && team?.inUse == true
 }
 
 class TeamViewModel(
