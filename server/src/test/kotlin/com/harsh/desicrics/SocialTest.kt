@@ -66,6 +66,31 @@ class SocialTest {
     }
 
     @Test
+    fun signingOutStopsThePhonesPushes() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            val team = client.post("/teams") { bearerAuth("test-asha"); jsonBody(TeamRequest("Strikers")) }.body<SavedTeam>()
+            client.put("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-2")) }
+
+            // Someone else can't take a token off another account.
+            client.delete("/me/push-token") { bearerAuth("test-asha"); jsonBody(PushTokenRequest("device-2")) }
+            val signedOut = client.delete("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            assertEquals(HttpStatusCode.NoContent, signedOut.status)
+
+            val strikers = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")), teamId = team.id)
+            val match = client.createMatch("asha", overs = 20, teamA = strikers).match
+            val (a1, a2) = match.teamA.players
+            client.record("asha", match.id, Delivery(0, 1, a1.id, a2.id, match.teamB.players.first().id, runsOffBat = 1))
+            // The inbox still fills; only the signed-out phone is left out.
+            assertEquals(listOf("device-2"), push.devices)
+        }
+    }
+
+    @Test
     fun followersHearAboutStartsResultsAndMilestones() {
         val push = RecordingPushSender()
         apiTest(push) { client ->

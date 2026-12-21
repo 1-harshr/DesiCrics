@@ -144,6 +144,10 @@ class SocialService(
         social.savePushToken(user.uid, request.token, request.platform.take(10), clock())
     }
 
+    /** On sign-out: this phone stops getting the account's notifications (#182). */
+    suspend fun removePushToken(user: FirebasePrincipal, request: PushTokenRequest) =
+        social.deletePushToken(user.uid, request.token)
+
     private companion object {
         const val FEED_SIZE = 100
         const val RECENT_SIZE = 30

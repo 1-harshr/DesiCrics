@@ -95,6 +95,7 @@ enum class TeamError(val message: String) {
 //   GET    /notifications                 → List<Notification>, newest first
 //   POST   /notifications/read            → 204 (marks them all read)
 //   PUT    /me/push-token                 PushTokenRequest → 204
+//   DELETE /me/push-token                 PushTokenRequest → 204 (on sign-out; only the caller's own token)
 //   WS     /matches/{id}/live             → MatchDetails after every change
 //   GET    /m/{id}                        → public HTML scorecard, no sign-in
 

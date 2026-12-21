@@ -234,6 +234,8 @@ interface SocialStore {
     suspend fun savePushToken(uid: String, token: String, platform: String, at: Long)
     suspend fun pushTokens(uids: Collection<String>): Map<String, List<String>>
     suspend fun deletePushTokens(tokens: Collection<String>)
+    /** Removes [token] if it is registered to [uid]; someone else's registration of it is left alone. */
+    suspend fun deletePushToken(uid: String, token: String)
 }
 
 interface TournamentStore {

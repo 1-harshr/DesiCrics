@@ -28,7 +28,7 @@ interface SignInAuth {
     fun phoneCredential(verificationId: String, code: String): AuthCredential
 }
 
-class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider, SignInAuth {
+class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider, SignInAuth, SessionAuth {
 
     val currentUser: AuthUser? get() = auth.currentUser?.toAuthUser()
 
@@ -76,13 +76,14 @@ class AuthRepository(private val auth: FirebaseAuth) : IdTokenProvider, SignInAu
     /** Firebase ID token the DesiCrics server uses to identify the user. */
     override suspend fun idToken(forceRefresh: Boolean): String? = auth.currentUser?.getIdToken(forceRefresh)
 
-    suspend fun signOut() = auth.signOut()
+    override suspend fun signOut() = auth.signOut()
 
     /**
-     * Deletes the Firebase account after the server has cleared the user's data. Firebase can refuse if the
-     * sign-in is old; the data is already gone by then, so the caller just signs out instead.
+     * Deletes the Firebase account after the server has cleared the user's data. Firebase refuses if the
+     * sign-in is old, but the server only clears the data of an old sign-in when it can delete the login
+     * itself, so the caller just signs out then.
      */
-    suspend fun deleteFirebaseUser(): Boolean = try {
+    override suspend fun deleteFirebaseUser(): Boolean = try {
         auth.currentUser?.delete()
         true
     } catch (e: CancellationException) {

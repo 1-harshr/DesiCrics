@@ -6,6 +6,7 @@ import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.AuthUser
 import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.ProfileCache
+import com.harsh.desicrics.data.SignOut
 import com.harsh.desicrics.model.UserProfile
 import com.harsh.desicrics.data.UserRepository
 import com.harsh.desicrics.data.api.DesiCricsApi
@@ -38,11 +39,12 @@ sealed interface SessionState {
 }
 
 class SessionViewModel(
-    private val authRepository: AuthRepository,
+    authRepository: AuthRepository,
     userRepository: UserRepository,
     api: DesiCricsApi,
     profileCache: ProfileCache,
     private val onboarding: OnboardingProgress,
+    private val leave: SignOut,
 ) : ViewModel() {
 
     init {
@@ -76,7 +78,7 @@ class SessionViewModel(
     fun retry() = retries.update { it + 1 }
 
     fun signOut() {
-        viewModelScope.launch { authRepository.signOut() }
+        viewModelScope.launch { leave.signOut() }
     }
 }
 

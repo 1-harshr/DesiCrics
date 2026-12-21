@@ -262,6 +262,10 @@ class DesiCricsApi(
         call { put("$baseUrl/me/push-token") { it(); json(PushTokenRequest(token)) } }
     }
 
+    suspend fun removePushToken(token: String) {
+        call { delete("$baseUrl/me/push-token") { it(); json(PushTokenRequest(token)) } }
+    }
+
     /**
      * Every scorecard of [matchId] as it changes, over a WebSocket, starting with the current one. Ends (or
      * throws) when the connection drops; the caller decides whether to reconnect.

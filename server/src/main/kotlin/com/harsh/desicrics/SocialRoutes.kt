@@ -50,6 +50,10 @@ fun Route.socialRoutes(social: SocialService) {
         social.savePushToken(call.user, call.receive<PushTokenRequest>())
         call.respond(HttpStatusCode.NoContent)
     }
+    delete("/me/push-token") {
+        social.removePushToken(call.user, call.receive<PushTokenRequest>())
+        call.respond(HttpStatusCode.NoContent)
+    }
 }
 
 /**
