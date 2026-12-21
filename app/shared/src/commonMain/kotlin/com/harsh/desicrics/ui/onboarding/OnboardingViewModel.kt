@@ -114,9 +114,16 @@ class OnboardingViewModel(
         // Only needs the verified number on the sign-in, not a profile, so it can load straight away.
         viewModelScope.launch {
             val found = runCatching { teams.claimable() }.getOrDefault(emptyList())
-            _state.update { it.copy(claimable = found) }
+            _state.update { it.copy(claimable = found).onAShownStep() }
         }
     }
+
+    /**
+     * Onboarding resumed on a step that no longer shows, such as Claim after the claim went through but
+     * before Continue (it isn't kept): on to the next step that does, so the count and Back stay right (#214).
+     */
+    private fun OnboardingUiState.onAShownStep(): OnboardingUiState =
+        if (step in steps) this else steps.firstOrNull { it > step }?.let { copy(step = it) } ?: this
 
     fun setNeedsNotifications(needed: Boolean) = _state.update { it.copy(needsNotifications = needed) }
 

@@ -116,13 +116,16 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun aResumedStepThatNoLongerShowsStillMovesOn() = runTest {
+    fun aResumedStepThatNoLongerShowsMovesOn() = runTest {
+        // Closed on Claim after claiming: the claim isn't kept and there's nothing left to claim (#214).
         progress.start("u1")
         progress.saveStep(OnboardingStep.CLAIM.name)
         val vm = viewModel()
         vm.awaitClaimChecked()
-        assertEquals(OnboardingStep.CLAIM, vm.state.value.step)
-        vm.next()
-        assertEquals(OnboardingStep.TEAM, vm.state.value.step)
+        val state = vm.state.value
+        assertEquals(OnboardingStep.TEAM, state.step)
+        assertTrue(state.step in state.steps)
+        vm.back()
+        assertEquals(OnboardingStep.PHOTO, vm.state.value.step)
     }
 }
