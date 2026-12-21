@@ -6,6 +6,7 @@ import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.ProfileCache
 import com.harsh.desicrics.data.SignInAuth
+import com.harsh.desicrics.data.PushTokens
 import com.harsh.desicrics.data.SignOut
 import com.harsh.desicrics.data.CommunityRepository
 import com.harsh.desicrics.data.MatchRepository
@@ -56,7 +57,7 @@ import org.koin.dsl.KoinAppDeclaration
 import org.koin.dsl.binds
 import org.koin.dsl.module
 
-/** Needs an `ApiConfig`, an `AppInfo` and `PushTokens` from the platform module (Android: BuildConfig, iOS: Swift). */
+/** Needs an `ApiConfig` and an `AppInfo` (and, where there is push, `PushTokens`) from the platform module (Android: BuildConfig, iOS: Swift). */
 val dataModule = module {
     single { Firebase.auth }
     single {
@@ -77,8 +78,8 @@ val dataModule = module {
     }
     singleOf(::AuthRepository) binds arrayOf(IdTokenProvider::class, SignInAuth::class)
     singleOf(::DesiCricsApi)
-    // PushTokens comes from the platform module.
-    single { SignOut(get<AuthRepository>(), get<SocialRepository>()::removePushToken, get()) }
+    // PushTokens comes from the platform module; a platform without push signs out without it.
+    single { SignOut(get<AuthRepository>(), get<SocialRepository>()::removePushToken, getOrNull<PushTokens>() ?: PushTokens.None) }
     singleOf(::UserRepository)
     singleOf(::MatchRepository)
     singleOf(::TeamRepository)

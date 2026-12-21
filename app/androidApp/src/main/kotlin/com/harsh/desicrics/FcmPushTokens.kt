@@ -19,5 +19,6 @@ object FcmPushTokens : PushTokens {
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { done ->
     addOnSuccessListener { done.resume(it) }
     addOnFailureListener { done.resumeWithException(it) }
-    addOnCanceledListener { done.cancel() }
+    // A cancelled task is a failed step, not a cancelled caller: signing out must still go on.
+    addOnCanceledListener { done.resumeWithException(IllegalStateException("Push token task was cancelled")) }
 }
