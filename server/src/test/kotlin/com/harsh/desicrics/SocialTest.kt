@@ -173,6 +173,35 @@ class SocialTest {
     }
 
     @Test
+    fun aResultCorrectedByUndoIsToldAgain() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val match = client.createMatch("asha", overs = 20, teamA = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")))).match
+            val (a1, a2) = match.teamA.players
+            val (b1, b2) = match.teamB.players
+
+            suspend fun ball(seq: Int, striker: String, nonStriker: String, bowler: String, runs: Int = 0, wicket: Wicket? = null, innings: Int = 1) =
+                assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(seq, innings, striker, nonStriker, bowler, runs, wicket = wicket)).status)
+
+            ball(0, a1.id, a2.id, b1.id, runs = 6)
+            ball(1, a1.id, a2.id, b1.id, wicket = Wicket(DismissalKind.BOWLED, a1.id))
+            // The winning wicket was a mistake: taken back, a run scored, then the wicket the next ball.
+            ball(2, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+            assertEquals(HttpStatusCode.OK, client.delete("/matches/${match.id}/last") { bearerAuth("test-asha") }.status)
+            ball(2, b1.id, b2.id, a1.id, runs = 1, innings = 2)
+            ball(3, b2.id, b1.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b2.id), innings = 2)
+
+            val results = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+                .filter { it.kind == NotificationKind.MATCH_RESULT }
+            assertEquals(listOf("Strikers won by 5 runs · Strikers 6/1 (0.2) · Royals 1/1 (0.2)", "Strikers won by 6 runs · Strikers 6/1 (0.2) · Royals 0/1 (0.1)"), results.map { it.detail })
+        }
+    }
+
+    @Test
     fun unfollowingClearsTheLiveScoreNotification() {
         val push = RecordingPushSender()
         apiTest(push) { client ->

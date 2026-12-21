@@ -7,6 +7,7 @@ import com.harsh.desicrics.db.query
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.Notification
 import com.harsh.desicrics.model.NotificationKind
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -107,13 +108,15 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
                 .map { it[NotificationsTable.uid] }.toSet()
         }
 
-    override suspend fun toldAboutMatch(uids: Collection<String>, kind: NotificationKind, matchId: String, playerName: String?, value: Int?): Set<String> =
+    override suspend fun toldAboutMatch(uids: Collection<String>, kind: NotificationKind, matchId: String, playerName: String?, value: Int?, detail: String?): Set<String> =
         if (uids.isEmpty()) emptySet() else db.query {
             NotificationsTable.select(NotificationsTable.uid)
                 .where {
                     (NotificationsTable.uid inList uids) and (NotificationsTable.kind eq kind) and (NotificationsTable.matchId eq matchId) and
                         (if (playerName == null) NotificationsTable.playerName.isNull() else NotificationsTable.playerName eq playerName) and
-                        (if (value == null) NotificationsTable.amount.isNull() else NotificationsTable.amount eq value)
+                        (if (value == null) NotificationsTable.amount.isNull() else NotificationsTable.amount eq value) and
+                        // Stored cut to 200, so compared the same way.
+                        (if (detail == null) Op.TRUE else NotificationsTable.detail eq detail.take(200))
                 }
                 .map { it[NotificationsTable.uid] }.toSet()
         }

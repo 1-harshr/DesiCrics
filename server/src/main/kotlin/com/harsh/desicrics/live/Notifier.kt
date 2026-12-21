@@ -240,7 +240,9 @@ class Notifier(
         once: Boolean = true,
     ) {
         // Undoing a ball and scoring it again crosses the same line again; followers hear the first time only (#219).
-        val uids = if (once) uids - social.toldAboutMatch(uids, kind, match.id, playerName, value) else uids
+        // A result is told again only if it changed, e.g. the winning ball was undone because it was wrong.
+        val sameDetail = if (kind == NotificationKind.MATCH_RESULT) detail else null
+        val uids = if (once) uids - social.toldAboutMatch(uids, kind, match.id, playerName, value, sameDetail) else uids
         if (uids.isEmpty()) return
         val at = clock()
         social.addNotifications(
