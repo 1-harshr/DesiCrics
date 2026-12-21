@@ -57,17 +57,21 @@ class PushService : FirebaseMessagingService() {
         post(null, body.hashCode(), notification)
     }
 
-    /** One quiet notification per followed match, updated in place each over and wicket until it ends. */
+    /**
+     * One quiet notification per followed match, updated in place each over and wicket until it ends, stops
+     * being live, or they unfollow.
+     */
     private fun showLiveScore(data: Map<String, String>) {
         val matchId = data["matchId"] ?: return
         val notification = NotificationCompat.Builder(this, LIVE_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(data["title"] ?: getString(R.string.app_name))
             .setContentText(data["score"])
-            .setOngoing(true)
+            // Not ongoing: it can be swiped away on every Android version (#221).
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            // Each update renews this; a match abandoned without a result stops showing after a while.
+            // Each update renews this. If the scorer stops scoring without ending the match, the stale score
+            // goes once no over or wicket has come in for a while.
             .setTimeoutAfter(LIVE_TIMEOUT_MS)
             .setContentIntent(openLink("/m/$matchId", matchId.hashCode()))
             .build()
@@ -110,7 +114,8 @@ class PushService : FirebaseMessagingService() {
         const val LIVE_CHANNEL = "live_scores"
         /** Live scores are told apart by their match ID tag; the ID itself is shared. */
         const val LIVE_ID = 1
-        const val LIVE_TIMEOUT_MS = 3 * 60 * 60 * 1000L
+        /** Longer than an over or an innings break usually takes, so a match being scored keeps its notification. */
+        const val LIVE_TIMEOUT_MS = 45 * 60 * 1000L
 
         /** Both channels, created when the app starts so a background push already has its own. */
         fun createChannels(context: Context) {

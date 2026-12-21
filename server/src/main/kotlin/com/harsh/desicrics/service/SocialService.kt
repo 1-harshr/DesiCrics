@@ -2,6 +2,7 @@ package com.harsh.desicrics.service
 
 import com.harsh.desicrics.api.PushTokenRequest
 import com.harsh.desicrics.auth.FirebasePrincipal
+import com.harsh.desicrics.live.Notifier
 import com.harsh.desicrics.model.Follow
 import com.harsh.desicrics.model.FollowType
 import com.harsh.desicrics.model.Match
@@ -23,6 +24,7 @@ class SocialService(
     private val teams: TeamStore,
     private val players: PlayerStore,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val notifier: Notifier? = null,
 ) {
     /**
      * The caller's own unfinished matches first, then everyone's live, upcoming and recent ones. Within
@@ -133,7 +135,17 @@ class SocialService(
         social.follow(user.uid, type, targetId, clock())
     }
 
-    suspend fun unfollow(user: FirebasePrincipal, type: FollowType, targetId: String) = social.unfollow(user.uid, type, targetId)
+    /** Also clears the live score notification of any of their matches in progress, so it doesn't linger (#221). */
+    suspend fun unfollow(user: FirebasePrincipal, type: FollowType, targetId: String) {
+        social.unfollow(user.uid, type, targetId)
+        if (notifier == null) return
+        val recent = when (type) {
+            FollowType.PLAYER -> matches.forPlayer(targetId, LIVE_LOOKBACK)
+            FollowType.TEAM -> matches.forTeam(targetId, LIVE_LOOKBACK)
+        }
+        val live = recent.filter { it.status == MatchStatus.IN_PROGRESS }.mapNotNull { matches.details(it.id)?.match }
+        notifier.unfollowed(user.uid, live)
+    }
 
     suspend fun notifications(user: FirebasePrincipal): List<Notification> = social.notifications(user.uid, limit = 100)
 
@@ -149,6 +161,8 @@ class SocialService(
         social.deletePushToken(user.uid, request.token)
 
     private companion object {
+        /** How many of a team's or player's latest matches to look through for live ones. */
+        const val LIVE_LOOKBACK = 20
         const val FEED_SIZE = 100
         const val RECENT_SIZE = 30
         const val MY_RECENT_SIZE = 3

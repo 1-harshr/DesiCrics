@@ -173,6 +173,49 @@ class SocialTest {
     }
 
     @Test
+    fun unfollowingClearsTheLiveScoreNotification() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            val team = client.post("/teams") { bearerAuth("test-asha"); jsonBody(TeamRequest("Strikers")) }.body<SavedTeam>()
+            client.put("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val strikers = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")), teamId = team.id)
+            val match = client.createMatch("asha", overs = 20, teamA = strikers).match
+            val (a1, a2) = match.teamA.players
+            val b1 = match.teamB.players.first()
+            repeat(6) { assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(it, 1, a1.id, a2.id, b1.id, 0)).status) }
+            assertEquals(listOf("live"), push.data.map { it.getValue("type") })
+
+            client.delete("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            assertEquals(listOf("live", "live_ended"), push.data.map { it.getValue("type") })
+            assertEquals(match.id, push.data.last().getValue("matchId"))
+            assertEquals(listOf("device-1"), push.dataTokens.last())
+        }
+    }
+
+    @Test
+    fun unfollowingOneOfTwoWaysYouFollowAMatchKeepsItsLiveScore() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            val team = client.post("/teams") { bearerAuth("test-asha"); jsonBody(TeamRequest("Strikers")) }.body<SavedTeam>()
+            client.put("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val strikers = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")), teamId = team.id)
+            val match = client.createMatch("asha", overs = 20, teamA = strikers).match
+            val (a1, a2) = match.teamA.players
+            client.record("asha", match.id, Delivery(0, 1, a1.id, a2.id, match.teamB.players.first().id, 1))
+
+            client.delete("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            assertTrue(push.data.none { it["type"] == "live_ended" })
+        }
+    }
+
+    @Test
     fun followsAreListedAndCanBeUndone() = apiTest { client ->
         client.setUpProfile("asha", name = "Asha Rao")
         client.setUpProfile("dev", name = "Dev")

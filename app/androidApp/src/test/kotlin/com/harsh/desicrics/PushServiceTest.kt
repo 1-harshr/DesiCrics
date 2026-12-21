@@ -44,7 +44,10 @@ class PushServiceTest {
         val first = shown.single().notification
         assertEquals("live_scores", first.channelId)
         assertEquals("Strikers 36/0 (1.0)", first.extras.getString(Notification.EXTRA_TEXT))
-        assertTrue(first.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        // It can be swiped away, and a match nobody scores any more stops showing it (#221).
+        assertTrue(first.flags and Notification.FLAG_ONGOING_EVENT == 0)
+        assertEquals(PushService.LIVE_TIMEOUT_MS, first.timeoutAfter)
+        assertTrue(PushService.LIVE_TIMEOUT_MS <= 60 * 60 * 1000L)
         // The quiet channel: no sound or pop-up for every over.
         assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel("live_scores").importance)
 

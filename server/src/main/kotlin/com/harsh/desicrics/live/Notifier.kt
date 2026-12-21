@@ -71,12 +71,29 @@ class Notifier(
      */
     private suspend fun liveProgress(before: MatchDetails?, after: MatchDetails, followers: Set<String>) {
         val match = after.match
-        val ended = before?.match?.status == MatchStatus.IN_PROGRESS && match.status == MatchStatus.COMPLETED
+        // Finished, or put back on the schedule by an undo: either way there's no live score to show.
+        val ended = before?.match?.status == MatchStatus.IN_PROGRESS && match.status != MatchStatus.IN_PROGRESS
         val ball = after.deliveries.lastOrNull()?.takeIf { after.deliveries.size > (before?.deliveries?.size ?: 0) }
         val overDone = ball != null && ball.isLegal && (match.innings.lastOrNull()?.legalBalls ?: 0) % 6 == 0
         if (!ended && (match.status != MatchStatus.IN_PROGRESS || ball == null || (!overDone && ball.wicket == null))) return
         val tokens = social.pushTokens(followers).values.flatten()
         if (tokens.isEmpty()) return
+        sendLive(tokens, match, ended)
+    }
+
+    /**
+     * [uid] stopped following a team or player. Their live score notification goes for each of [live] (the
+     * team's or player's matches in progress, with rosters) they no longer follow some other way (#221).
+     */
+    suspend fun unfollowed(uid: String, live: List<Match>) {
+        val stale = live.filter { it.status == MatchStatus.IN_PROGRESS && uid !in followersOf(it) }
+        if (stale.isEmpty()) return
+        val tokens = social.pushTokens(listOf(uid)).values.flatten()
+        if (tokens.isEmpty()) return
+        stale.forEach { sendLive(tokens, it, ended = true) }
+    }
+
+    private suspend fun sendLive(tokens: List<String>, match: Match, ended: Boolean) {
         val data = mapOf(
             "type" to if (ended) "live_ended" else "live",
             "matchId" to match.id,
