@@ -149,7 +149,7 @@ interface PlayerStore {
      */
     suspend fun merge(placeholderId: String, userId: String): Boolean
 
-    /** Clears a deleted account's personal data, keeping the rows old scorecards point at. */
+    /** Clears a deleted account's personal data, follows, inbox and push tokens, keeping the rows old scorecards point at. */
     suspend fun anonymise(uid: String, at: Long)
 }
 

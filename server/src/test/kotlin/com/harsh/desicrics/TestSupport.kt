@@ -84,9 +84,12 @@ fun apiTest(
 class RecordingPushSender : PushSender {
     val sent = mutableListOf<String>()
     val data = mutableListOf<Map<String, String>>()
+    /** Every device a notification (not a live score) went to. */
+    val devices: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
 
     override suspend fun send(tokens: List<String>, title: String, body: String, data: Map<String, String>): List<String> {
         sent += body
+        devices += tokens
         return emptyList()
     }
 
