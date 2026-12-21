@@ -1219,6 +1219,23 @@
     <string name="undo_retired_hurt">%1$s retired hurt</string>
     <string name="undo_retired_not_out">%1$s retired not out</string>
     <string name="undo_retired_out">%1$s retired out</string>
+    <string name="undo_declared">%1$s declared at %2$s</string>
+    <string name="undo_bowler_change_to">Bowler change to %1$s</string>
+    <string name="undo_bowler_change">Bowler change</string>
+    <string name="undo_swap_ends">Batters swapped ends</string>
+    <plurals name="undo_penalty">
+        <item quantity="one">%1$d penalty run to %2$s</item>
+        <item quantity="other">%1$d penalty runs to %2$s</item>
+    </plurals>
+    <plurals name="undo_revised_overs">
+        <item quantity="one">Overs revised to %1$d</item>
+        <item quantity="other">Overs revised to %1$d</item>
+    </plurals>
+    <plurals name="undo_revised_target">
+        <item quantity="one">Revised to %1$d over, target %2$d</item>
+        <item quantity="other">Revised to %1$d overs, target %2$d</item>
+    </plurals>
+    <string name="undo_end_match">%1$s. Undo reopens the match.</string>
     <string name="score_saving">Saving…</string>
     <string name="score_checking">Checking the last score…</string>
     <string name="score_confirmed">Last confirmed %1$s</string>

@@ -5,11 +5,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
+import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.Player
+import com.harsh.desicrics.model.Team
+import com.harsh.desicrics.model.TeamSide
+import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Wicket
 import com.harsh.desicrics.scoring.BallEvent
+import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.text.ballFor
 import com.harsh.desicrics.ui.text.commentaryText
+import com.harsh.desicrics.ui.text.undoText
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,5 +84,27 @@ class ScoringTextTest {
                 ball(runsOffBat = 1, wicket = runOut) to null,
             ),
         )
+    }
+
+    @Test
+    fun undoNamesTheEventItTakesBack() {
+        val xmen = Team("Xmen", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Royals", listOf("Esha", "Amit", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, xmen, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val balls = listOf(Delivery(0, 1, "a0", "a1", "b0", runsOffBat = 1), Delivery(1, 1, "a1", "a0", "b0", wicket = Wicket(DismissalKind.BOWLED, "a1")))
+        val cases = listOf(
+            emptyList<MatchEvent>() to "0.2 · Esha to Aarav, OUT! Aarav b Esha",
+            listOf(MatchEvent.Declare(2, 1)) to "Xmen declared at 1/1",
+            listOf(MatchEvent.ReplaceBowler(2, 1, "b1")) to "Bowler change to Amit",
+            listOf(MatchEvent.SwapEnds(2, 1)) to "Batters swapped ends",
+            listOf(MatchEvent.Retire(2, 1, "a0", out = false)) to "Rohan retired hurt",
+            listOf(MatchEvent.Penalty(2, 1, toBattingSide = true, runs = 5)) to "5 penalty runs to Xmen",
+        )
+        val texts = mutableListOf<String>()
+        compose.setContent {
+            cases.forEach { (events, _) -> texts += undoText(ScoringEngine.compute(match, balls, events), events, balls.size + events.size) }
+        }
+        compose.waitForIdle()
+        assertEquals(cases.map { it.second }, texts)
     }
 }
