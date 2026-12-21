@@ -720,7 +720,10 @@
     <string name="new_match_squad_hint">Tick who's playing. Last match's squad is ticked for you.</string>
     <string name="new_match_squad_captain">Captain</string>
     <string name="new_match_squad_keeper">Keeper</string>
-    <string name="new_match_squad_done">Use %1$d players</string>
+    <plurals name="new_match_squad_done">
+        <item quantity="one">Use %1$d player</item>
+        <item quantity="other">Use %1$d players</item>
+    </plurals>
     <string name="new_match_squad_change">Change squad</string>
     <string name="new_match_squad_clear">Not a saved team</string>
     <string name="new_match_captain_short">(c)</string>
@@ -763,7 +766,10 @@
     <string name="common_cancel">Cancel</string>
 
     <!-- Today feed, search, notifications, following -->
-    <string name="home_section_mine">Your match</string>
+    <plurals name="home_section_mine">
+        <item quantity="one">Your match</item>
+        <item quantity="other">Your matches</item>
+    </plurals>
     <string name="home_section_my_recent">Your recent matches</string>
     <string name="home_section_upcoming">Upcoming</string>
     <string name="home_search">Search</string>
