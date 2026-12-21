@@ -65,10 +65,18 @@ object TournamentEngine {
             }
             TournamentFormat.ROUND_ROBIN, TournamentFormat.GROUPS_KNOCKOUT, TournamentFormat.BOX_LEAGUE -> {
                 val advance = advanceCount(tournament)
+                if (advance == 0) return emptyList()
+                // Playoffs are seeded by league finish, with byes for the top seeds when the qualifiers don't
+                // make a full bracket (three groups sending two each, say).
+                val seeds = playoffSeeds(tournament, fixtures, advance)
+                val playoffSeed = seeds.associate { it.teamId to it.seed }
                 if (latest.first().fixture!!.stage == Stage.LEAGUE) {
-                    if (advance == 0) emptyList() else knockoutRound(round + 1, playoffSeeds(tournament, fixtures, advance))
+                    knockoutRound(round + 1, seeds.drop(byeCount(seeds.size)), field = seeds.size)
                 } else {
-                    knockoutRound(round + 1, latest.map { winner(tournament, it) }.sortedBy { it.seed })
+                    val firstPlayoff = fixtures.any { it.fixture!!.round == round - 1 && it.fixture.stage == Stage.LEAGUE }
+                    val byes = if (firstPlayoff) seeds.take(byeCount(seeds.size)) else emptyList()
+                    val winners = latest.map { match -> winner(tournament, match).let { team -> seeds.first { it.teamId == team.teamId } } }
+                    knockoutRound(round + 1, (byes + winners).sortedBy { playoffSeed[it.teamId] })
                 }
             }
             TournamentFormat.DOUBLE_OUT -> {
@@ -95,6 +103,20 @@ object TournamentEngine {
         if (tournament.format != TournamentFormat.KNOCKOUT) return emptyList()
         val teams = tournament.confirmedTeams.sortedBy { it.seed }
         return teams.take(byeCount(teams.size))
+    }
+
+    /**
+     * The top playoff seeds who skip the first playoff round after a league, best first, once the league is
+     * finished. Empty while it's still being played, without playoffs, or when the qualifiers make a full
+     * bracket (2, 4, 8… teams).
+     */
+    fun playoffByes(tournament: Tournament, fixtures: List<Match>): List<TournamentTeam> {
+        val advance = advanceCount(tournament)
+        if (tournament.format !in setOf(TournamentFormat.ROUND_ROBIN, TournamentFormat.GROUPS_KNOCKOUT, TournamentFormat.BOX_LEAGUE) || advance == 0) return emptyList()
+        val league = fixtures.filter { it.fixture?.stage == Stage.LEAGUE }
+        if (league.isEmpty() || league.any { it.status != MatchStatus.COMPLETED }) return emptyList()
+        val seeds = playoffSeeds(tournament, fixtures, advance)
+        return seeds.take(byeCount(seeds.size))
     }
 
     /**

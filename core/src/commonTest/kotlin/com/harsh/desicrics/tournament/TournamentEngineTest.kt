@@ -171,6 +171,38 @@ class TournamentEngineTest {
     }
 
     @Test
+    fun playoffsThatArentAFullBracketGiveTheTopSeedsByes() {
+        // Three groups of two-plus, two through from each: six qualifiers, so the top two skip the quarters.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 9, groups = 3, advance = 2)
+        val league = TournamentEngine.firstRound(cup).map { play(it, favourites) }
+        val byes = TournamentEngine.playoffByes(cup, league)
+        assertEquals(listOf("t1", "t2"), byes.map { it.teamId })
+        val quarters = TournamentEngine.nextRound(cup, league)
+        assertEquals(listOf(Stage.QUARTERFINAL, Stage.QUARTERFINAL), quarters.map { it.stage })
+        assertTrue(quarters.none { it.teamA in listOf("t1", "t2") || it.teamB in listOf("t1", "t2") })
+
+        val played = run(cup, favourites)
+        val semis = played.filter { it.fixture!!.stage == Stage.SEMIFINAL }
+        assertEquals(2, semis.size)
+        assertTrue(semis.flatMap { listOf(it.teamA.teamId, it.teamB.teamId) }.containsAll(listOf("t1", "t2")))
+        assertEquals(1, played.count { it.fixture!!.stage == Stage.FINAL })
+        assertEquals("t1", TournamentEngine.champion(cup, played))
+    }
+
+    @Test
+    fun everyGroupsAndAdvanceComboReachesAFinal() {
+        for (groups in 2..8) for (advance in listOf(1, 2, 4)) {
+            val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = groups * advance + groups, groups = groups, advance = advance)
+            val played = run(cup, favourites)
+            val playoffTeams = played.filter { it.fixture!!.stage != Stage.LEAGUE }.flatMap { listOf(it.teamA.teamId, it.teamB.teamId) }.toSet()
+            assertEquals(1, played.count { it.fixture!!.stage == Stage.FINAL }, "$groups groups, $advance through")
+            assertEquals("t1", TournamentEngine.champion(cup, played), "$groups groups, $advance through")
+            // Every qualifier plays in the playoffs; none is dropped.
+            assertEquals(groups * advance, playoffTeams.size, "$groups groups, $advance through")
+        }
+    }
+
+    @Test
     fun everyGroupNeedsAsManyTeamsAsGoThrough() {
         // Two per group from two groups needs four teams; four per group needs eight.
         assertEquals(4, tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 0, groups = 2, advance = 2).teamsNeeded)

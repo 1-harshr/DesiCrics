@@ -219,6 +219,26 @@ function byes({ tournament: t }: TournamentDetails): TournamentTeam[] {
 }
 
 /**
+ * The top playoff seeds who skip the first playoff round after a league, once the league is finished, as
+ * TournamentEngine.playoffByes in core: group winners first, then runners-up, each place by points then NRR.
+ */
+function playoffByes({ tournament: t, fixtures = [], tables = [] }: TournamentDetails): TournamentTeam[] {
+  if (!["ROUND_ROBIN", "GROUPS_KNOCKOUT", "BOX_LEAGUE"].includes(t.format)) return [];
+  const advance = t.format === "BOX_LEAGUE" ? 4 : (t.advance ?? 0);
+  const league = fixtures.filter((match) => match.fixture?.stage === "LEAGUE");
+  if (advance === 0 || league.length === 0 || league.some((match) => match.status !== "COMPLETED")) return [];
+  const qualifiers: PointsRow[] = [];
+  for (let place = 0; place < advance; place++) {
+    const rows = tables.flatMap((table) => (table[place] ? [table[place]!] : []));
+    qualifiers.push(...rows.sort((a, b) => points(b) - points(a) || netRunRate(b) - netRunRate(a)));
+  }
+  let size = 1;
+  while (size < qualifiers.length) size *= 2;
+  const teams = new Map((t.teams ?? []).map((team) => [team.teamId, team]));
+  return qualifiers.slice(0, size - qualifiers.length).flatMap((row) => teams.get(row.teamId) ?? []);
+}
+
+/**
  * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes to
  * the higher seed), as TournamentEngine.throughOnSeed in core.
  */
@@ -238,7 +258,10 @@ function Fixtures({ details }: { details: TournamentDetails }) {
   if (!details.tournament.started) return <EmptyState icon="calendar_month" title={s("web_tournament_not_started")} />;
   if (fixtures.length === 0) return <EmptyState icon="calendar_month" title={s("tournament_no_fixtures")} />;
 
-  const skipped = byes(details);
+  const knockoutByes = byes(details);
+  const skipped = knockoutByes.length > 0 ? knockoutByes : playoffByes(details);
+  const playoffRounds = fixtures.filter((match) => match.fixture && match.fixture.stage !== "LEAGUE").map((match) => match.fixture!.round);
+  const byeRound = knockoutByes.length > 0 || playoffRounds.length === 0 ? 1 : Math.min(...playoffRounds);
   const sections = new Map<string, { round: number; group: number; matches: Match[] }>();
   for (const match of fixtures) {
     const round = match.fixture?.round ?? 0;
@@ -269,7 +292,7 @@ function Fixtures({ details }: { details: TournamentDetails }) {
                   </div>
                 );
               })}
-              {round === 1 && skipped.length > 0 && (
+              {round === byeRound && skipped.length > 0 && (
                 <ListCard>
                   <ListRow
                     leading={<IconTile icon="arrow_forward" />}
