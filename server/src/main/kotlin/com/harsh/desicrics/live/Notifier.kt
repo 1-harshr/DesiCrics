@@ -6,6 +6,8 @@ import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.Notification
 import com.harsh.desicrics.model.NotificationKind
+import com.harsh.desicrics.model.endingLine
+import com.harsh.desicrics.model.resultLine
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.store.SocialStore
 import org.slf4j.LoggerFactory
@@ -35,7 +37,8 @@ object LoggingPushSender : PushSender {
 /**
  * Tells followers about the matches they care about: when one starts, when it ends, and when a followed
  * player passes 50 or 100 runs or takes 5 wickets. Each goes in the inbox and, where a device is
- * registered, out as a push. The scorer isn't told about their own match.
+ * registered, out as a push. The scorer isn't told about their own match, and nobody is told the same thing
+ * about a match twice.
  */
 class Notifier(
     private val social: SocialStore,
@@ -52,8 +55,10 @@ class Notifier(
             (before?.match?.status == MatchStatus.SCHEDULED && match.status == MatchStatus.IN_PROGRESS)
         when {
             started -> notify(matchFollowers, NotificationKind.MATCH_STARTED, match, title, message = "$title has started")
-            before != null && before.match.status != MatchStatus.COMPLETED && match.status == MatchStatus.COMPLETED ->
-                notify(matchFollowers, NotificationKind.MATCH_RESULT, match, title, detail = match.scoreSummary, message = "$title: ${match.scoreSummary}")
+            before != null && before.match.status != MatchStatus.COMPLETED && match.status == MatchStatus.COMPLETED -> {
+                val result = resultSummary(match)
+                notify(matchFollowers, NotificationKind.MATCH_RESULT, match, title, detail = result, message = "$title: $result")
+            }
         }
         if (before != null) milestones(before, after, title)
         liveProgress(before, after, matchFollowers)
@@ -66,12 +71,29 @@ class Notifier(
      */
     private suspend fun liveProgress(before: MatchDetails?, after: MatchDetails, followers: Set<String>) {
         val match = after.match
-        val ended = before?.match?.status == MatchStatus.IN_PROGRESS && match.status == MatchStatus.COMPLETED
+        // Finished, or put back on the schedule by an undo: either way there's no live score to show.
+        val ended = before?.match?.status == MatchStatus.IN_PROGRESS && match.status != MatchStatus.IN_PROGRESS
         val ball = after.deliveries.lastOrNull()?.takeIf { after.deliveries.size > (before?.deliveries?.size ?: 0) }
         val overDone = ball != null && ball.isLegal && (match.innings.lastOrNull()?.legalBalls ?: 0) % 6 == 0
         if (!ended && (match.status != MatchStatus.IN_PROGRESS || ball == null || (!overDone && ball.wicket == null))) return
         val tokens = social.pushTokens(followers).values.flatten()
         if (tokens.isEmpty()) return
+        sendLive(tokens, match, ended)
+    }
+
+    /**
+     * [uid] stopped following a team or player. Their live score notification goes for each of [live] (the
+     * team's or player's matches in progress, with rosters) they no longer follow some other way (#221).
+     */
+    suspend fun unfollowed(uid: String, live: List<Match>) {
+        val stale = live.filter { it.status == MatchStatus.IN_PROGRESS && uid !in followersOf(it) }
+        if (stale.isEmpty()) return
+        val tokens = social.pushTokens(listOf(uid)).values.flatten()
+        if (tokens.isEmpty()) return
+        stale.forEach { sendLive(tokens, it, ended = true) }
+    }
+
+    private suspend fun sendLive(tokens: List<String>, match: Match, ended: Boolean) {
         val data = mapOf(
             "type" to if (ended) "live_ended" else "live",
             "matchId" to match.id,
@@ -106,6 +128,16 @@ class Notifier(
         }
     }
 
+    /**
+     * Who won, then the scores: "Royals won by 6 wickets · Strikers 145/6 (20.0) · Royals 146/4 (18.2)". A match
+     * that stopped early already ends its summary with how (#218).
+     */
+    private fun resultSummary(match: Match): String {
+        val result = match.result ?: return match.scoreSummary
+        if (match.endingLine(result) != null) return match.scoreSummary
+        return listOf(match.resultLine(result), match.scoreSummary).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
     /** A fixture's start time moved: everyone following either team or a player in it hears. */
     suspend fun rescheduled(match: Match) {
         val title = "${match.teamA.name} vs ${match.teamB.name}"
@@ -116,6 +148,8 @@ class Notifier(
             title,
             detail = match.scheduledAt?.toString().orEmpty(),
             message = "$title has been rescheduled",
+            // Each new time is news.
+            once = false,
         )
     }
 
@@ -203,7 +237,12 @@ class Notifier(
         value: Int? = null,
         detail: String? = null,
         message: String,
+        once: Boolean = true,
     ) {
+        // Undoing a ball and scoring it again crosses the same line again; followers hear the first time only (#219).
+        // A result is told again only if it changed, e.g. the winning ball was undone because it was wrong.
+        val sameDetail = if (kind == NotificationKind.MATCH_RESULT) detail else null
+        val uids = if (once) uids - social.toldAboutMatch(uids, kind, match.id, playerName, value, sameDetail) else uids
         if (uids.isEmpty()) return
         val at = clock()
         social.addNotifications(

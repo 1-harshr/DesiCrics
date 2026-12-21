@@ -1,5 +1,6 @@
 package com.harsh.desicrics.ui.social
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
+import com.harsh.desicrics.ui.system.rememberAskAfterFollowing
 import com.harsh.desicrics.ui.text.relativeTime
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -309,7 +310,13 @@ fun PlayerScreen(
     extra: @Composable (PlayerPage) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    PlayerContent(state, onFollow = viewModel::toggleFollow, onOpenTeam, onOpenMatch, onBack, extra, onRetry = viewModel::retry)
+    // Following is when notifications start to matter: ask once more then, if they're off (#183).
+    val askAfterFollowing = rememberAskAfterFollowing()
+    val onFollow = {
+        if (state.page?.following == false) askAfterFollowing()
+        viewModel.toggleFollow()
+    }
+    PlayerContent(state, onFollow = onFollow, onOpenTeam, onOpenMatch, onBack, extra, onRetry = viewModel::retry)
 }
 
 @Composable

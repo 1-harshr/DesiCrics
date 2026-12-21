@@ -228,6 +228,11 @@ interface SocialStore {
     suspend fun notifications(uid: String, limit: Int): List<Notification>
     /** Those of [uids] who were sent a [kind] notice about [playerName] and [teamId] at or after [since]. */
     suspend fun toldAboutTeam(uids: Collection<String>, kind: NotificationKind, teamId: String, playerName: String, since: Long): Set<String>
+    /**
+     * Those of [uids] who were already sent a [kind] notice about [matchId], for the same [playerName] and [value],
+     * and, when [detail] isn't null, with that same detail.
+     */
+    suspend fun toldAboutMatch(uids: Collection<String>, kind: NotificationKind, matchId: String, playerName: String?, value: Int?, detail: String? = null): Set<String>
     suspend fun unreadCount(uid: String): Int
     suspend fun markAllRead(uid: String, at: Long)
 

@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,8 +107,20 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickPhoto = rememberImagePicker(profile::uploadPhoto)
     // Whatever they answer, the step is done.
-    val askNotifications = rememberNotificationPermission { viewModel.next() }
-    LaunchedEffect(askNotifications == null) { viewModel.setNeedsNotifications(askNotifications != null) }
+    val notifications = rememberNotificationPermission { viewModel.next() }
+    LaunchedEffect(notifications == null) { viewModel.setNeedsNotifications(notifications != null) }
+    // Android has stopped showing its dialog: say so and offer the phone's settings instead (#183).
+    var notificationsBlocked by rememberSaveable { mutableStateOf(false) }
+    if (notificationsBlocked && notifications != null) {
+        NotificationsBlockedDialog(
+            onOpenSettings = {
+                notificationsBlocked = false
+                notifications.openSettings()
+                viewModel.next()
+            },
+            onDismiss = { notificationsBlocked = false },
+        )
+    }
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
     // Back past the profile after the app was recreated: the suggestions to follow need loading again.
     LaunchedEffect(form.loading, state.step) {
@@ -133,7 +147,11 @@ fun OnboardingScreen(uid: String, joinCode: String?, onJoinedFromLink: () -> Uni
                 when (state.step) {
                     OnboardingStep.ABOUT, OnboardingStep.CITY -> if (profile.check()) viewModel.next()
                     OnboardingStep.GAME -> profile.save()
-                    OnboardingStep.NOTIFY -> askNotifications?.invoke() ?: viewModel.next()
+                    OnboardingStep.NOTIFY -> when {
+                        notifications == null -> viewModel.next()
+                        notifications.isBlocked() -> notificationsBlocked = true
+                        else -> notifications.ask()
+                    }
                     else -> viewModel.next()
                 }
             },
@@ -474,6 +492,18 @@ private fun NotifyStep() {
         ListRow(stringResource(Res.string.onboarding_notify_live), leading = { IconTile(DesiIcons.Notifications) }, divider = true)
         ListRow(stringResource(Res.string.onboarding_notify_result), leading = { IconTile(DesiIcons.Trophy) }, divider = true)
     }
+}
+
+/** Turning notifications on when Android won't ask again: only the phone's settings can. */
+@Composable
+private fun NotificationsBlockedDialog(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.notifications_blocked_title)) },
+        text = { Text(stringResource(Res.string.notifications_blocked_body)) },
+        confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(Res.string.notifications_blocked_open_settings)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.common_cancel)) } },
+    )
 }
 
 /** Signed up with a mistyped email or the wrong Google account: a way back to sign-in from the first step (#110). */

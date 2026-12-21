@@ -73,7 +73,6 @@ fun SimpleApp(
     onSignOut: () -> Unit,
     link: String?,
     onLinkHandled: () -> Unit,
-    askForNotifications: Boolean,
 ) {
     val stacks = listOf(rememberNavBackStack(RouteSerialization, SimpleHomeRoute), rememberNavBackStack(RouteSerialization, SimpleMeRoute))
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -83,7 +82,7 @@ fun SimpleApp(
     }
 
     val social = koinInject<SocialRepository>()
-    RegisterForPush(onToken = social::savePushToken, askPermission = askForNotifications)
+    RegisterForPush(onToken = social::savePushToken)
 
     LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect

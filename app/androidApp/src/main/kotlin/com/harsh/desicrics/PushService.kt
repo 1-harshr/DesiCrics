@@ -22,8 +22,10 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 /**
- * Match and team updates from the server. In the background Android shows them itself; in the foreground
- * this shows them. Tapping one opens its match or team through the same link handling as a shared /m/ link.
+ * Match and team updates from the server. In the background Android shows them itself, and tapping one opens
+ * the app with the push's data as extras, which [MainActivity] turns into a link; in the foreground this shows
+ * them. Either way tapping one opens its match, team or tournament through the same link handling as a shared
+ * /m/ link.
  */
 class PushService : FirebaseMessagingService() {
 
@@ -52,33 +54,32 @@ class PushService : FirebaseMessagingService() {
             .setContentTitle(message.notification?.title ?: getString(R.string.app_name))
             .setContentText(body)
             .setAutoCancel(true)
-            .setContentIntent(openLink(linkFor(message.data), body.hashCode()))
+            .setContentIntent(openLink(linkFor(message.data::get), body.hashCode()))
             .build()
         post(null, body.hashCode(), notification)
     }
 
-    /** One quiet notification per followed match, updated in place each over and wicket until it ends. */
+    /**
+     * One quiet notification per followed match, updated in place each over and wicket until it ends, stops
+     * being live, or they unfollow.
+     */
     private fun showLiveScore(data: Map<String, String>) {
         val matchId = data["matchId"] ?: return
         val notification = NotificationCompat.Builder(this, LIVE_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(data["title"] ?: getString(R.string.app_name))
             .setContentText(data["score"])
-            .setOngoing(true)
+            // Not ongoing: it can be swiped away on every Android version (#221).
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            // Each update renews this; a match abandoned without a result stops showing after a while.
+            // Each update renews this. If the scorer stops scoring without ending the match, the stale score
+            // goes once no over or wicket has come in for a while.
             .setTimeoutAfter(LIVE_TIMEOUT_MS)
             .setContentIntent(openLink("/m/$matchId", matchId.hashCode()))
             .build()
         post(matchId, LIVE_ID, notification)
     }
 
-
-
-    /** Tournament and team news open those; everything else opens its match. */
-    private fun linkFor(data: Map<String, String>): String? =
-        data["tournamentId"]?.let { "/t/$it" } ?: data["teamId"]?.let { "/team/$it" } ?: data["matchId"]?.let { "/m/$it" }
 
     /** Opens [path] through the same link handling as a shared /m/ link. */
     private fun openLink(path: String?, requestCode: Int): PendingIntent {
@@ -110,7 +111,16 @@ class PushService : FirebaseMessagingService() {
         const val LIVE_CHANNEL = "live_scores"
         /** Live scores are told apart by their match ID tag; the ID itself is shared. */
         const val LIVE_ID = 1
-        const val LIVE_TIMEOUT_MS = 3 * 60 * 60 * 1000L
+
+        /**
+         * Where tapping a push goes: tournament and team news open those; everything else opens its match.
+         * [data] reads the push's data, from the message here or from the extras of the intent Android starts
+         * when a push it showed in the background is tapped.
+         */
+        fun linkFor(data: (String) -> String?): String? =
+            data("tournamentId")?.let { "/t/$it" } ?: data("teamId")?.let { "/team/$it" } ?: data("matchId")?.let { "/m/$it" }
+        /** Longer than an over or an innings break usually takes, so a match being scored keeps its notification. */
+        const val LIVE_TIMEOUT_MS = 45 * 60 * 1000L
 
         /** Both channels, created when the app starts so a background push already has its own. */
         fun createChannels(context: Context) {

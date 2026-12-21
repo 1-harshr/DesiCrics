@@ -90,8 +90,8 @@ fun Application.module(
     val socialStore = ExposedSocialStore(database)
     val live = LiveMatches()
     val matches = MatchService(matchStore, users, players, teamStore)
-    val social = SocialService(socialStore, matchStore, teamStore, players)
     val notifier = Notifier(socialStore, pushSender)
+    val social = SocialService(socialStore, matchStore, teamStore, players, notifier = notifier)
     val statsStore = ExposedStatsStore(database)
     val liveAuctions = LiveAuctions()
     val auctions = AuctionService(

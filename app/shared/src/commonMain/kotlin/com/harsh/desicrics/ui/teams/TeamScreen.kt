@@ -1,5 +1,6 @@
 package com.harsh.desicrics.ui.teams
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
+import com.harsh.desicrics.ui.system.rememberAskAfterFollowing
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
@@ -140,6 +141,8 @@ fun TeamScreen(
         stringResource(Res.string.team_member_invite_text, it.name, formatPublicCode(it.code))
     }
 
+    // Following is when notifications start to matter: ask once more then, if they're off (#183).
+    val askAfterFollowing = rememberAskAfterFollowing()
     TeamContent(
         state = state,
         onBack = onBack,
@@ -150,7 +153,10 @@ fun TeamScreen(
             val canManage = state.isAdmin && member.player.profileId != state.myId
             if (canManage) sheet = TeamSheet.Member(member) else if (!member.player.isPlaceholder) onOpenPlayer(member.player.profileId)
         },
-        onFollow = viewModel::toggleFollow,
+        onFollow = {
+            if (state.following == false) askAfterFollowing()
+            viewModel.toggleFollow()
+        },
         onAskToJoin = viewModel::askToJoin,
         onWithdrawRequest = viewModel::withdrawJoinRequest,
         onAcceptRequest = viewModel::acceptJoinRequest,

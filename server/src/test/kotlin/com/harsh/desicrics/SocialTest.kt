@@ -122,7 +122,10 @@ class SocialTest {
                 inbox.map { it.kind },
             )
             assertEquals(50, inbox[1].value)
+            // The result says who won, then the scores (#218).
+            assertEquals("Strikers won by 55 runs · Strikers 55/1 (1.5) · Royals 0/1 (0.1)", inbox[0].detail)
             assertEquals(3, push.sent.size)
+            assertEquals("Strikers vs Royals: Strikers won by 55 runs · Strikers 55/1 (1.5) · Royals 0/1 (0.1)", push.sent.last())
             // Live score updates: end of over 1, then Asha's wicket ends the innings and Royals' ends the match.
             assertEquals(listOf("live", "live", "live_ended"), push.data.map { it.getValue("type") })
             assertEquals("Strikers 36/0 (1.0)", push.data.first().getValue("score"))
@@ -132,6 +135,112 @@ class SocialTest {
             assertEquals(3, client.get("/feed") { bearerAuth("test-dev") }.body<TodayFeed>().unreadNotifications)
             client.post("/notifications/read") { bearerAuth("test-dev") }
             assertEquals(0, client.get("/feed") { bearerAuth("test-dev") }.body<TodayFeed>().unreadNotifications)
+        }
+    }
+
+    @Test
+    fun undoingAndScoringAgainDoesNotRepeatAMilestoneOrResult() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val match = client.createMatch("asha", overs = 20, teamA = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")))).match
+            val (a1, a2) = match.teamA.players
+            val (b1, b2) = match.teamB.players
+
+            suspend fun ball(seq: Int, striker: String, nonStriker: String, bowler: String, runs: Int = 0, wicket: Wicket? = null, innings: Int = 1) =
+                assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(seq, innings, striker, nonStriker, bowler, runs, wicket = wicket)).status)
+            suspend fun undo() = assertEquals(HttpStatusCode.OK, client.delete("/matches/${match.id}/last") { bearerAuth("test-asha") }.status)
+
+            repeat(6) { ball(it, a1.id, a2.id, b1.id, runs = 6) }
+            ball(6, a2.id, a1.id, b2.id, runs = 1)
+            repeat(3) { ball(7 + it, a1.id, a2.id, b2.id, runs = 6) }
+            // The six that took her past 50, taken back and scored again.
+            undo()
+            ball(9, a1.id, a2.id, b2.id, runs = 6)
+            ball(10, a1.id, a2.id, b2.id, wicket = Wicket(DismissalKind.BOWLED, a1.id))
+            // The winning wicket, taken back and taken again.
+            ball(11, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+            undo()
+            ball(11, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+
+            val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+            assertEquals(listOf(NotificationKind.MATCH_RESULT, NotificationKind.MILESTONE_RUNS, NotificationKind.MATCH_STARTED), inbox.map { it.kind })
+            assertEquals(3, push.sent.size)
+        }
+    }
+
+    @Test
+    fun aResultCorrectedByUndoIsToldAgain() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val match = client.createMatch("asha", overs = 20, teamA = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")))).match
+            val (a1, a2) = match.teamA.players
+            val (b1, b2) = match.teamB.players
+
+            suspend fun ball(seq: Int, striker: String, nonStriker: String, bowler: String, runs: Int = 0, wicket: Wicket? = null, innings: Int = 1) =
+                assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(seq, innings, striker, nonStriker, bowler, runs, wicket = wicket)).status)
+
+            ball(0, a1.id, a2.id, b1.id, runs = 6)
+            ball(1, a1.id, a2.id, b1.id, wicket = Wicket(DismissalKind.BOWLED, a1.id))
+            // The winning wicket was a mistake: taken back, a run scored, then the wicket the next ball.
+            ball(2, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+            assertEquals(HttpStatusCode.OK, client.delete("/matches/${match.id}/last") { bearerAuth("test-asha") }.status)
+            ball(2, b1.id, b2.id, a1.id, runs = 1, innings = 2)
+            ball(3, b2.id, b1.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b2.id), innings = 2)
+
+            val results = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+                .filter { it.kind == NotificationKind.MATCH_RESULT }
+            assertEquals(listOf("Strikers won by 5 runs · Strikers 6/1 (0.2) · Royals 1/1 (0.2)", "Strikers won by 6 runs · Strikers 6/1 (0.2) · Royals 0/1 (0.1)"), results.map { it.detail })
+        }
+    }
+
+    @Test
+    fun unfollowingClearsTheLiveScoreNotification() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            val team = client.post("/teams") { bearerAuth("test-asha"); jsonBody(TeamRequest("Strikers")) }.body<SavedTeam>()
+            client.put("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val strikers = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")), teamId = team.id)
+            val match = client.createMatch("asha", overs = 20, teamA = strikers).match
+            val (a1, a2) = match.teamA.players
+            val b1 = match.teamB.players.first()
+            repeat(6) { assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(it, 1, a1.id, a2.id, b1.id, 0)).status) }
+            assertEquals(listOf("live"), push.data.map { it.getValue("type") })
+
+            client.delete("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            assertEquals(listOf("live", "live_ended"), push.data.map { it.getValue("type") })
+            assertEquals(match.id, push.data.last().getValue("matchId"))
+            assertEquals(listOf("device-1"), push.dataTokens.last())
+        }
+    }
+
+    @Test
+    fun unfollowingOneOfTwoWaysYouFollowAMatchKeepsItsLiveScore() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            val team = client.post("/teams") { bearerAuth("test-asha"); jsonBody(TeamRequest("Strikers")) }.body<SavedTeam>()
+            client.put("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val strikers = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")), teamId = team.id)
+            val match = client.createMatch("asha", overs = 20, teamA = strikers).match
+            val (a1, a2) = match.teamA.players
+            client.record("asha", match.id, Delivery(0, 1, a1.id, a2.id, match.teamB.players.first().id, 1))
+
+            client.delete("/follows/team/${team.id}") { bearerAuth("test-dev") }
+            assertTrue(push.data.none { it["type"] == "live_ended" })
         }
     }
 
