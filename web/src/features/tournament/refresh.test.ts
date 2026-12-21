@@ -18,9 +18,13 @@ describe("refreshInterval", () => {
     expect(refreshInterval(details(["COMPLETED", "COMPLETED"]))).toBe(60_000);
   });
 
-  it("stops once the tournament is over or before it has fixtures", () => {
+  it("keeps refreshing before the fixtures are made, so they show up when the tournament starts", () => {
+    expect(refreshInterval(details([]))).toBe(60_000);
+    expect(refreshInterval({ tournament: { id: "t1" } } as TournamentDetails)).toBe(60_000);
+  });
+
+  it("stops once the tournament is over, or with nothing loaded", () => {
     expect(refreshInterval(details(["COMPLETED", "COMPLETED"], "team1"))).toBe(false);
-    expect(refreshInterval(details([]))).toBe(false);
     expect(refreshInterval(undefined)).toBe(false);
   });
 });

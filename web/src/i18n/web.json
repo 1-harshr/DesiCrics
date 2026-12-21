@@ -35,6 +35,7 @@
   "web_join_step_install": "Get DesiCrics for Android",
   "web_join_step_open": "Open Teams and tap Join with a code",
   "web_join_step_enter": "Enter the code",
+  "web_join_android_only": "The DesiCrics app is Android only for now, so open this link on an Android phone to join.",
   "web_city_label": "City",
   "web_city_placeholder": "All cities",
   "web_city_clear": "Show every city",
