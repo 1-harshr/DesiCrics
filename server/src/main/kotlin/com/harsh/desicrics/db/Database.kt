@@ -357,6 +357,8 @@ object NotificationsTable : Table("notifications") {
     val readAt = long("read_at").nullable()
     val teamId = varchar("team_id", 36).nullable()
     val tournamentId = varchar("tournament_id", 36).nullable()
+    /** The user the notification names, if any; cleared with the name when they delete their account. */
+    val subjectUid = varchar("subject_uid", 128).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

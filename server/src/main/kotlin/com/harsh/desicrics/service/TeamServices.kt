@@ -65,8 +65,8 @@ class TeamService(
     private val users: UserStore,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Tells [uids] about a join request or acceptance; see [com.harsh.desicrics.live.Notifier.teamNotice]. */
-    private val notify: suspend (uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String) -> Unit =
-        { _, _, _, _, _ -> },
+    private val notify: suspend (uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String, playerUid: String?) -> Unit =
+        { _, _, _, _, _, _ -> },
 ) {
     suspend fun mine(user: FirebasePrincipal): List<TeamSummary> = teams.forPlayer(user.uid)
 
@@ -235,7 +235,7 @@ class TeamService(
         if (team.roleOf(user.uid) == null && teams.addJoinRequest(teamId, user.uid, clock())) {
             val name = players.summaries(listOf(user.uid))[user.uid]?.name.orEmpty()
             val admins = team.members.filter { it.role == TeamRole.ADMIN }.map { it.player.profileId }.toSet()
-            notify(admins, NotificationKind.TEAM_JOIN_REQUEST, teamId, team.name, name)
+            notify(admins, NotificationKind.TEAM_JOIN_REQUEST, teamId, team.name, name, user.uid)
         }
         return get(user, teamId)
     }
@@ -251,7 +251,7 @@ class TeamService(
         if (!teams.deleteJoinRequest(teamId, profileId)) throw ApiException(HttpStatusCode.NotFound, "They're not asking to join")
         teams.addMember(teamId, profileId, TeamRole.MEMBER, clock())
         val name = players.summaries(listOf(profileId))[profileId]?.name.orEmpty()
-        notify(setOf(profileId), NotificationKind.TEAM_JOIN_ACCEPTED, teamId, team.name, name)
+        notify(setOf(profileId), NotificationKind.TEAM_JOIN_ACCEPTED, teamId, team.name, name, profileId)
         return get(user, teamId)
     }
 
