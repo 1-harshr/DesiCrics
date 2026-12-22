@@ -87,6 +87,15 @@ class PushServiceTest {
     }
 
     @Test
+    fun reopeningFromRecentsDoesNotOpenThePushAgain() {
+        // A fresh start from the tap opens it; Recents replaying that same intent later doesn't (#257).
+        assertEquals("/m/m1", MainActivity.launchLink(backgroundTap("matchId" to "m1")))
+        assertNull(MainActivity.launchLink(backgroundTap("matchId" to "m1").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+        val shared = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/join/AB3XY9"))
+        assertNull(MainActivity.launchLink(shared.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+    }
+
+    @Test
     fun openingTheAppFromItsIconOpensNoLink() {
         assertNull(MainActivity.linkPath(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)))
     }

@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        link.value = if (savedInstanceState == null) intent.linkPath() else savedInstanceState.getString(KEY_LINK)
+        link.value = if (savedInstanceState == null) launchLink(intent) else savedInstanceState.getString(KEY_LINK)
 
         setContent {
             App(link = link.value, onLinkHandled = { link.value = null })
@@ -49,6 +49,14 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val KEY_LINK = "pending_link"
+
+        /**
+         * The link to open when the activity starts fresh. Reopened from Recents after Back finished it (Android 11
+         * and lower), Android replays the intent it first started with, push extras and shared link included; that
+         * was handled then, so it opens nothing now (#257).
+         */
+        fun launchLink(intent: Intent): String? =
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null else linkPath(intent)
 
         /**
          * The path to open for [intent]: a shared link's, or for a push Android showed while the app was in the
