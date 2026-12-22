@@ -188,14 +188,16 @@ class Notifier(
     /**
      * [replier] answered the looking-for post [postId]; [uids] run it (its author and, for a team's post,
      * the team's admins). Tapping it opens the community page, where the reply is under their posts.
+     * [replierUid] is recorded so deleting the replier's account clears their name from it.
      */
-    suspend fun lookingForReply(uids: Set<String>, postId: String, note: String, replier: String) {
+    suspend fun lookingForReply(uids: Set<String>, postId: String, note: String, replier: String, replierUid: String) {
         if (uids.isEmpty()) return
         val at = clock()
         social.addNotifications(
             uids.associateWith {
                 Notification(UUID.randomUUID().toString(), NotificationKind.LOOKING_FOR_REPLY, matchId = "", matchTitle = note, playerName = replier, detail = postId, createdAt = at)
             },
+            replierUid,
         )
         val tokens = social.pushTokens(uids).values.flatten()
         if (tokens.isEmpty()) return

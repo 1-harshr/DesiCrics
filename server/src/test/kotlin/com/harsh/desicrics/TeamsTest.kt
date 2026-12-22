@@ -547,6 +547,8 @@ class ImagesTest {
         // Dev keeps the inbox entry, without her name.
         val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
         assertEquals(listOf("Former player"), inbox.filter { it.kind == NotificationKind.TEAM_JOIN_REQUEST }.map { it.playerName })
+        // So does the note that she replied to his post (#241).
+        assertEquals(listOf("Former player"), inbox.filter { it.kind == NotificationKind.LOOKING_FOR_REPLY }.map { it.playerName })
         // Her photo is no longer served; the team keeps its logo.
         assertEquals(HttpStatusCode.NotFound, client.get(photo).status)
         assertEquals(HttpStatusCode.OK, client.get(logo).status)

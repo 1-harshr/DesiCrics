@@ -43,7 +43,7 @@ class CommunityService(
     private val stats: StatsStore,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Tells [uids], who run a post, that someone replied; see [com.harsh.desicrics.live.Notifier.lookingForReply]. */
-    private val notifyReply: suspend (uids: Set<String>, postId: String, note: String, replier: String) -> Unit = { _, _, _, _ -> },
+    private val notifyReply: suspend (uids: Set<String>, postId: String, note: String, replier: String, replierUid: String) -> Unit = { _, _, _, _, _ -> },
 ) {
     // Looking for.
 
@@ -96,7 +96,7 @@ class CommunityService(
         // Whoever runs the post hears about it, not just when they next open their posts (#241).
         val admins = post.teamId?.let { teams.get(it) }?.members.orEmpty().filter { it.role == TeamRole.ADMIN }.map { it.player.profileId }
         val replier = players.summaries(listOf(user.uid))[user.uid]?.name.orEmpty()
-        notifyReply((admins + post.authorUid).toSet() - user.uid, postId, post.note, replier)
+        notifyReply((admins + post.authorUid).toSet() - user.uid, postId, post.note, replier, user.uid)
         return view(post, withResponses = false).copy(responded = true)
     }
 
