@@ -7,13 +7,18 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.messaging.RemoteMessage
+import com.harsh.desicrics.data.SignedIn
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.loadKoinModules
 import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
@@ -28,6 +33,12 @@ class PushServiceTest {
     /** Each test gets a new Application, which starts Koin again; the global one has to go first. */
     @After
     fun tearDown() = stopKoin()
+
+    private var signedIn = true
+
+    /** Firebase can't sign in here, so whether someone is signed in is the test's say. */
+    @Before
+    fun fakeSignIn() = loadKoinModules(module { single<SignedIn> { SignedIn { signedIn } } })
 
     private val manager get() = ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(NotificationManager::class.java)
 
@@ -65,6 +76,50 @@ class PushServiceTest {
     }
 
     @Test
+    fun nothingIsShownOnceSignedOut() {
+        deliver(live("live", "Strikers 10/0 (1.0)"))
+        // Signed out offline: the server still has the token for a while (#258).
+        signedIn = false
+        deliver(live("live", "Strikers 20/0 (2.0)"))
+        deliver(live("live", "Kings 8/1 (1.0)").plus("matchId" to "m2"))
+        assertEquals(listOf("Strikers 10/0 (1.0)"), manager.activeNotifications.map { it.notification.extras.getString(Notification.EXTRA_TEXT) })
+        // An ended match's score still goes.
+        deliver(live("live_ended", "Strikers 140/6 (20.0)"))
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun signingOutClearsTheTray() {
+        deliver(live("live", "Strikers 10/0 (1.0)"))
+        FcmPushTokens(ApplicationProvider.getApplicationContext()).clearShown()
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun theTokenThrownAwayLaterClearsWhatCameInMeanwhile() = runBlocking {
+        val steps = mutableListOf<String>()
+        // Back online and still signed out: the token goes, then what Android showed for the old account (#258).
+        assertTrue(ForgetPushTokenWorker.forgetIfSignedOut(SignedIn { false }, { steps += "delete" }, { steps += "clear" }))
+        assertEquals(listOf("delete", "clear"), steps)
+        // Still offline: try again later, and leave the tray.
+        steps.clear()
+        assertEquals(false, ForgetPushTokenWorker.forgetIfSignedOut(SignedIn { false }, { error("No connection") }, { steps += "clear" }))
+        assertTrue(steps.isEmpty())
+        // Someone signed in since: the token and the tray are theirs.
+        assertTrue(ForgetPushTokenWorker.forgetIfSignedOut(SignedIn { true }, { steps += "delete" }, { steps += "clear" }))
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun aPushTappedWhileSignedOutOpensNothing() {
+        // It was for the account that left; kept, it would open for whoever signs in next (#259).
+        assertNull(MainActivity.linkPath(backgroundTap("matchId" to "m1"), signedIn = false))
+        assertNull(MainActivity.launchLink(backgroundTap("teamId" to "t1"), signedIn = false))
+        // A shared link is anyone's, so it still waits for sign-in (#220).
+        assertEquals("/m/m2", MainActivity.launchLink(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/m/m2")), signedIn = false))
+    }
+
+    @Test
     fun eachMatchHasItsOwnLiveNotification() {
         deliver(live("live", "Strikers 10/0 (1.0)"))
         deliver(live("live", "Kings 8/1 (1.0)").plus("matchId" to "m2"))
@@ -84,6 +139,15 @@ class PushServiceTest {
         assertEquals("/team/t1", MainActivity.linkPath(backgroundTap("teamId" to "t1")))
         assertEquals("/t/tour1", MainActivity.linkPath(backgroundTap("tournamentId" to "tour1")))
         assertEquals("/community/post1", MainActivity.linkPath(backgroundTap("postId" to "post1")))
+    }
+
+    @Test
+    fun reopeningFromRecentsDoesNotOpenThePushAgain() {
+        // A fresh start from the tap opens it; Recents replaying that same intent later doesn't (#257).
+        assertEquals("/m/m1", MainActivity.launchLink(backgroundTap("matchId" to "m1")))
+        assertNull(MainActivity.launchLink(backgroundTap("matchId" to "m1").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+        val shared = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/join/AB3XY9"))
+        assertNull(MainActivity.launchLink(shared.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
     }
 
     @Test

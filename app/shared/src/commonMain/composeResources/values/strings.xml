@@ -1024,6 +1024,7 @@
     <string name="fixture_start_waiting">A match in the round before has been reopened. Finish it first; it decides who plays here.</string>
     <string name="notification_rescheduled">%1$s moved to %2$s</string>
     <string name="notification_rescheduled_unset">%1$s no longer has a start time</string>
+    <string name="notification_scheduled">%1$s is on %2$s</string>
     <string name="home_tournaments">Tournaments</string>
     <string name="common_ok">OK</string>
 
@@ -1479,6 +1480,11 @@
     <string name="notifications_blocked_title">Notifications are blocked</string>
     <string name="notifications_blocked_body">Your phone won't let DesiCrics ask again. Turn on notifications for DesiCrics in Settings to hear when the teams and players you follow start, win or hit a milestone.</string>
     <string name="notifications_blocked_open_settings">Open settings</string>
+    <string name="notifications_off_title">Notifications are off</string>
+    <string name="notifications_off_body">You're following them, but this phone won't show DesiCrics notifications, so you won't hear when the teams and players you follow start, win or hit a milestone. Turn them on in Settings.</string>
+    <string name="profile_notifications">Notifications</string>
+    <string name="profile_notifications_on">On</string>
+    <string name="profile_notifications_off">Off. Tap to turn on</string>
 
     <!-- Join requests -->
     <string name="team_ask_to_join">Ask to join</string>

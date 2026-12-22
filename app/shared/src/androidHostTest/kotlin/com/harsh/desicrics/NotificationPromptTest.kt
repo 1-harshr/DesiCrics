@@ -52,4 +52,24 @@ class NotificationPromptTest {
         assertTrue(prompt().isBlocked(showRationale = false))
         assertFalse(prompt().askAfterFollowing(showRationale = false))
     }
+
+    @Test
+    fun aReturningUserOnANewPhoneIsAskedOnceAtSignIn() {
+        // Onboarding was skipped, so nothing has asked on this phone (#251).
+        assertTrue(prompt().askAtSignIn)
+        prompt().asking()
+        assertFalse(prompt().askAtSignIn)
+    }
+
+    @Test
+    fun notNowInOnboardingStandsAtSignIn() {
+        prompt().offered()
+        assertFalse(prompt().askAtSignIn)
+    }
+
+    @Test
+    fun followingWhileBlockedSaysSoOnce() {
+        assertTrue(prompt().hintAfterFollowing())
+        assertFalse(prompt().hintAfterFollowing())
+    }
 }

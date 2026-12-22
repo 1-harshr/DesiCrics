@@ -239,6 +239,11 @@ interface SocialStore {
      * and, when [detail] isn't null, with that same detail.
      */
     suspend fun toldAboutMatch(uids: Collection<String>, kind: NotificationKind, matchId: String, playerName: String?, value: Int?, detail: String? = null): Set<String>
+    /**
+     * For each of [uids] sent a [kind] notice about [matchId], the details of the latest one: usually one, more only
+     * when several were sent in the same millisecond.
+     */
+    suspend fun latestMatchDetails(uids: Collection<String>, kind: NotificationKind, matchId: String): Map<String, Set<String?>>
     suspend fun unreadCount(uid: String): Int
     suspend fun markAllRead(uid: String, at: Long)
 

@@ -8,6 +8,7 @@ import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.MatchResult
 import com.harsh.desicrics.model.AbandonReason
 import com.harsh.desicrics.model.MatchEnding
+import com.harsh.desicrics.api.PushTokenRequest
 import com.harsh.desicrics.api.EndBeforeStartRequest
 import com.harsh.desicrics.api.TournamentError
 import com.harsh.desicrics.api.AddTournamentPlayerRequest
@@ -201,25 +202,46 @@ class TournamentsTest {
     }
 
     @Test
-    fun reschedulingTellsFollowers() = apiTest { client ->
-        client.setUpProfile("asha")
-        client.setUpProfile("dev", name = "Dev")
-        val one = client.team("asha", "Team 1")
-        val two = client.team("asha", "Team 2")
-        client.put("/follows/team/${one.id}") { bearerAuth("test-dev") }
-        val series = client.tournament("asha", CreateTournamentRequest("Series", format = TournamentFormat.BEST_OF_THREE, oversPerInnings = 5))
-        client.enter("asha", series.tournament.id, one.id)
-        client.enter("asha", series.tournament.id, two.id)
-        val fixture = client.post("/tournaments/${series.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures.single()
+    fun reschedulingTellsFollowers() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            val one = client.team("asha", "Team 1")
+            val two = client.team("asha", "Team 2")
+            client.put("/follows/team/${one.id}") { bearerAuth("test-dev") }
+            // The organiser follows the team too, but isn't told about their own edits.
+            client.put("/follows/team/${one.id}") { bearerAuth("test-asha") }
+            listOf("dev", "asha").forEach { client.put("/me/push-token") { bearerAuth("test-$it"); jsonBody(PushTokenRequest("$it-phone")) } }
+            val series = client.tournament("asha", CreateTournamentRequest("Series", format = TournamentFormat.BEST_OF_THREE, oversPerInnings = 5))
+            client.enter("asha", series.tournament.id, one.id)
+            client.enter("asha", series.tournament.id, two.id)
+            val fixture = client.post("/tournaments/${series.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures.single()
+            suspend fun schedule(at: Long?) =
+                client.put("/matches/${fixture.id}/schedule") { bearerAuth("test-asha"); jsonBody(ScheduleRequest(at)) }
 
-        // Scheduling a fixture isn't "started".
-        assertTrue(client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>().isEmpty())
-        val moved = client.put("/matches/${fixture.id}/schedule") { bearerAuth("test-asha"); jsonBody(ScheduleRequest(1_800_000_000_000)) }
-        assertEquals(1_800_000_000_000, moved.body<MatchDetails>().match.scheduledAt)
-        assertEquals(HttpStatusCode.Forbidden, client.put("/matches/${fixture.id}/schedule") { bearerAuth("test-dev"); jsonBody(ScheduleRequest(null)) }.status)
-        val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
-        assertEquals(listOf(NotificationKind.FIXTURE_RESCHEDULED), inbox.map { it.kind })
-        assertNotNull(inbox.single().detail)
+            // Scheduling a fixture isn't "started".
+            assertTrue(client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>().isEmpty())
+            // 1_800_009_000_000 is Fri 15 Jan 2027, 4:00 pm in India. A first time is the schedule, not a change (#260).
+            val moved = schedule(1_800_009_000_000)
+            assertEquals(1_800_009_000_000, moved.body<MatchDetails>().match.scheduledAt)
+            assertEquals(HttpStatusCode.Forbidden, client.put("/matches/${fixture.id}/schedule") { bearerAuth("test-dev"); jsonBody(ScheduleRequest(null)) }.status)
+            assertEquals(listOf("Team 1 vs Team 2: Fri 15 Jan, 4:00 pm"), push.sent)
+            schedule(1_800_012_600_000)
+            schedule(null)
+            assertEquals(
+                listOf("Team 1 vs Team 2: Fri 15 Jan, 4:00 pm", "Team 1 vs Team 2 moved to Fri 15 Jan, 5:00 pm", "Team 1 vs Team 2 no longer has a start time"),
+                push.sent,
+            )
+            assertEquals(setOf("dev-phone"), push.devices.toSet())
+            val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+            assertEquals(
+                listOf(NotificationKind.FIXTURE_RESCHEDULED, NotificationKind.FIXTURE_RESCHEDULED, NotificationKind.FIXTURE_SCHEDULED),
+                inbox.map { it.kind },
+            )
+            assertEquals(listOf("", "1800012600000", "1800009000000"), inbox.map { it.detail })
+            assertTrue(client.get("/notifications") { bearerAuth("test-asha") }.body<List<Notification>>().none { it.matchId == fixture.id })
+        }
     }
 
     @Test

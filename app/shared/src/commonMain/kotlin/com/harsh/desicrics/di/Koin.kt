@@ -10,6 +10,7 @@ import com.harsh.desicrics.data.TeamsCache
 import com.harsh.desicrics.data.ProfileCache
 import com.harsh.desicrics.data.SignInAuth
 import com.harsh.desicrics.data.PushTokens
+import com.harsh.desicrics.data.SignedIn
 import com.harsh.desicrics.data.SignOut
 import com.harsh.desicrics.data.CommunityRepository
 import com.harsh.desicrics.data.MatchRepository
@@ -83,6 +84,7 @@ val dataModule = module {
     singleOf(::DesiCricsApi)
     // PushTokens comes from the platform module; a platform without push signs out without it.
     single { SignOut(get<AuthRepository>(), get<SocialRepository>()::removePushToken, getOrNull<PushTokens>() ?: PushTokens.None) }
+    single<SignedIn> { SignedIn { get<AuthRepository>().currentUser != null } }
     singleOf(::UserRepository)
     singleOf(::MatchRepository)
     singleOf(::TeamRepository)

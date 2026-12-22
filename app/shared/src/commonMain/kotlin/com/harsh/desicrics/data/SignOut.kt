@@ -11,6 +11,15 @@ interface PushTokens {
     /** Throws the token away; the phone gets a new one when the next account registers. */
     suspend fun forget()
 
+    /**
+     * [forget] couldn't reach the push service, e.g. with no connection: tries again once there is one, unless
+     * someone has signed in by then (#258).
+     */
+    fun forgetLater() = Unit
+
+    /** Takes away every notification the app has shown, live scores included (#259). */
+    fun clearShown() = Unit
+
     companion object {
         /** For platforms without push. */
         val None = object : PushTokens {
@@ -18,6 +27,11 @@ interface PushTokens {
             override suspend fun forget() = Unit
         }
     }
+}
+
+/** Whether an account is signed in on this phone right now, for push messages that arrive outside the screens. */
+fun interface SignedIn {
+    operator fun invoke(): Boolean
 }
 
 /** The Firebase side of leaving an account. */
@@ -33,7 +47,9 @@ interface SessionAuth {
  * forgets the push token while the user can still prove who they are, then Firebase signs out, then the
  * token itself is thrown away. The token goes last because Firebase may hand out a new one straight away,
  * and with nobody signed in by then the app doesn't register it. Each push step gives up after
- * [stepTimeoutMs], so a phone with no connection still signs out at once.
+ * [stepTimeoutMs], so a phone with no connection still signs out at once; the token is then thrown away once
+ * the phone is back online (#258). The account's notifications, a frozen live score among them, leave the
+ * tray with it (#259).
  */
 class SignOut(
     private val auth: SessionAuth,
@@ -45,7 +61,8 @@ class SignOut(
         val token = bestEffort { push.current() }
         if (token != null) bestEffort { removeToken(token) }
         auth.signOut()
-        bestEffort { push.forget() }
+        push.clearShown()
+        forgetToken()
     }
 
     /**
@@ -55,7 +72,12 @@ class SignOut(
     suspend fun afterAccountDeleted() {
         auth.deleteFirebaseUser()
         auth.signOut()
-        bestEffort { push.forget() }
+        push.clearShown()
+        forgetToken()
+    }
+
+    private suspend fun forgetToken() {
+        if (bestEffort { push.forget() } == null) push.forgetLater()
     }
 
     private suspend fun <T> bestEffort(block: suspend () -> T): T? = try {

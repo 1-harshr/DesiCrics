@@ -202,6 +202,83 @@ class SocialTest {
     }
 
     @Test
+    fun aCorrectionPutBackTellsTheOriginalResultAgain() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("dev", name = "Dev")
+            client.put("/follows/player/asha") { bearerAuth("test-dev") }
+            client.put("/me/push-token") { bearerAuth("test-dev"); jsonBody(PushTokenRequest("device-1")) }
+            val match = client.createMatch("asha", overs = 20, teamA = SquadRequest("Strikers", listOf(SquadPlayer("Asha", "asha"), SquadPlayer("Bilal")))).match
+            val (a1, a2) = match.teamA.players
+            val (b1, b2) = match.teamB.players
+
+            suspend fun ball(seq: Int, striker: String, nonStriker: String, bowler: String, runs: Int = 0, wicket: Wicket? = null, innings: Int = 1) =
+                assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(seq, innings, striker, nonStriker, bowler, runs, wicket = wicket)).status)
+            suspend fun undo() = assertEquals(HttpStatusCode.OK, client.delete("/matches/${match.id}/last") { bearerAuth("test-asha") }.status)
+
+            ball(0, a1.id, a2.id, b1.id, runs = 6)
+            ball(1, a1.id, a2.id, b1.id, wicket = Wicket(DismissalKind.BOWLED, a1.id))
+            ball(2, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+            // Taken back for a run and a wicket: a different result.
+            undo()
+            ball(2, b1.id, b2.id, a1.id, runs = 1, innings = 2)
+            ball(3, b2.id, b1.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b2.id), innings = 2)
+            // That was the mistake: both taken back and the first wicket put back (#256).
+            undo()
+            undo()
+            ball(2, b1.id, b2.id, a1.id, wicket = Wicket(DismissalKind.BOWLED, b1.id), innings = 2)
+
+            val results = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+                .filter { it.kind == NotificationKind.MATCH_RESULT }
+            assertEquals(
+                listOf(
+                    "Strikers won by 6 runs · Strikers 6/1 (0.2) · Royals 0/1 (0.1)",
+                    "Strikers won by 5 runs · Strikers 6/1 (0.2) · Royals 1/1 (0.2)",
+                    "Strikers won by 6 runs · Strikers 6/1 (0.2) · Royals 0/1 (0.1)",
+                ),
+                results.map { it.detail },
+            )
+            assertEquals("Strikers vs Royals: Strikers won by 6 runs · Strikers 6/1 (0.2) · Royals 0/1 (0.1)", push.sent.last())
+        }
+    }
+
+    @Test
+    fun twoPlayersOfTheSameNameEachHaveTheirMilestoneTold() {
+        val push = RecordingPushSender()
+        apiTest(push) { client ->
+            client.setUpProfile("asha")
+            client.setUpProfile("rahul-a", name = "Rahul", phone = "+91 98765 11111")
+            client.setUpProfile("rahul-b", name = "Rahul", phone = "+91 98765 22222")
+            client.setUpProfile("dev", name = "Dev")
+            client.put("/follows/player/rahul-a") { bearerAuth("test-dev") }
+            client.put("/follows/player/rahul-b") { bearerAuth("test-dev") }
+            val rahuls = SquadRequest("Strikers", listOf(SquadPlayer("Rahul", "rahul-a"), SquadPlayer("Rahul", "rahul-b")))
+            val match = client.createMatch("asha", overs = 20, teamA = rahuls).match
+            val (a, b) = match.teamA.players
+            val (b1, b2) = match.teamB.players
+            var seq = 0
+            suspend fun ball(striker: String, nonStriker: String, bowler: String, runs: Int) =
+                assertEquals(HttpStatusCode.OK, client.record("asha", match.id, Delivery(seq++, 1, striker, nonStriker, bowler, runs)).status)
+
+            repeat(6) { ball(a.id, b.id, b1.id, 6) }
+            repeat(6) { ball(b.id, a.id, b2.id, 6) }
+            // Rahul A to 54, then Rahul B to 48.
+            repeat(3) { ball(a.id, b.id, b1.id, 6) }
+            ball(a.id, b.id, b1.id, 1)
+            repeat(2) { ball(b.id, a.id, b1.id, 6) }
+            // And Rahul B to 54 (#267).
+            ball(a.id, b.id, b2.id, 1)
+            ball(b.id, a.id, b2.id, 6)
+
+            val milestones = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+                .filter { it.kind == NotificationKind.MILESTONE_RUNS }
+            assertEquals(listOf(50, 50), milestones.map { it.value })
+            assertEquals(setOf(a.id, b.id), milestones.map { it.detail }.toSet())
+        }
+    }
+
+    @Test
     fun unfollowingClearsTheLiveScoreNotification() {
         val push = RecordingPushSender()
         apiTest(push) { client ->

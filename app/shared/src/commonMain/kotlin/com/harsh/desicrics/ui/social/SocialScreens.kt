@@ -258,7 +258,7 @@ private fun NotificationRow(notification: Notification, onClick: () -> Unit) {
             NotificationKind.MATCH_RESULT -> DesiIcons.Trophy to colors.brand
             NotificationKind.MILESTONE_RUNS -> DesiIcons.Bat to colors.event.four
             NotificationKind.MILESTONE_WICKETS -> DesiIcons.Ball to colors.event.six
-            NotificationKind.FIXTURE_RESCHEDULED -> DesiIcons.Calendar to colors.event.extra
+            NotificationKind.FIXTURE_RESCHEDULED, NotificationKind.FIXTURE_SCHEDULED -> DesiIcons.Calendar to colors.event.extra
             NotificationKind.TEAM_JOIN_REQUEST -> DesiIcons.PersonAdd to colors.brand
             NotificationKind.TEAM_JOIN_ACCEPTED -> DesiIcons.Teams to colors.brand
             NotificationKind.ENTRY_REQUEST, NotificationKind.ENTRY_JOINED -> DesiIcons.PersonAdd to colors.brand
@@ -289,6 +289,9 @@ fun notificationText(n: Notification): String = when (n.kind) {
     NotificationKind.MILESTONE_WICKETS -> stringResource(Res.string.notification_wickets, n.playerName.orEmpty(), n.value ?: 0, n.matchTitle)
     NotificationKind.FIXTURE_RESCHEDULED -> n.detail?.toLongOrNull()
         ?.let { stringResource(Res.string.notification_rescheduled, n.matchTitle, dayAndTime(it)) }
+        ?: stringResource(Res.string.notification_rescheduled_unset, n.matchTitle)
+    NotificationKind.FIXTURE_SCHEDULED -> n.detail?.toLongOrNull()
+        ?.let { stringResource(Res.string.notification_scheduled, n.matchTitle, dayAndTime(it)) }
         ?: stringResource(Res.string.notification_rescheduled_unset, n.matchTitle)
     NotificationKind.TEAM_JOIN_REQUEST -> stringResource(Res.string.notification_join_request, n.playerName.orEmpty(), n.matchTitle)
     NotificationKind.TEAM_JOIN_ACCEPTED -> stringResource(Res.string.notification_join_accepted, n.matchTitle)

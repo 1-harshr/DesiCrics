@@ -88,7 +88,7 @@ fun SimpleApp(
         if (link == null) return@LaunchedEffect
         simpleRouteFor(link)?.let {
             tab = 0
-            stacks[0].add(it)
+            stacks[0].openLink(it)
         }
         onLinkHandled()
     }
@@ -146,6 +146,11 @@ internal fun simpleRouteFor(path: String): NavKey? {
     val parts = path.trim('/').split('/')
     val value = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
     return if (parts.first() == "m") SimpleMatchRoute(value) else null
+}
+
+/** A link to the match already showing leaves it as it is rather than stacking a copy (#268). */
+private fun NavBackStack<NavKey>.openLink(route: NavKey) {
+    if (lastOrNull() != route) add(route)
 }
 
 private fun NavBackStack<NavKey>.replaceLast(route: NavKey) {

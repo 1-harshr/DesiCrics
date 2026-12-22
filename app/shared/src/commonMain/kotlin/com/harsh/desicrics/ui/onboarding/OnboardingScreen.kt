@@ -27,10 +27,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +85,8 @@ import com.harsh.desicrics.ui.profile.ProfileFormState
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.system.rememberImagePicker
 import com.harsh.desicrics.ui.system.rememberNotificationPermission
+import com.harsh.desicrics.ui.components.NotificationsOffDialog
+import com.harsh.desicrics.data.NotificationPrompt
 import com.harsh.desicrics.ui.text.label
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -123,7 +123,9 @@ fun OnboardingScreen(
     // Android has stopped showing its dialog: say so and offer the phone's settings instead (#183).
     var notificationsBlocked by rememberSaveable { mutableStateOf(false) }
     if (notificationsBlocked && notifications != null) {
-        NotificationsBlockedDialog(
+        NotificationsOffDialog(
+            title = Res.string.notifications_blocked_title,
+            body = Res.string.notifications_blocked_body,
             onOpenSettings = {
                 notificationsBlocked = false
                 notifications.openSettings()
@@ -132,7 +134,14 @@ fun OnboardingScreen(
             onDismiss = { notificationsBlocked = false },
         )
     }
-    LaunchedEffect(state.finished) { if (state.finished) onFinished() }
+    val prompt = koinInject<NotificationPrompt>()
+    LaunchedEffect(state.finished) {
+        if (state.finished) {
+            // Asked here or not, the notifications step had its turn on this phone (#251).
+            prompt.offered()
+            onFinished()
+        }
+    }
     // Back past the profile after the app was recreated: the suggestions to follow need loading again.
     LaunchedEffect(form.loading, form.loadFailed, state.step) {
         if (!form.loading && !form.loadFailed && state.step > OnboardingStep.GAME) viewModel.loadSuggestions(form.city)
@@ -577,18 +586,6 @@ private fun NotifyStep() {
         ListRow(stringResource(Res.string.onboarding_notify_live), leading = { IconTile(DesiIcons.Notifications) }, divider = true)
         ListRow(stringResource(Res.string.onboarding_notify_result), leading = { IconTile(DesiIcons.Trophy) }, divider = true)
     }
-}
-
-/** Turning notifications on when Android won't ask again: only the phone's settings can. */
-@Composable
-private fun NotificationsBlockedDialog(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.notifications_blocked_title)) },
-        text = { Text(stringResource(Res.string.notifications_blocked_body)) },
-        confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(Res.string.notifications_blocked_open_settings)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.common_cancel)) } },
-    )
 }
 
 /** Signed up with a mistyped email or the wrong Google account: a way back to sign-in from the first step (#110). */
