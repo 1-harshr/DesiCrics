@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -182,6 +183,38 @@ class SimpleMatchScreenTest {
         compose.onAllNodes(hasText("1") and hasClickAction()).onLast().performClick()
         compose.onNodeWithText("Out").performClick()
         assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, "a1", 1, null)), wickets)
+    }
+
+    /** Turning the phone keeps the Wicket sheet open with its choices so far (#237). */
+    @Test
+    fun theWicketSheetAndItsChoicesSurviveARotation() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("No-ball").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        // Rohan is the non-striker; the sheet's chip is the last of his names on screen.
+        compose.onAllNodesWithText("Rohan").onLast().performClick()
+        compose.onAllNodes(hasText("1") and hasClickAction()).onLast().performClick()
+
+        restore.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Out").performClick()
+        assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, "a0", 1, ExtraType.NO_BALL)), wickets)
+    }
+
+    /** The Undo question stays up when the phone turns (#237). */
+    @Test
+    fun theUndoQuestionSurvivesARotation() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent { DesiTheme(reduceMotion = true) { SimpleMatchContent(simplePreviewUi(), actions) } }
+        compose.onNodeWithText("Undo").performClick()
+
+        restore.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("0.5 · Dev to Rohan, 1 run").assertExists()
+        compose.onAllNodesWithText("Undo").filter(hasClickAction())[1].performClick()
+        assertEquals(1, undos)
     }
 
     /** After an undo, the same gap scored again opens its picker again, as it did the first time (#187). */

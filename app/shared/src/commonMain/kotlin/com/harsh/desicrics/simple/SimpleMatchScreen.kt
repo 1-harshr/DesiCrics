@@ -259,10 +259,11 @@ internal fun SimpleMatchContent(ui: MatchUiState, actions: SimpleMatchActions) {
 @Composable
 private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: SimpleMatchActions) {
     val innings = state.current
-    var picking by remember { mutableStateOf<Pick?>(null) }
-    var wicket by remember { mutableStateOf(false) }
+    // Saveable, so an open sheet or dialog, and the choices in it, survive turning the phone (#237).
+    var picking by rememberSaveable { mutableStateOf<Pick?>(null) }
+    var wicket by rememberSaveable { mutableStateOf(false) }
     // The batter whose row was tapped, for what can be done with them.
-    var batterOptions by remember { mutableStateOf<Pick?>(null) }
+    var batterOptions by rememberSaveable { mutableStateOf<Pick?>(null) }
     val mustRetire = innings.mustRetire(state.match.rules)
     fun optionsFor(pick: Pick): List<BatterOption> = buildList {
         if (!ui.canEdit) return@buildList
@@ -296,7 +297,7 @@ private fun ColumnScope.Live(ui: MatchUiState, state: MatchState, actions: Simpl
     }
 
     // Undo names the ball and asks first, so one stray tap can't take back a wicket or reopen a finished match.
-    var undoSeq by remember { mutableStateOf<Int?>(null) }
+    var undoSeq by rememberSaveable { mutableStateOf<Int?>(null) }
     val askUndo = { undoSeq = ui.nextSeq }
 
     // A short screen (a phone on its side) can't fit the header and the pad with room between, so the whole
