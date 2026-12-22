@@ -6,11 +6,15 @@ import com.harsh.desicrics.model.PublicTeamPage
 import com.harsh.desicrics.model.SearchResults
 import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.model.TodayFeed
+import com.harsh.desicrics.service.ApiException
 import com.harsh.desicrics.service.SocialService
 import com.harsh.desicrics.service.StatsService
 import com.harsh.desicrics.service.TeamService
 import com.harsh.desicrics.service.TournamentService
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
@@ -41,6 +45,45 @@ fun Route.publicBrowseRoutes(social: SocialService, teams: TeamService, tourname
             call.respond(stats.career(call.parameters["id"].orEmpty(), query.season(), query.format(), query.zone()))
         }
     }
+
+    // Link previews for the web app's /teams/{id} and /players/{id} pages. Those paths are the app's signed-in
+    // API, so the proxy sends preview fetchers (WhatsApp and the like) here instead (docs/deploy.md).
+    get("/preview/teams/{id}") {
+        val team = try {
+            teams.publicPage(call.parameters["id"].orEmpty())
+        } catch (e: ApiException) {
+            call.respondText(page("Team not found", "<h1>Team not found</h1>"), ContentType.Text.Html, HttpStatusCode.NotFound)
+            return@get
+        }
+        call.respondText(teamPreviewPage(team), ContentType.Text.Html)
+    }
+    get("/preview/players/{id}") {
+        val player = try {
+            social.publicPlayerPage(call.parameters["id"].orEmpty())
+        } catch (e: ApiException) {
+            call.respondText(page("Player not found", "<h1>Player not found</h1>"), ContentType.Text.Html, HttpStatusCode.NotFound)
+            return@get
+        }
+        call.respondText(playerPreviewPage(player), ContentType.Text.Html)
+    }
+}
+
+/** A team's name in the title and Open Graph tags, with its city, squad size and record as the description. */
+internal fun teamPreviewPage(page: PublicTeamPage): String {
+    val team = page.team
+    val record = page.record.takeIf { it.played > 0 }?.let { "Played ${it.played} · Won ${it.won}" }
+    val description = listOfNotNull(team.city.takeIf { it.isNotBlank() }, team.members.size.let { if (it == 1) "1 player" else "$it players" }, record).joinToString(" · ")
+    val body = "<h1>${team.name.escapeHtml()}</h1><p class=\"muted\">${description.escapeHtml()}</p><p class=\"muted\">On DesiCrics</p>"
+    return page(team.name, body, description = description)
+}
+
+/** A player's name in the title and Open Graph tags, with their city and teams as the description. */
+internal fun playerPreviewPage(page: PlayerPage): String {
+    val player = page.player
+    val teams = page.teams.map { it.name }.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val description = listOfNotNull(player.city.takeIf { it.isNotBlank() }, teams).joinToString(" · ")
+    val body = "<h1>${player.name.escapeHtml()}</h1><p class=\"muted\">${description.escapeHtml()}</p><p class=\"muted\">On DesiCrics</p>"
+    return page(player.name, body, description = description)
 }
 
 private fun TodayFeed.forPublic() = TodayFeed(
