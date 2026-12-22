@@ -17,6 +17,9 @@ import com.harsh.desicrics.navigation.MatchRoute
 import com.harsh.desicrics.navigation.TournamentRoute
 import com.harsh.desicrics.navigation.routeFor
 import com.harsh.desicrics.navigation.CommunityRoute
+import com.harsh.desicrics.navigation.openLink
+import com.harsh.desicrics.navigation.HomeRoute
+import androidx.navigation3.runtime.NavKey
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.components.publicCodeIn
 import com.harsh.desicrics.simple.topBatters
@@ -57,6 +60,16 @@ class SharedLogicAndroidHostTest {
         assertEquals(CommunityRoute, routeFor("/community/post-1"))
         assertNull(routeFor("/join/"))
         assertNull(routeFor("/somewhere/else"))
+    }
+
+    @Test
+    fun aLinkToTheScreenAlreadyShowingDoesNotStackACopy() {
+        val stack = mutableListOf<NavKey>(HomeRoute, MatchRoute("m-1"))
+        stack.openLink(MatchRoute("m-1"))
+        assertEquals(listOf(HomeRoute, MatchRoute("m-1")), stack)
+        stack.openLink(MatchRoute("m-2"))
+        stack.openLink(MatchRoute("m-1"))
+        assertEquals(listOf(HomeRoute, MatchRoute("m-1"), MatchRoute("m-2"), MatchRoute("m-1")), stack)
     }
 
     @Test

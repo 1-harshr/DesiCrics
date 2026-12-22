@@ -156,7 +156,7 @@ fun AppNavigation(
 
     LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect
-        routeFor(link)?.let { currentStack.add(it) }
+        routeFor(link)?.let { currentStack.openLink(it) }
         onLinkHandled()
     }
 
@@ -367,6 +367,14 @@ internal fun routeFor(path: String): NavKey? {
         "community" -> CommunityRoute
         else -> null
     }
+}
+
+/**
+ * Opens a link's [route] on top of the stack, unless it's already the screen showing: tapping a notification for
+ * the match being watched leaves it as it is rather than stacking a copy (#268).
+ */
+internal fun MutableList<NavKey>.openLink(route: NavKey) {
+    if (lastOrNull() != route) add(route)
 }
 
 /** Removes [route] if it's still the top of the stack, so a screen closing twice can't close the one under it. */

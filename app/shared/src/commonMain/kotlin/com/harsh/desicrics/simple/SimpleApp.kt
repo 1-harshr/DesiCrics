@@ -1,5 +1,6 @@
 package com.harsh.desicrics.simple
 
+import com.harsh.desicrics.navigation.openLink
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -88,7 +89,7 @@ fun SimpleApp(
         if (link == null) return@LaunchedEffect
         simpleRouteFor(link)?.let {
             tab = 0
-            stacks[0].add(it)
+            stacks[0].openLink(it)
         }
         onLinkHandled()
     }
