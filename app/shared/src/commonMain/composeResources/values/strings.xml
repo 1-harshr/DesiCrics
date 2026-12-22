@@ -1024,6 +1024,7 @@
     <string name="fixture_start_waiting">A match in the round before has been reopened. Finish it first; it decides who plays here.</string>
     <string name="notification_rescheduled">%1$s moved to %2$s</string>
     <string name="notification_rescheduled_unset">%1$s no longer has a start time</string>
+    <string name="notification_scheduled">%1$s is on %2$s</string>
     <string name="home_tournaments">Tournaments</string>
     <string name="common_ok">OK</string>
 

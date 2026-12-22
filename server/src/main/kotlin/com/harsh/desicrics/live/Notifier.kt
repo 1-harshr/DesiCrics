@@ -11,6 +11,10 @@ import com.harsh.desicrics.model.resultLine
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.store.SocialStore
 import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 /** Sends push messages to devices; each call returns the tokens the push service says are gone, so they can be dropped. */
@@ -145,20 +149,36 @@ class Notifier(
         return listOf(match.resultLine(result), match.scoreSummary).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
-    /** A fixture's start time moved: everyone following either team or a player in it hears. */
-    suspend fun rescheduled(match: Match) {
+    /**
+     * A fixture's start time was set, moved or cleared by the organiser [by]: everyone else following either team or
+     * a player in it hears, with the new time. A first time reads as the schedule, not a change (#260).
+     */
+    suspend fun rescheduled(match: Match, previous: Long?, by: String) {
         val title = "${match.teamA.name} vs ${match.teamB.name}"
+        val at = match.scheduledAt
+        val (kind, message) = when {
+            at == null -> NotificationKind.FIXTURE_RESCHEDULED to "$title no longer has a start time"
+            previous == null -> NotificationKind.FIXTURE_SCHEDULED to "$title: ${pushTime(at)}"
+            else -> NotificationKind.FIXTURE_RESCHEDULED to "$title moved to ${pushTime(at)}"
+        }
         notify(
-            followersOf(match),
-            NotificationKind.FIXTURE_RESCHEDULED,
+            followersOf(match) - by,
+            kind,
             match,
             title,
-            detail = match.scheduledAt?.toString().orEmpty(),
-            message = "$title has been rescheduled",
+            detail = at?.toString().orEmpty(),
+            message = message,
             // Each new time is news.
             once = false,
         )
     }
+
+    /**
+     * "Sat 5 Dec, 4:00 pm". Pushes are worded on the server, which doesn't know each phone's time zone, so this is
+     * India's time; the inbox shows the same time in the phone's own zone.
+     */
+    private fun pushTime(epochMillis: Long): String =
+        PUSH_TIME.format(Instant.ofEpochMilli(epochMillis).atZone(PUSH_ZONE)).replace("AM", "am").replace("PM", "pm")
 
     /**
      * Team news for [uids]: someone asking to join or joining with the code (to the admins), or being let
@@ -304,5 +324,7 @@ class Notifier(
         /** How long after telling admins about someone's join request a fresh one from them stays quiet. */
         const val JOIN_REQUEST_QUIET_MS = 24 * 60 * 60 * 1000L
         val log = LoggerFactory.getLogger(Notifier::class.java)
+        val PUSH_ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
+        val PUSH_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH)
     }
 }

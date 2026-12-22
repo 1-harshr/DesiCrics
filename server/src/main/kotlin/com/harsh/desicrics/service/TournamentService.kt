@@ -71,8 +71,8 @@ class TournamentService(
     private val players: PlayerStore,
     private val users: UserStore,
     private val stats: StatsStore,
-    /** Tells followers when a fixture moves. */
-    private val onRescheduled: suspend (Match) -> Unit = {},
+    /** Tells followers when a fixture's time is set or moves: the fixture, its time before, and who changed it. */
+    private val onRescheduled: suspend (match: Match, previous: Long?, by: String) -> Unit = { _, _, _ -> },
     /** Tells organisers about entries, and entrants what became of them; see [com.harsh.desicrics.live.Notifier.tournamentNotice]. */
     private val notify: TournamentNotice = { _, _, _, _, _, _, _, _ -> },
     /** A player is confirmed in the pool, waiting for a team: the tournament's auction takes them too. */
@@ -495,7 +495,7 @@ class TournamentService(
         requireOrganiser(user, tournamentId)
         if (fixture.status != MatchStatus.SCHEDULED) throw ApiException(HttpStatusCode.Conflict, "That match has already started")
         val updated = matches.schedule(matchId, scheduledAt)
-        if (fixture.scheduledAt != scheduledAt) onRescheduled(updated.match)
+        if (fixture.scheduledAt != scheduledAt) onRescheduled(updated.match, fixture.scheduledAt, user.uid)
         return updated
     }
 

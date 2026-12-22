@@ -849,6 +849,7 @@
   "fixture_start_waiting": "A match in the round before has been reopened. Finish it first; it decides who plays here.",
   "notification_rescheduled": "{{1}} moved to {{2}}",
   "notification_rescheduled_unset": "{{1}} no longer has a start time",
+  "notification_scheduled": "{{1}} is on {{2}}",
   "home_tournaments": "Tournaments",
   "common_ok": "OK",
   "profile_tab_stats": "Stats",
