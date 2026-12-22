@@ -161,8 +161,21 @@ fun TeamsContent(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),
                 )
             }
+            // One message when offline, not one per list (#242): the user's teams, if they failed with nothing
+            // kept to show; else that they're from last time; and else the browse below.
             if (state.loadFailed) {
                 item { ErrorState(stringResource(Res.string.error_teams_title), stringResource(Res.string.error_connection_body), onRetry = onRetry, retrying = state.loading, compact = true) }
+            } else if (state.stale) {
+                item {
+                    ErrorBanner(
+                        stringResource(Res.string.teams_offline_body),
+                        title = stringResource(Res.string.home_error_title),
+                        icon = DesiIcons.CloudOff,
+                        action = stringResource(Res.string.common_try_again),
+                        onAction = onRetry,
+                        warning = true,
+                    )
+                }
             }
             if (!searching && !state.loading && state.teams.isEmpty() && state.requested.isEmpty() && !state.loadFailed) {
                 item { EmptyState(DesiIcons.Shield, stringResource(Res.string.teams_empty_title), body = stringResource(Res.string.teams_empty)) }
@@ -186,8 +199,10 @@ fun TeamsContent(
                 }
             }
             when {
+                // Already said above.
+                state.browseFailed && (state.loadFailed || state.stale) -> Unit
                 state.browseFailed -> item {
-                    ErrorState(stringResource(Res.string.error_teams_title), stringResource(Res.string.error_connection_body), onRetry = onRetryBrowse, compact = true)
+                    ErrorState(stringResource(Res.string.error_other_teams_title), stringResource(Res.string.error_connection_body), onRetry = onRetryBrowse, compact = true)
                 }
                 state.browsing -> item {
                     Box(Modifier.fillMaxWidth().padding(vertical = space.s4), contentAlignment = Alignment.Center) { BallSpinner(size = 28.dp) }

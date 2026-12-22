@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
+import com.harsh.desicrics.data.TeamsCache
 import com.harsh.desicrics.data.api.ApiException
 import io.ktor.http.HttpStatusCode
 import com.harsh.desicrics.model.FollowType
@@ -49,6 +50,11 @@ data class TeamsUiState(
     /** Teams the user has asked to join, waiting on an admin. */
     val requested: List<TeamSummary> = emptyList(),
     val loadFailed: Boolean = false,
+    /**
+     * The user's teams didn't load, so [teams] are the ones kept on the phone from last time (#242). The
+     * screen says it's offline rather than that they didn't load.
+     */
+    val stale: Boolean = false,
     /** A create or join is in flight. */
     val saving: Boolean = false,
     val joinFailed: Boolean = false,
@@ -83,7 +89,12 @@ data class TeamsUiState(
         }
 }
 
-class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
+class TeamsViewModel(
+    private val repository: TeamRepository,
+    /** Keeps the user's teams for when they open Teams with no connection; see [TeamsCache]. */
+    private val cache: TeamsCache? = null,
+    private val uid: String? = null,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(TeamsUiState())
     val state: StateFlow<TeamsUiState> = _state
@@ -95,8 +106,18 @@ class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
         _state.update { if (it.loadFailed) it.copy(loading = true) else it }
         viewModelScope.launch {
             attempt { repository.myTeams() }.fold(
-                onSuccess = { teams -> _state.update { it.copy(loading = false, teams = teams, loadFailed = false) } },
-                onFailure = { _state.update { it.copy(loading = false, loadFailed = true) } },
+                onSuccess = { teams ->
+                    if (uid != null) cache?.put(uid, teams)
+                    _state.update { it.copy(loading = false, teams = teams, loadFailed = false, stale = false) }
+                },
+                onFailure = {
+                    // The teams already on screen, or else those kept from last time, stand in until it's back.
+                    val kept = _state.value.teams.takeIf { it.isNotEmpty() } ?: uid?.let { cache?.get(it) }.orEmpty()
+                    _state.update {
+                        if (kept.isEmpty()) it.copy(loading = false, loadFailed = true, stale = false)
+                        else it.copy(loading = false, teams = kept, loadFailed = false, stale = true)
+                    }
+                },
             )
         }
         viewModelScope.launch {
