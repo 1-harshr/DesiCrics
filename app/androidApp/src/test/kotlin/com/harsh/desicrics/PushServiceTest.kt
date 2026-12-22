@@ -83,6 +83,7 @@ class PushServiceTest {
         assertEquals("/m/m1", MainActivity.linkPath(backgroundTap("matchId" to "m1")))
         assertEquals("/team/t1", MainActivity.linkPath(backgroundTap("teamId" to "t1")))
         assertEquals("/t/tour1", MainActivity.linkPath(backgroundTap("tournamentId" to "tour1")))
+        assertEquals("/community/post1", MainActivity.linkPath(backgroundTap("postId" to "post1")))
     }
 
     @Test

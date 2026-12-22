@@ -161,8 +161,8 @@ class Notifier(
     }
 
     /**
-     * Team news for [uids]: someone asking to join (to the admins) or being let in (to them). Tapping it
-     * opens the team. [subjectUid] is the player it names.
+     * Team news for [uids]: someone asking to join or joining with the code (to the admins), or being let
+     * in (to them). Tapping it opens the team. [subjectUid] is the player it names.
      */
     suspend fun teamNotice(uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String, subjectUid: String?) {
         val at = clock()
@@ -177,9 +177,31 @@ class Notifier(
         if (tokens.isEmpty()) return
         val message = when (kind) {
             NotificationKind.TEAM_JOIN_ACCEPTED -> "You're in $teamName"
+            NotificationKind.TEAM_JOINED -> "$playerName joined $teamName"
             else -> "$playerName wants to join $teamName"
         }
         runCatching { push.send(tokens, "DesiCrics", message, mapOf("teamId" to teamId)) }
+            .onSuccess { gone -> social.deletePushTokens(gone) }
+            .onFailure { log.warn("Push failed", it) }
+    }
+
+    /**
+     * [replier] answered the looking-for post [postId]; [uids] run it (its author and, for a team's post,
+     * the team's admins). Tapping it opens the community page, where the reply is under their posts.
+     * [replierUid] is recorded so deleting the replier's account clears their name from it.
+     */
+    suspend fun lookingForReply(uids: Set<String>, postId: String, note: String, replier: String, replierUid: String) {
+        if (uids.isEmpty()) return
+        val at = clock()
+        social.addNotifications(
+            uids.associateWith {
+                Notification(UUID.randomUUID().toString(), NotificationKind.LOOKING_FOR_REPLY, matchId = "", matchTitle = note, playerName = replier, detail = postId, createdAt = at)
+            },
+            replierUid,
+        )
+        val tokens = social.pushTokens(uids).values.flatten()
+        if (tokens.isEmpty()) return
+        runCatching { push.send(tokens, "DesiCrics", "$replier replied to your post", mapOf("postId" to postId)) }
             .onSuccess { gone -> social.deletePushTokens(gone) }
             .onFailure { log.warn("Push failed", it) }
     }

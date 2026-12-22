@@ -6,6 +6,7 @@ import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.AuthUser
 import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.HomeFeedCache
+import com.harsh.desicrics.data.TeamsCache
 import com.harsh.desicrics.data.ProfileCache
 import com.harsh.desicrics.data.SignOut
 import com.harsh.desicrics.model.UserProfile
@@ -47,6 +48,7 @@ class SessionViewModel(
     private val onboarding: OnboardingProgress,
     private val leave: SignOut,
     homeFeedCache: HomeFeedCache,
+    teamsCache: TeamsCache,
 ) : ViewModel() {
 
     init {
@@ -60,7 +62,7 @@ class SessionViewModel(
      * Shared for as long as the app runs, not just while the screen is watching: restarting it each time the
      * app came back from the background reloaded the profile and threw away every open screen (#73).
      */
-    val state: StateFlow<SessionState> = sessionStates(authRepository.authState, retries, userRepository::observeProfile, profileCache, onSignedOut = homeFeedCache::clear)
+    val state: StateFlow<SessionState> = sessionStates(authRepository.authState, retries, userRepository::observeProfile, profileCache, onSignedOut = { homeFeedCache.clear(); teamsCache.clear() })
         .onEach {
             when (it) {
                 is SessionState.NeedsProfile -> onboarding.start(it.user.uid)

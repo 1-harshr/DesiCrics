@@ -164,6 +164,20 @@ class TeamsTest {
     }
 
     @Test
+    fun adminsHearWhenSomeoneJoinsWithTheCode() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val team = client.createTeam("asha")
+        client.post("/teams/join/${team.joinCode}") { bearerAuth("test-dev") }
+        // Joining again changes nothing, so it tells nobody.
+        client.post("/teams/join/${team.joinCode}") { bearerAuth("test-dev") }
+        val inbox = client.get("/notifications") { bearerAuth("test-asha") }.body<List<Notification>>()
+        val joined = inbox.single { it.kind == NotificationKind.TEAM_JOINED }
+        assertEquals(Triple("Dev", team.id, team.name), Triple(joined.playerName, joined.teamId, joined.matchTitle))
+        assertTrue(client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>().isEmpty())
+    }
+
+    @Test
     fun aPlayerCanTakeBackTheirRequest() = apiTest { client ->
         client.setUpProfile("asha")
         client.setUpProfile("dev", name = "Dev")
@@ -265,10 +279,14 @@ class TeamsTest {
         assertEquals(HttpStatusCode.Conflict, add("Kedar Shah", "9876543210", sameNameOk = true).status)
         // A different number is someone else.
         assertEquals(HttpStatusCode.OK, add("Kedar Shah", "9876500000").status)
+        // A second of a name is numbered, so squads, scorecards and stats tell them apart (#238).
         assertEquals(
-            listOf("asha", "Kedar Shah", "Bilal", "Bilal", "Kedar Shah"),
+            listOf("asha", "Kedar Shah", "Bilal", "Bilal (2)", "Kedar Shah (2)"),
             client.team("asha", team.id).members.map { if (it.player.isPlaceholder) it.player.name else it.player.profileId },
         )
+        // And a third gets the next number.
+        assertEquals(HttpStatusCode.OK, add("bilal", sameNameOk = true).status)
+        assertEquals("bilal (3)", client.team("asha", team.id).members.last().player.name)
     }
 
     @Test
@@ -529,6 +547,8 @@ class ImagesTest {
         // Dev keeps the inbox entry, without her name.
         val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
         assertEquals(listOf("Former player"), inbox.filter { it.kind == NotificationKind.TEAM_JOIN_REQUEST }.map { it.playerName })
+        // So does the note that she replied to his post (#241).
+        assertEquals(listOf("Former player"), inbox.filter { it.kind == NotificationKind.LOOKING_FOR_REPLY }.map { it.playerName })
         // Her photo is no longer served; the team keeps its logo.
         assertEquals(HttpStatusCode.NotFound, client.get(photo).status)
         assertEquals(HttpStatusCode.OK, client.get(logo).status)

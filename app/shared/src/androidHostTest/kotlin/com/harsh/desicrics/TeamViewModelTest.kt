@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -70,8 +71,10 @@ class TeamViewModelTest {
     private fun viewModel(
         members: List<TeamMember> = listOf(member("asha", "Asha", TeamRole.ADMIN)),
         adds: MutableList<AddMemberRequest> = CopyOnWriteArrayList(),
+        /** The team as the server has it, changed by the test to stand for someone else's doing; null when it's gone. */
+        server: AtomicReference<SavedTeam?> = AtomicReference(SavedTeam("t1", "Strikers", "Pune", "asha", members)),
     ): TeamViewModel {
-        var team = SavedTeam("t1", "Strikers", "Pune", "asha", members)
+        var team = server.get() ?: SavedTeam("t1", "Strikers", "Pune", "asha", members)
         val http = HttpClient(MockEngine { request ->
             val path = request.url.encodedPath
             when {
@@ -86,10 +89,14 @@ class TeamViewModelTest {
                         respond(json.encodeToString(ApiError.serializer(), ApiError("They're already in the team")), HttpStatusCode.Conflict, jsonHeaders)
                     } else {
                         team = team.copy(members = team.members + member("p${team.members.size}", body.placeholderName!!, placeholder = true))
+                        server.set(team)
                         respond(json.encodeToString(SavedTeam.serializer(), team), HttpStatusCode.OK, jsonHeaders)
                     }
                 }
-                path == "/teams/t1" -> respond(json.encodeToString(SavedTeam.serializer(), team), HttpStatusCode.OK, jsonHeaders)
+                path == "/teams/t1" -> server.get()?.let { latest ->
+                    team = latest
+                    respond(json.encodeToString(SavedTeam.serializer(), latest), HttpStatusCode.OK, jsonHeaders)
+                } ?: respond(json.encodeToString(ApiError.serializer(), ApiError("Team not found")), HttpStatusCode.NotFound, jsonHeaders)
                 else -> respond("[]", HttpStatusCode.OK, jsonHeaders)
             }
         }) { install(ContentNegotiation) { json(json) } }
@@ -162,5 +169,31 @@ class TeamViewModelTest {
         assertEquals("Zed", vm.state.value.sameName)
         vm.clearError()
         assertEquals(null, vm.state.value.sameName)
+    }
+
+    @Test
+    fun someoneWhoJoinedWithTheCodeShowsUpOnRefresh() = runTest {
+        val asha = member("asha", "Asha", TeamRole.ADMIN)
+        val server = AtomicReference<SavedTeam?>(SavedTeam("t1", "Strikers", "Pune", "asha", listOf(asha)))
+        val vm = viewModel(server = server)
+        vm.awaitState { it.team != null && it.following != null }
+
+        // Dev joins with the code while the admin has the invite on show.
+        server.set(server.get()!!.copy(members = listOf(asha, member("dev", "Dev"))))
+        vm.refresh(pulled = true)
+        val refreshed = vm.awaitState { !it.refreshing && it.team!!.members.size == 2 }
+        assertEquals(listOf("asha", "dev"), refreshed.team!!.members.map { it.player.profileId })
+        assertEquals(false, refreshed.loadFailed)
+    }
+
+    @Test
+    fun aDeletedTeamSaysSoRatherThanBlamingTheConnection() = runTest {
+        val vm = viewModel(server = AtomicReference(null))
+        val missing = vm.awaitState { !it.loading }
+        assertTrue(missing.notFound)
+        assertEquals(null, missing.team)
+        // Nothing to load again: coming back to the page doesn't keep asking.
+        vm.refresh()
+        assertEquals(false, vm.state.value.loading)
     }
 }

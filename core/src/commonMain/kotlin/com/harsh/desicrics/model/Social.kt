@@ -50,6 +50,13 @@ enum class NotificationKind {
     ENTRY_CLOSING,
     /** The user was placed in [Notification.playerName]'s squad for the tournament. */
     SQUAD_PLACED,
+    /** [Notification.playerName] joined the team [Notification.teamId] with its code; sent to its admins. */
+    TEAM_JOINED,
+    /**
+     * [Notification.playerName] replied to a looking-for post the user runs; [Notification.detail] is the
+     * post's ID and [Notification.matchTitle] its note. Tapping it opens the community page.
+     */
+    LOOKING_FOR_REPLY,
 }
 
 /**

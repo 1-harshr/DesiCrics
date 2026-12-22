@@ -5,6 +5,7 @@ import com.harsh.desicrics.model.TeamInsights
 import com.harsh.desicrics.stats.TeamInsightsEngine
 import com.harsh.desicrics.api.AddMemberRequest
 import com.harsh.desicrics.api.ClaimRequest
+import com.harsh.desicrics.api.distinctName
 import com.harsh.desicrics.api.SupportRequest
 import com.harsh.desicrics.api.TeamRequest
 import com.harsh.desicrics.auth.FirebasePrincipal
@@ -64,7 +65,7 @@ class TeamService(
     private val matches: MatchStore,
     private val users: UserStore,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Tells [uids] about a join request or acceptance; see [com.harsh.desicrics.live.Notifier.teamNotice]. */
+    /** Tells [uids] about a join request, acceptance or someone joining by code; see [com.harsh.desicrics.live.Notifier.teamNotice]. */
     private val notify: suspend (uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String, playerUid: String?) -> Unit =
         { _, _, _, _, _, _ -> },
 ) {
@@ -154,7 +155,7 @@ class TeamService(
 
     suspend fun addMember(user: FirebasePrincipal, teamId: String, request: AddMemberRequest): SavedTeam {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it.message) }
-        requireAdmin(user, teamId)
+        val team = requireAdmin(user, teamId)
         // Adding the same new player twice would leave a second, never-claimed copy in the roster. The same
         // number is always the same person; the same name without one may not be, once the admin says so.
         val phone = request.placeholderPhone.orEmpty()
@@ -162,9 +163,11 @@ class TeamService(
         if (request.profileId == null && !(nameOnly && request.sameNameOk) && teams.hasPlaceholder(teamId, request.placeholderName!!, phone)) {
             throw ApiException(HttpStatusCode.Conflict, if (nameOnly) "There's already a player with that name in the team" else "They're already in the team")
         }
+        // A second Rahul goes in as "Rahul (2)", so squads, scorecards and stats can tell them apart (#238).
+        val name = request.placeholderName?.let { distinctName(it.trim(), team.members.map { member -> member.player.name }) }
         val profileId = request.profileId ?: withFreshCode { code ->
             val id = "p-" + UUID.randomUUID()
-            id.takeIf { players.createPlaceholder(id, request.placeholderName!!.trim(), request.placeholderPhone.orEmpty(), code, user.uid, clock()) }
+            id.takeIf { players.createPlaceholder(id, name!!, request.placeholderPhone.orEmpty(), code, user.uid, clock()) }
         }
         if (players.summaries(listOf(profileId)).isEmpty()) throw ApiException(HttpStatusCode.NotFound, "Player not found")
         if (!teams.addMember(teamId, profileId, TeamRole.MEMBER, clock())) {
@@ -215,11 +218,17 @@ class TeamService(
         return get(user, teamId)
     }
 
-    /** Joining twice is harmless: it just returns the team. */
+    /** Joining twice is harmless: it just returns the team. The admins hear about a new member (#239). */
     suspend fun join(user: FirebasePrincipal, code: String): SavedTeam {
         requireProfile(user)
         val teamId = teams.byJoinCode(code.trim()) ?: throw ApiException(HttpStatusCode.NotFound, "That team code is wrong")
-        teams.addMember(teamId, user.uid, TeamRole.MEMBER, clock())
+        if (teams.addMember(teamId, user.uid, TeamRole.MEMBER, clock())) {
+            teams.get(teamId)?.let { team ->
+                val name = players.summaries(listOf(user.uid))[user.uid]?.name.orEmpty()
+                val admins = team.members.filter { it.role == TeamRole.ADMIN }.map { it.player.profileId }.toSet() - user.uid
+                notify(admins, NotificationKind.TEAM_JOINED, teamId, team.name, name, user.uid)
+            }
+        }
         teams.deleteJoinRequest(teamId, user.uid)
         return get(user, teamId)
     }

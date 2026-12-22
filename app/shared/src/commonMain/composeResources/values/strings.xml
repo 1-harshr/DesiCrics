@@ -704,7 +704,7 @@
     <string name="team_add_placeholder_phone_hint">With it, they get the player as soon as they sign in with this number.</string>
     <string name="team_add_placeholder_action">Add %1$s</string>
     <string name="team_add_placeholder_action_empty">Add</string>
-    <string name="team_add_same_name">There's already a %1$s in the team. Add a mobile number to tell them apart, or add another player with the same name.</string>
+    <string name="team_add_same_name">There's already a %1$s in the team. Add their mobile number, or add them anyway as %2$s so the two can be told apart in squads and scorecards.</string>
     <string name="team_add_same_name_action">Add anyway</string>
     <string name="team_add_placeholder_phone_invalid">Enter a 10-digit mobile number, or leave it empty.</string>
     <string name="team_record_against">Record against</string>
@@ -1260,6 +1260,10 @@
     <string name="team_confirm_remove">Remove %1$s from %2$s?</string>
     <string name="team_leave_needs_admin">This team has matches or tournaments, so it needs an admin. Invite someone or add them from the app, then make them an admin under Players before you leave.</string>
     <string name="team_leave_deletes">You're the only one in this team, so leaving deletes it for everyone.</string>
+    <plurals name="team_leave_deletes_asking">
+        <item quantity="one">You're the only one in this team, so leaving deletes it. %1$d player is asking to join: accept them and make them an admin to keep the team going.</item>
+        <item quantity="other">You're the only one in this team, so leaving deletes it. %1$d players are asking to join: accept one and make them an admin to keep the team going.</item>
+    </plurals>
     <string name="team_leave_hand_over">You're the team's only admin. Make someone else an admin first: tap them under Players, then Make admin.</string>
     <string name="back_to_table">Back to standings</string>
     <string name="toss_first">%1$s will bat first</string>
@@ -1335,7 +1339,11 @@
     <string name="error_match_title">This match didn't load</string>
     <string name="error_fixture_setup_title">The teams for this match didn't load</string>
     <string name="error_match_missing_title">This match isn't here</string>
+    <string name="error_team_missing_title">This team isn't here</string>
+    <string name="team_not_found">It was deleted, or its last member left.</string>
     <string name="error_teams_title">Your teams didn't load</string>
+    <string name="error_other_teams_title">Other teams didn't load</string>
+    <string name="teams_offline_body">Showing your teams from last time. Other teams show once you're back online.</string>
     <string name="error_tournaments_title">Tournaments didn't load</string>
     <string name="error_notifications_title">Notifications didn't load</string>
     <string name="error_search_title">Couldn't search right now</string>
@@ -1495,6 +1503,9 @@
     <string name="notification_squad_offer">%1$s want you in their squad for %2$s</string>
     <string name="notification_squad_joined">%1$s joined your squad for %2$s</string>
     <string name="notification_entry_promoted">A place opened in %1$s. The organisers will confirm your entry.</string>
+    <string name="notification_team_joined">%1$s joined %2$s</string>
+    <string name="notification_looking_for_reply">%1$s replied to your post</string>
+    <string name="notification_looking_for_reply_note">%1$s replied to your post: %2$s</string>
 
     <!-- Phase 7 · wagon wheel -->
 

@@ -113,12 +113,13 @@ class PushService : FirebaseMessagingService() {
         const val LIVE_ID = 1
 
         /**
-         * Where tapping a push goes: tournament and team news open those; everything else opens its match.
+         * Where tapping a push goes: tournament and team news open those, a reply to a looking-for post the
+         * community page; everything else opens its match.
          * [data] reads the push's data, from the message here or from the extras of the intent Android starts
          * when a push it showed in the background is tapped.
          */
         fun linkFor(data: (String) -> String?): String? =
-            data("tournamentId")?.let { "/t/$it" } ?: data("teamId")?.let { "/team/$it" } ?: data("matchId")?.let { "/m/$it" }
+            data("tournamentId")?.let { "/t/$it" } ?: data("teamId")?.let { "/team/$it" } ?: data("postId")?.let { "/community/$it" } ?: data("matchId")?.let { "/m/$it" }
         /** Longer than an over or an innings break usually takes, so a match being scored keeps its notification. */
         const val LIVE_TIMEOUT_MS = 45 * 60 * 1000L
 

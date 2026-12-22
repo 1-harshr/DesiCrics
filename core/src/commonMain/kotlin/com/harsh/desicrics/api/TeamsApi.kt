@@ -58,6 +58,19 @@ data class AddMemberRequest(
     }
 }
 
+/**
+ * [name], or if someone in [taken] already has it, the first of "name (2)", "name (3)" ... nobody has, cut to
+ * fit a match's name limit. Names compare ignoring case and spaces at the ends. The server names a second
+ * new player of a name this way (#238), so squads, scorecards and stats can tell them apart.
+ */
+fun distinctName(name: String, taken: Collection<String>): String {
+    val used = taken.map { it.trim().lowercase() }.toSet()
+    if (name.trim().lowercase() !in used) return name
+    return generateSequence(2) { it + 1 }
+        .map { n -> " ($n)".let { suffix -> name.trim().take(CreateMatchRequest.MAX_NAME - suffix.length).trimEnd() + suffix } }
+        .first { it.lowercase() !in used }
+}
+
 @Serializable
 data class SetRoleRequest(val role: TeamRole)
 

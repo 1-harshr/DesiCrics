@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.data.TeamRepository
+import com.harsh.desicrics.data.TeamsCache
 import com.harsh.desicrics.data.api.ApiException
 import io.ktor.http.HttpStatusCode
 import com.harsh.desicrics.model.FollowType
@@ -40,12 +41,20 @@ internal suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
  */
 internal fun Throwable.refusal(): String? = (this as? ApiException)?.takeIf { it.status.value in 400..499 }?.message
 
+/** The server answered that what was asked for isn't there (404), rather than not answering. */
+internal fun Throwable?.isNotFound(): Boolean = (this as? ApiException)?.status == HttpStatusCode.NotFound
+
 data class TeamsUiState(
     val loading: Boolean = true,
     val teams: List<TeamSummary> = emptyList(),
     /** Teams the user has asked to join, waiting on an admin. */
     val requested: List<TeamSummary> = emptyList(),
     val loadFailed: Boolean = false,
+    /**
+     * The user's teams didn't load, so [teams] are the ones kept on the phone from last time (#242). The
+     * screen says it's offline rather than that they didn't load.
+     */
+    val stale: Boolean = false,
     /** A create or join is in flight. */
     val saving: Boolean = false,
     val joinFailed: Boolean = false,
@@ -80,7 +89,12 @@ data class TeamsUiState(
         }
 }
 
-class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
+class TeamsViewModel(
+    private val repository: TeamRepository,
+    /** Keeps the user's teams for when they open Teams with no connection; see [TeamsCache]. */
+    private val cache: TeamsCache? = null,
+    private val uid: String? = null,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(TeamsUiState())
     val state: StateFlow<TeamsUiState> = _state
@@ -92,8 +106,18 @@ class TeamsViewModel(private val repository: TeamRepository) : ViewModel() {
         _state.update { if (it.loadFailed) it.copy(loading = true) else it }
         viewModelScope.launch {
             attempt { repository.myTeams() }.fold(
-                onSuccess = { teams -> _state.update { it.copy(loading = false, teams = teams, loadFailed = false) } },
-                onFailure = { _state.update { it.copy(loading = false, loadFailed = true) } },
+                onSuccess = { teams ->
+                    if (uid != null) cache?.put(uid, teams)
+                    _state.update { it.copy(loading = false, teams = teams, loadFailed = false, stale = false) }
+                },
+                onFailure = {
+                    // The teams already on screen, or else those kept from last time, stand in until it's back.
+                    val kept = _state.value.teams.takeIf { it.isNotEmpty() } ?: uid?.let { cache?.get(it) }.orEmpty()
+                    _state.update {
+                        if (kept.isEmpty()) it.copy(loading = false, loadFailed = true, stale = false)
+                        else it.copy(loading = false, teams = kept, loadFailed = false, stale = true)
+                    }
+                },
             )
         }
         viewModelScope.launch {
@@ -179,6 +203,10 @@ data class TeamUiState(
     val loading: Boolean = true,
     val team: SavedTeam? = null,
     val loadFailed: Boolean = false,
+    /** The server has no such team: it was deleted, say when its last member left. Trying again won't help. */
+    val notFound: Boolean = false,
+    /** A pull-to-refresh is reloading the team already on screen. */
+    val refreshing: Boolean = false,
     val saving: Boolean = false,
     val actionFailed: Boolean = false,
     /** The server's reason the last action failed, if it gave one; see [refusal]. */
@@ -258,12 +286,44 @@ class TeamViewModel(
     /** Loads the team again after it failed to load. */
     fun retry() = load()
 
+    /**
+     * Reloads the team on screen, to pick up someone who joined with the code since (#239): when the page
+     * comes back into view, after the invite sheet closes, and on a pull ([pulled] shows the spinner). Quiet:
+     * a failure keeps what's shown, and it waits for nothing the admin is doing.
+     */
+    fun refresh(pulled: Boolean = false) {
+        val s = _state.value
+        if (s.team == null) {
+            if (!s.loading && !s.notFound) load()
+            return
+        }
+        if (s.saving || s.addingPlaceholder || s.adding.isNotEmpty()) return
+        if (pulled) _state.update { it.copy(refreshing = true) }
+        val shown = s.team
+        viewModelScope.launch {
+            val team = attempt { repository.team(teamId) }
+            _state.update { current ->
+                val fresh = team.getOrNull()
+                when {
+                    // The team went while it was open.
+                    team.exceptionOrNull().isNotFound() -> current.copy(refreshing = false, team = null, notFound = true)
+                    // Something the admin did in the meantime (in flight, or done and shown) has its own, newer team.
+                    fresh == null || current.saving || current.team !== shown -> current.copy(refreshing = false)
+                    else -> current.copy(refreshing = false, team = fresh)
+                }
+            }
+            if (team.isSuccess && _state.value.isAdmin) {
+                attempt { repository.insights(teamId) }.getOrNull()?.let { insights -> _state.update { it.copy(insights = insights) } }
+            }
+        }
+    }
+
     private fun load() {
-        _state.update { it.copy(loading = true, loadFailed = false) }
+        _state.update { it.copy(loading = true, loadFailed = false, notFound = false) }
         viewModelScope.launch {
             attempt { repository.team(teamId) }.fold(
                 onSuccess = { team -> show(team) },
-                onFailure = { _state.update { it.copy(loading = false, loadFailed = true) } },
+                onFailure = { e -> _state.update { it.copy(loading = false, loadFailed = true, notFound = e.isNotFound()) } },
             )
             if (_state.value.isAdmin) {
                 attempt { repository.insights(teamId) }.getOrNull()?.let { insights -> _state.update { it.copy(insights = insights) } }

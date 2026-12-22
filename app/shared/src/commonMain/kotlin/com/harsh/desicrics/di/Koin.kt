@@ -6,6 +6,7 @@ import com.harsh.desicrics.data.AuthRepository
 import com.harsh.desicrics.data.NotificationPrompt
 import com.harsh.desicrics.data.OnboardingProgress
 import com.harsh.desicrics.data.HomeFeedCache
+import com.harsh.desicrics.data.TeamsCache
 import com.harsh.desicrics.data.ProfileCache
 import com.harsh.desicrics.data.SignInAuth
 import com.harsh.desicrics.data.PushTokens
@@ -95,6 +96,7 @@ val dataModule = module {
     single { ModePreference(Settings()) }
     single { ProfileCache(Settings()) }
     single { HomeFeedCache(Settings()) }
+    single { TeamsCache(Settings()) }
     single { OnboardingProgress(Settings()) }
     single { NotificationPrompt(Settings()) }
 }
@@ -107,7 +109,7 @@ val viewModelModule = module {
     viewModel { HomeViewModel(get(), get<AuthRepository>().currentUser?.uid, get()) }
     viewModelOf(::NewMatchViewModel)
     viewModel { (matchId: String) -> MatchViewModel(matchId, get(), get(), get(), get(), get()) }
-    viewModelOf(::TeamsViewModel)
+    viewModel { TeamsViewModel(get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModelOf(::ProfileViewModel)
     viewModel { (teamId: String) -> TeamViewModel(teamId, get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModelOf(::SearchViewModel)
