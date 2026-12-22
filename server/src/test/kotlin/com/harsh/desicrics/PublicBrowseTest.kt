@@ -15,6 +15,7 @@ import com.harsh.desicrics.model.PublicTeamPage
 import com.harsh.desicrics.model.RecordAgainst
 import com.harsh.desicrics.model.SavedTeam
 import com.harsh.desicrics.model.SearchResults
+import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.model.TodayFeed
 import com.harsh.desicrics.model.TournamentFormat
 import com.harsh.desicrics.model.TournamentSummary
@@ -81,6 +82,21 @@ class PublicBrowseTest {
         assertNull(player.player.code)
         assertEquals(listOf("Kothrud Kings"), player.teams.map { it.name })
         assertEquals("asha", client.get("/public/players/asha/stats").body<CareerStats>().profileId)
+    }
+
+    @Test
+    fun aJoinCodeNamesItsTeamWithoutSigningIn() = apiTest { client ->
+        client.profileIn("asha", "Asha", "Pune")
+        val team = client.team("asha", "Wakad Warriors", "Pune")
+        val code = team.joinCode!!
+
+        val found = client.get("/public/join/${code.lowercase()}").body<TeamSummary>()
+        assertEquals(team.id, found.id)
+        assertEquals("Wakad Warriors", found.name)
+        assertEquals("Pune", found.city)
+        assertEquals("", found.code)
+        assertNull(found.myRole)
+        assertEquals(HttpStatusCode.NotFound, client.get("/public/join/NOPE00").status)
     }
 
     /** A one-over match between [a] and [b] (saved teams, or a guest side when null) that [aWins] or loses. */

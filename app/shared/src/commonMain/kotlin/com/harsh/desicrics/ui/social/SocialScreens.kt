@@ -62,6 +62,8 @@ import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.PlayerPage
 import com.harsh.desicrics.model.PlayerRole
 import com.harsh.desicrics.model.PlayerSummary
+import com.harsh.desicrics.model.FollowType
+import com.harsh.desicrics.ui.onboarding.Suggestion
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.components.formatPublicCode
@@ -89,9 +91,17 @@ fun SearchScreen(
     onOpenPlayer: (String) -> Unit,
     onOpenMatch: (String) -> Unit,
     onBack: () -> Unit,
-    viewModel: SearchViewModel = koinViewModel(),
+    /** The player's city, for the teams and players suggested before anything is typed. */
+    city: String = "",
+    viewModel: SearchViewModel = koinViewModel { parametersOf(city) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Following is when notifications start to matter: ask once more then, if they're off (#183).
+    val askAfterFollowing = rememberAskAfterFollowing()
+    val onToggleFollow = { suggestion: Suggestion ->
+        if (!suggestion.following) askAfterFollowing()
+        viewModel.toggleFollow(suggestion)
+    }
     val space = DesiTheme.space
     val results = state.results
     val focus = remember { FocusRequester() }
@@ -120,6 +130,29 @@ fun SearchScreen(
                     leadingIcon = DesiIcons.Search,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),
                 )
+            }
+            // Before anything is typed: who's top in their city, to follow from here (#253).
+            val suggestions = state.suggestions.orEmpty()
+            if (state.query.trim().length < 2 && suggestions.isNotEmpty()) {
+                val open = { it: Suggestion -> if (it.type == FollowType.TEAM) onOpenTeam(it.id) else onOpenPlayer(it.id) }
+                item {
+                    FollowGroup(
+                        stringResource(Res.string.search_suggest_teams, state.city),
+                        DesiIcons.Shield,
+                        suggestions.filter { it.type == FollowType.TEAM },
+                        onToggleFollow,
+                        open,
+                    )
+                }
+                item {
+                    FollowGroup(
+                        stringResource(Res.string.search_suggest_players, state.city),
+                        DesiIcons.Person,
+                        suggestions.filter { it.type == FollowType.PLAYER },
+                        onToggleFollow,
+                        open,
+                    )
+                }
             }
             val nothing = results.teams.isEmpty() && results.players.isEmpty() && results.matches.isEmpty()
             if (state.failed && !state.searching) {

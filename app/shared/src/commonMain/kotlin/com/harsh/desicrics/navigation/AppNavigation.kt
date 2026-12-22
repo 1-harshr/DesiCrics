@@ -245,6 +245,7 @@ fun AppNavigation(
                     onOpenPlayer = { backStack.add(PlayerRoute(it)) },
                     onOpenMatch = { backStack.add(MatchRoute(it)) },
                     onBack = back,
+                    city = profile.city,
                 )
             }
             entry<TournamentsRoute> {

@@ -44,7 +44,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * The whole app. [link] is the path of a link it was opened with ("/join/{code}", "/m/{matchId}"); it waits
- * until someone is signed in, then [onLinkHandled] clears it.
+ * until someone is signed in, then [onLinkHandled] clears it. The sign-in screen says what it's for meanwhile.
  */
 @Composable
 fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
@@ -73,7 +73,7 @@ fun App(link: String? = null, onLinkHandled: () -> Unit = {}) {
                     profileSaved = current is SessionState.SignedIn,
                 )
                 current == SessionState.Loading -> FullScreenLoading()
-                current == SessionState.SignedOut -> SignInScreen()
+                current == SessionState.SignedOut -> SignInScreen(link = link)
                 current is SessionState.SignedIn -> AppShell(
                     current.profile,
                     onSignOut = session::signOut,

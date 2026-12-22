@@ -23,6 +23,9 @@ class TeamRepository(private val api: DesiCricsApi, private val config: ApiConfi
 
     suspend fun myTeams(): List<TeamSummary> = api.myTeams()
 
+    /** The team an invite code is for, to name it before joining (#254). */
+    suspend fun teamForJoinCode(code: String): TeamSummary = api.teamForJoinCode(code)
+
     /** Teams the user has asked to join and is waiting on. */
     suspend fun requestedTeams(): List<TeamSummary> = api.requestedTeams()
 

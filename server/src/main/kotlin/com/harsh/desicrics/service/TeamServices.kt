@@ -218,6 +218,16 @@ class TeamService(
         return get(user, teamId)
     }
 
+    /**
+     * The team [code] lets into, for an invite link opened before signing in, so the sign-in screen can name it
+     * (#254). Only what the team's public page shows: no codes, members or account IDs.
+     */
+    suspend fun forJoinCode(code: String): TeamSummary {
+        val teamId = teams.byJoinCode(code.trim()) ?: throw ApiException(HttpStatusCode.NotFound, "That team code is wrong")
+        val team = teams.get(teamId) ?: throw ApiException(HttpStatusCode.NotFound, "That team code is wrong")
+        return TeamSummary(team.id, team.name, team.city, team.members.size, logoUrl = team.logoUrl)
+    }
+
     /** Joining twice is harmless: it just returns the team. The admins hear about a new member (#239). */
     suspend fun join(user: FirebasePrincipal, code: String): SavedTeam {
         requireProfile(user)
