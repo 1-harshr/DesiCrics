@@ -270,7 +270,8 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
                 ((MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId)) and
                     (MatchesTable.status inList listOf(MatchStatus.IN_PROGRESS, MatchStatus.COMPLETED))
             }
-            .orderBy(MatchesTable.createdAt, SortOrder.DESC)
+            // A tournament's fixtures are made in one go and can share a millisecond; the later matchday wins then.
+            .orderBy(MatchesTable.createdAt to SortOrder.DESC, MatchesTable.roundNo to SortOrder.DESC, MatchesTable.fixtureNo to SortOrder.DESC)
             .limit(LAST_SQUAD_LOOKBACK)
             .map { it[MatchesTable.id] to if (it[MatchesTable.teamAId] == teamId) TeamSide.A else TeamSide.B }
         for ((matchId, side) in played) {
