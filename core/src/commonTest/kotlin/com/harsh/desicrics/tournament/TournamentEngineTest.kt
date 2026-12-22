@@ -374,4 +374,41 @@ class TournamentEngineTest {
         val final = TournamentEngine.nextRound(cup, league + tiedSemis).single()
         assertEquals(winners, setOf(final.teamA, final.teamB))
     }
+
+    @Test
+    fun playoffsKeepTeamsFromTheSameGroupApart() {
+        // #246: three groups of two, two through. By finish alone the quarter-final is Team 3 v Team 4, the
+        // Group C game again, and a semi can be Team 1 v Team 6, the Group A game again.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 6, groups = 3, advance = 2)
+        val group = cup.confirmedTeams.associate { it.teamId to it.group }
+        fun PlannedFixture.sameGroup() = group[teamA] == group[teamB]
+        val league = TournamentEngine.firstRound(cup).map { play(it, favourites) }
+        val quarters = TournamentEngine.nextRound(cup, league)
+        assertEquals(2, quarters.size)
+        assertTrue(quarters.none { it.sameGroup() }, quarters.toString())
+        // Whoever wins the quarters, the semis are cross-group too.
+        for (pick in listOf(favourites, { a: String, b: String -> if (favourites(a, b) == a) b else a })) {
+            val played = league + quarters.map { play(it, pick) }
+            val semis = TournamentEngine.nextRound(cup, played)
+            assertEquals(2, semis.size)
+            assertTrue(semis.none { it.sameGroup() }, semis.toString())
+        }
+    }
+
+    @Test
+    fun groupWinnersMeetTheOtherGroupsRunnerUp() {
+        // Two groups, two through. Team 4, group A's runner-up, ties with Team 8 and so is the lower runner-up:
+        // by finish alone the semis would be Team 1 v Team 4, the group A game again.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 8, groups = 2, advance = 2)
+        val group = cup.confirmedTeams.associate { it.teamId to it.group }
+        assertEquals(group["t1"], group["t4"])
+        val played = run(cup) { a, b -> if (setOf(a, b) == setOf("t4", "t8")) null else favourites(a, b) }
+        val semis = played.filter { it.fixture!!.stage == Stage.SEMIFINAL }
+        assertEquals(setOf(setOf("t1", "t3"), setOf("t2", "t4")), semis.map { setOf(it.teamA.teamId, it.teamB.teamId) }.toSet())
+        assertEquals("t1", TournamentEngine.champion(cup, played))
+        // A one-group league has nothing to keep apart: still 1 v 4 and 2 v 3.
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 4)
+        val semisByFinish = TournamentEngine.nextRound(league, TournamentEngine.firstRound(league).map { play(it, favourites) })
+        assertEquals(listOf("t1" to "t4", "t2" to "t3"), semisByFinish.map { it.teamA to it.teamB })
+    }
 }

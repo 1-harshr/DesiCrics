@@ -71,13 +71,15 @@ object TournamentEngine {
                 // make a full bracket (three groups sending two each, say).
                 val seeds = playoffSeeds(tournament, fixtures, advance)
                 val playoffSeed = seeds.associate { it.teamId to it.seed }
+                // Teams from the same group are kept apart where the draw allows, so nobody replays a group game first up (#246).
+                val apart = tournament.groups > 1
                 if (latest.first().fixture!!.stage == Stage.LEAGUE) {
-                    knockoutRound(round + 1, seeds.drop(byeCount(seeds.size)), field = seeds.size)
+                    knockoutRound(round + 1, seeds.drop(byeCount(seeds.size)), field = seeds.size, separateGroups = apart)
                 } else {
                     val firstPlayoff = fixtures.any { it.fixture!!.round == round - 1 && it.fixture.stage == Stage.LEAGUE }
                     val byes = if (firstPlayoff) seeds.take(byeCount(seeds.size)) else emptyList()
                     val winners = latest.map { match -> winner(tournament, match, fixtures).let { team -> seeds.first { it.teamId == team.teamId } } }
-                    knockoutRound(round + 1, (byes + winners).sortedBy { playoffSeed[it.teamId] })
+                    knockoutRound(round + 1, (byes + winners).sortedBy { playoffSeed[it.teamId] }, separateGroups = apart)
                 }
             }
             TournamentFormat.DOUBLE_OUT -> {
@@ -213,8 +215,17 @@ object TournamentEngine {
     /**
      * Pairs [entrants] (in seed order) strongest against weakest. The stage is named by [field], everyone
      * still in it, so a first round with byes is still a quarter-final when eight places are left.
+     *
+     * With [separateGroups], a pairing of two teams from the same group swaps its lower team with the nearest
+     * other pairing's, when that leaves both pairings with teams from different groups (A1 v B2 rather than
+     * A1 v A2). When no swap does, as in a final between two teams from one group, they play.
      */
-    private fun knockoutRound(round: Int, entrants: List<TournamentTeam>, field: Int = entrants.size): List<PlannedFixture> {
+    private fun knockoutRound(
+        round: Int,
+        entrants: List<TournamentTeam>,
+        field: Int = entrants.size,
+        separateGroups: Boolean = false,
+    ): List<PlannedFixture> {
         if (entrants.size < 2) return emptyList()
         val stage = when (field) {
             2 -> Stage.FINAL
@@ -222,9 +233,21 @@ object TournamentEngine {
             in 5..8 -> Stage.QUARTERFINAL
             else -> Stage.ROUND
         }
-        return (0 until entrants.size / 2).map { i ->
-            PlannedFixture(stage, round, i + 1, entrants[i].teamId, entrants[entrants.size - 1 - i].teamId)
+        val pairs = (0 until entrants.size / 2).map { i -> entrants[i] to entrants[entrants.size - 1 - i] }.toMutableList()
+        if (separateGroups) {
+            fun apart(a: TournamentTeam, b: TournamentTeam) = a.group == null || b.group == null || a.group != b.group
+            for (i in pairs.indices) {
+                val (top, bottom) = pairs[i]
+                if (apart(top, bottom)) continue
+                val swap = pairs.indices.filter { it != i }.sortedBy { kotlin.math.abs(it - i) }.firstOrNull { j ->
+                    val (otherTop, otherBottom) = pairs[j]
+                    apart(top, otherBottom) && apart(otherTop, bottom)
+                } ?: continue
+                pairs[i] = top to pairs[swap].second
+                pairs[swap] = pairs[swap].first to bottom
+            }
         }
+        return pairs.mapIndexed { i, (a, b) -> PlannedFixture(stage, round, i + 1, a.teamId, b.teamId) }
     }
 
     /** Every team plays every other in its group once, by the circle method, one matchday per round. */
