@@ -27,7 +27,8 @@ object LoggingPushSender : PushSender {
     private val log = LoggerFactory.getLogger(LoggingPushSender::class.java)
 
     override suspend fun send(tokens: List<String>, title: String, body: String, data: Map<String, String>): List<String> {
-        log.info("Push (not configured) to {} devices: {} - {}", tokens.size, title, body)
+        // Only the count: the title and body name people and teams.
+        log.info("Push (not configured) to {} devices", tokens.size)
         return emptyList()
     }
 
@@ -116,14 +117,20 @@ class Notifier(
                 val reached = RUN_MILESTONES.lastOrNull { previous < it && card.runs >= it } ?: continue
                 val profile = profileOf(card.player.id) ?: continue
                 val followers = social.followers(FollowType.PLAYER, listOf(profile)) - after.match.scorerUid
-                notify(followers, NotificationKind.MILESTONE_RUNS, after.match, title, card.player.name, reached, message = "${card.player.name} reached $reached in $title")
+                notify(
+                    followers, NotificationKind.MILESTONE_RUNS, after.match, title, card.player.name, reached,
+                    message = "${card.player.name} reached $reached in $title", subjectUid = profile,
+                )
             }
             for (card in innings.bowlers) {
                 val previous = earlier?.bowlers?.firstOrNull { it.player.id == card.player.id }?.wickets ?: 0
                 if (previous >= WICKET_MILESTONE || card.wickets < WICKET_MILESTONE) continue
                 val profile = profileOf(card.player.id) ?: continue
                 val followers = social.followers(FollowType.PLAYER, listOf(profile)) - after.match.scorerUid
-                notify(followers, NotificationKind.MILESTONE_WICKETS, after.match, title, card.player.name, card.wickets, message = "${card.player.name} took ${card.wickets} wickets in $title")
+                notify(
+                    followers, NotificationKind.MILESTONE_WICKETS, after.match, title, card.player.name, card.wickets,
+                    message = "${card.player.name} took ${card.wickets} wickets in $title", subjectUid = profile,
+                )
             }
         }
     }
@@ -155,15 +162,16 @@ class Notifier(
 
     /**
      * Team news for [uids]: someone asking to join (to the admins) or being let in (to them). Tapping it
-     * opens the team.
+     * opens the team. [subjectUid] is the player it names.
      */
-    suspend fun teamNotice(uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String) {
+    suspend fun teamNotice(uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String, subjectUid: String?) {
         val at = clock()
         // Asking, taking it back and asking again tells the admins once a day, not each time.
         val uids = if (kind == NotificationKind.TEAM_JOIN_REQUEST) uids - social.toldAboutTeam(uids, kind, teamId, playerName, at - JOIN_REQUEST_QUIET_MS) else uids
         if (uids.isEmpty()) return
         social.addNotifications(
             uids.associateWith { Notification(UUID.randomUUID().toString(), kind, matchId = "", matchTitle = teamName, playerName = playerName, createdAt = at, teamId = teamId) },
+            subjectUid,
         )
         val tokens = social.pushTokens(uids).values.flatten()
         if (tokens.isEmpty()) return
@@ -179,7 +187,7 @@ class Notifier(
     /**
      * Tournament entries: someone asking or joining (to the organisers), or what became of an entry (to the
      * team's admins or the player). [name] is the team or player; [detail] says which. Tapping it opens
-     * the tournament.
+     * the tournament. [subjectUid] is the player [name] is, when it's a person and not a team.
      */
     suspend fun tournamentNotice(
         uids: Set<String>,
@@ -189,6 +197,7 @@ class Notifier(
         name: String,
         detail: String,
         value: Int? = null,
+        subjectUid: String? = null,
     ) {
         if (uids.isEmpty()) return
         val at = clock()
@@ -199,6 +208,7 @@ class Notifier(
                     createdAt = at, tournamentId = tournamentId,
                 )
             },
+            subjectUid,
         )
         val tokens = social.pushTokens(uids).values.flatten()
         if (tokens.isEmpty()) return
@@ -238,6 +248,7 @@ class Notifier(
         detail: String? = null,
         message: String,
         once: Boolean = true,
+        subjectUid: String? = null,
     ) {
         // Undoing a ball and scoring it again crosses the same line again; followers hear the first time only (#219).
         // A result is told again only if it changed, e.g. the winning ball was undone because it was wrong.
@@ -247,6 +258,7 @@ class Notifier(
         val at = clock()
         social.addNotifications(
             uids.associateWith { Notification(UUID.randomUUID().toString(), kind, match.id, title, playerName, value, detail, at) },
+            subjectUid,
         )
         val tokens = social.pushTokens(uids).values.flatten()
         if (tokens.isEmpty()) return

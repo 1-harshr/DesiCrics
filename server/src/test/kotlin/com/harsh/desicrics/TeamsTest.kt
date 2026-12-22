@@ -2,6 +2,8 @@ package com.harsh.desicrics
 
 import com.harsh.desicrics.api.AddMemberRequest
 import com.harsh.desicrics.api.ClaimRequest
+import com.harsh.desicrics.api.LookingForRequest
+import com.harsh.desicrics.api.RespondRequest
 import com.harsh.desicrics.api.MatchDetails
 import com.harsh.desicrics.api.SetRoleRequest
 import com.harsh.desicrics.api.SquadPlayer
@@ -12,6 +14,8 @@ import com.harsh.desicrics.api.TeamRequest
 import com.harsh.desicrics.auth.SignInAccounts
 import com.harsh.desicrics.auth.TokenVerifier
 import com.harsh.desicrics.model.HeadToHead
+import com.harsh.desicrics.model.LookingForKind
+import com.harsh.desicrics.model.LookingForPost
 import com.harsh.desicrics.model.Match
 import com.harsh.desicrics.model.Notification
 import com.harsh.desicrics.model.NotificationKind
@@ -492,5 +496,41 @@ class ImagesTest {
         assertEquals(HttpStatusCode.UnsupportedMediaType, text.status)
         val huge = client.put("/me/photo") { bearerAuth("test-asha"); contentType(ContentType.Image.JPEG); setBody(ByteArray(1_000_001)) }
         assertEquals(HttpStatusCode.PayloadTooLarge, huge.status)
+    }
+
+    @Test
+    fun deletingAnAccountLeavesNoRepliesPostsNamesOrPhotos() = apiTest { client ->
+        val tomorrow = System.currentTimeMillis() + 24 * 60 * 60 * 1000L
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        client.setUpProfile("kabir", name = "Kabir")
+        // Dev's post, which Asha answers with her number; and Asha's own post.
+        val devsPost = client.post("/looking-for") {
+            bearerAuth("test-dev")
+            jsonBody(LookingForRequest(LookingForKind.PLAYER, "Pune", tomorrow))
+        }.body<LookingForPost>()
+        client.post("/looking-for/${devsPost.id}/responses") { bearerAuth("test-asha"); jsonBody(RespondRequest("Count me in", "9123456789")) }
+        client.post("/looking-for") { bearerAuth("test-asha"); jsonBody(LookingForRequest(LookingForKind.PLAYER, "Pune", tomorrow)) }
+        // Asha asks to join Dev's team, so Dev's inbox names her.
+        val devsTeam = client.post("/teams") { bearerAuth("test-dev"); jsonBody(TeamRequest("Royals")) }.body<SavedTeam>()
+        client.post("/teams/${devsTeam.id}/join-requests") { bearerAuth("test-asha") }
+        // Her photo, and a logo she gave a team Kabir is in.
+        val photo = client.put("/me/photo") { bearerAuth("test-asha"); contentType(ContentType.Image.PNG); setBody(png) }
+            .body<com.harsh.desicrics.model.UserProfile>().photoUrl!!
+        val team = client.post("/teams") { bearerAuth("test-asha"); jsonBody(TeamRequest("Strikers")) }.body<SavedTeam>()
+        client.post("/teams/join/${team.joinCode}") { bearerAuth("test-kabir") }
+        val logo = client.put("/teams/${team.id}/logo") { bearerAuth("test-asha"); contentType(ContentType.Image.PNG); setBody(png) }.body<SavedTeam>().logoUrl!!
+
+        assertEquals(HttpStatusCode.NoContent, client.delete("/me") { bearerAuth("test-asha") }.status)
+
+        // Her reply and number are gone from Dev's post, and her post is gone from the list.
+        assertTrue(client.get("/looking-for/mine") { bearerAuth("test-dev") }.body<List<LookingForPost>>().single().responses.isEmpty())
+        assertEquals(listOf(devsPost.id), client.get("/looking-for?city=pune") { bearerAuth("test-kabir") }.body<List<LookingForPost>>().map { it.id })
+        // Dev keeps the inbox entry, without her name.
+        val inbox = client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>()
+        assertEquals(listOf("Former player"), inbox.filter { it.kind == NotificationKind.TEAM_JOIN_REQUEST }.map { it.playerName })
+        // Her photo is no longer served; the team keeps its logo.
+        assertEquals(HttpStatusCode.NotFound, client.get(photo).status)
+        assertEquals(HttpStatusCode.OK, client.get(logo).status)
     }
 }

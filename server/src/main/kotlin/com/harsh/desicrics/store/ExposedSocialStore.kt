@@ -57,7 +57,7 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
         FollowsTable.selectAll().where { (FollowsTable.targetType eq type) and (FollowsTable.targetId eq targetId) }.count().toInt()
     }
 
-    override suspend fun addNotifications(notifications: Map<String, Notification>) {
+    override suspend fun addNotifications(notifications: Map<String, Notification>, subjectUid: String?) {
         if (notifications.isEmpty()) return
         db.query {
             NotificationsTable.batchInsert(notifications.entries) { (uid, n) ->
@@ -73,6 +73,7 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
                 this[NotificationsTable.readAt] = null
                 this[NotificationsTable.teamId] = n.teamId
                 this[NotificationsTable.tournamentId] = n.tournamentId
+                this[NotificationsTable.subjectUid] = subjectUid
             }
         }
     }

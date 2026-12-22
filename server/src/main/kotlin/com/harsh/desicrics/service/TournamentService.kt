@@ -56,7 +56,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** What [TournamentService] tells people: the entry's [name] (a team or a player) and whether it's a "team" or "player". */
 typealias TournamentNotice =
-    suspend (uids: Set<String>, kind: NotificationKind, tournamentId: String, tournamentName: String, name: String, detail: String, value: Int?) -> Unit
+    suspend (uids: Set<String>, kind: NotificationKind, tournamentId: String, tournamentName: String, name: String, detail: String, value: Int?, subjectUid: String?) -> Unit
 
 /**
  * Tournaments: entering teams and players, making fixtures with [TournamentEngine], and working out tables, stats and
@@ -74,7 +74,7 @@ class TournamentService(
     /** Tells followers when a fixture moves. */
     private val onRescheduled: suspend (Match) -> Unit = {},
     /** Tells organisers about entries, and entrants what became of them; see [com.harsh.desicrics.live.Notifier.tournamentNotice]. */
-    private val notify: TournamentNotice = { _, _, _, _, _, _, _ -> },
+    private val notify: TournamentNotice = { _, _, _, _, _, _, _, _ -> },
     /** A player is confirmed in the pool, waiting for a team: the tournament's auction takes them too. */
     private val onPoolJoined: suspend (tournamentId: String, profileId: String) -> Unit = { _, _ -> },
     /** The tournament's auction is under way, so its teams are fixed until it's over. */
@@ -301,7 +301,7 @@ class TournamentService(
         if (entry?.status != EntryStatus.INVITED) throw ApiException(HttpStatusCode.Conflict, "There's no invite to accept")
         tournaments.setPlayer(tournamentId, profileId, entry.teamId, EntryStatus.CONFIRMED)
         if (entry.teamId == null) onPoolJoined(tournamentId, profileId)
-        tell(tournament.organiserIds() - user.uid, NotificationKind.ENTRY_JOINED, tournament, entry.player.name, PLAYER)
+        tell(tournament.organiserIds() - user.uid, NotificationKind.ENTRY_JOINED, tournament, entry.player.name, PLAYER, subject = profileId)
         return details(tournamentId)
     }
 
@@ -354,13 +354,13 @@ class TournamentService(
         if (tournament.started && squadTeam != null) tournaments.addSquadChange(tournamentId, squadTeam.id, profileId, added = true, user.uid, clock())
         when {
             status == EntryStatus.WAITLISTED -> Unit
-            status == EntryStatus.INVITED -> tell(setOf(profileId), NotificationKind.ENTRY_INVITED, tournament, person.name, PLAYER)
+            status == EntryStatus.INVITED -> tell(setOf(profileId), NotificationKind.ENTRY_INVITED, tournament, person.name, PLAYER, subject = profileId)
             profileId != user.uid && organiser && squadTeam != null ->
                 tell(setOf(profileId), NotificationKind.SQUAD_PLACED, tournament, squadTeam.name, PLAYER)
-            profileId != user.uid && organiser -> tell(setOf(profileId), NotificationKind.ENTRY_CONFIRMED, tournament, person.name, PLAYER)
+            profileId != user.uid && organiser -> tell(setOf(profileId), NotificationKind.ENTRY_CONFIRMED, tournament, person.name, PLAYER, subject = profileId)
             profileId == user.uid && !organiser -> {
                 val kind = if (status == EntryStatus.PENDING) NotificationKind.ENTRY_REQUEST else NotificationKind.ENTRY_JOINED
-                tell(tournament.organiserIds() - user.uid, kind, tournament, person.name, PLAYER)
+                tell(tournament.organiserIds() - user.uid, kind, tournament, person.name, PLAYER, subject = profileId)
             }
         }
         return details(tournamentId)
@@ -392,7 +392,7 @@ class TournamentService(
         if (tournament.offers.none { it.profileId == profileId && it.teamId == teamId }) throw ApiException(HttpStatusCode.NotFound, "That offer has gone")
         val entry = tournament.entryOf(profileId) ?: throw ApiException(HttpStatusCode.NotFound, "That player isn't in the tournament")
         tournaments.setPlayer(tournamentId, profileId, teamId, EntryStatus.CONFIRMED)
-        teams.get(teamId)?.let { team -> tell(team.admins() - user.uid, NotificationKind.SQUAD_JOINED, tournament, entry.player.name, PLAYER) }
+        teams.get(teamId)?.let { team -> tell(team.admins() - user.uid, NotificationKind.SQUAD_JOINED, tournament, entry.player.name, PLAYER, subject = profileId) }
         return details(tournamentId)
     }
 
@@ -421,7 +421,7 @@ class TournamentService(
         }
         when {
             team != null && team.teamId != entry.teamId -> tell(setOf(profileId) - user.uid, NotificationKind.SQUAD_PLACED, tournament, team.name, PLAYER)
-            entry.status == EntryStatus.PENDING -> tell(setOf(profileId) - user.uid, NotificationKind.ENTRY_CONFIRMED, tournament, entry.player.name, PLAYER)
+            entry.status == EntryStatus.PENDING -> tell(setOf(profileId) - user.uid, NotificationKind.ENTRY_CONFIRMED, tournament, entry.player.name, PLAYER, subject = profileId)
         }
         return details(tournamentId)
     }
@@ -441,9 +441,9 @@ class TournamentService(
                 tournaments.removePlayer(tournamentId, profileId)
                 if (tournament.started) entry.teamId?.let { tournaments.addSquadChange(tournamentId, it, profileId, added = false, user.uid, clock()) }
                 if (organiser && entry.status == EntryStatus.PENDING) {
-                    tell(setOf(profileId) - user.uid, NotificationKind.ENTRY_REJECTED, tournament, entry.player.name, PLAYER)
+                    tell(setOf(profileId) - user.uid, NotificationKind.ENTRY_REJECTED, tournament, entry.player.name, PLAYER, subject = profileId)
                 } else if (!organiser) {
-                    tell(tournament.organiserIds(), NotificationKind.ENTRY_WITHDRAWN, tournament, entry.player.name, PLAYER)
+                    tell(tournament.organiserIds(), NotificationKind.ENTRY_WITHDRAWN, tournament, entry.player.name, PLAYER, subject = profileId)
                 }
             }
             teamAdmin -> {
@@ -700,17 +700,26 @@ class TournamentService(
                 tournaments.setPlayer(tournamentId, id, null, if (open) EntryStatus.CONFIRMED else EntryStatus.PENDING)
                 if (open) {
                     onPoolJoined(tournamentId, id)
-                    tell(setOf(id), NotificationKind.ENTRY_CONFIRMED, t, player.player.name, PLAYER)
+                    tell(setOf(id), NotificationKind.ENTRY_CONFIRMED, t, player.player.name, PLAYER, subject = id)
                 } else {
-                    tell(setOf(id), NotificationKind.ENTRY_PROMOTED, t, player.player.name, PLAYER)
-                    tell(t.organiserIds(), NotificationKind.ENTRY_REQUEST, t, player.player.name, PLAYER)
+                    tell(setOf(id), NotificationKind.ENTRY_PROMOTED, t, player.player.name, PLAYER, subject = id)
+                    tell(t.organiserIds(), NotificationKind.ENTRY_REQUEST, t, player.player.name, PLAYER, subject = id)
                 }
             }
         }
     }
 
-    private suspend fun tell(uids: Set<String>, kind: NotificationKind, tournament: Tournament, name: String, detail: String, value: Int? = null) {
-        if (uids.isNotEmpty()) notify(uids, kind, tournament.id, tournament.name, name, detail, value)
+    /** [subject] is the player [name] is, when it names a person, so deleting their account can take it out (#249). */
+    private suspend fun tell(
+        uids: Set<String>,
+        kind: NotificationKind,
+        tournament: Tournament,
+        name: String,
+        detail: String,
+        value: Int? = null,
+        subject: String? = null,
+    ) {
+        if (uids.isNotEmpty()) notify(uids, kind, tournament.id, tournament.name, name, detail, value, subject)
     }
 
     /** The caller runs [teamId], which is entered, and the tournament hasn't started. */

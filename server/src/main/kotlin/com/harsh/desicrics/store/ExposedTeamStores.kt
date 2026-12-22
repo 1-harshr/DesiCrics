@@ -4,6 +4,8 @@ import com.harsh.desicrics.api.SupportRequest
 import com.harsh.desicrics.db.AuctionEventsTable
 import com.harsh.desicrics.db.AuctionPlayersTable
 import com.harsh.desicrics.db.FollowsTable
+import com.harsh.desicrics.db.ImagesTable
+import com.harsh.desicrics.db.LookingForResponsesTable
 import com.harsh.desicrics.db.LookingForPostsTable
 import com.harsh.desicrics.db.MatchesTable
 import com.harsh.desicrics.db.NotificationsTable
@@ -228,11 +230,35 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
             FollowsTable.deleteWhere { FollowsTable.uid eq uid }
             NotificationsTable.deleteWhere { NotificationsTable.uid eq uid }
             PushTokensTable.deleteWhere { PushTokensTable.uid eq uid }
+            // Other people's inboxes keep the news but not the name (#249).
+            NotificationsTable.update({ NotificationsTable.subjectUid eq uid }) {
+                it[playerName] = DELETED_NAME
+                it[subjectUid] = null
+            }
+            // Their Looking-for replies carry their number, and their posts invite replies to nobody (#249).
+            LookingForResponsesTable.deleteWhere { LookingForResponsesTable.uid eq uid }
+            val posts = LookingForPostsTable.select(LookingForPostsTable.id).where { LookingForPostsTable.authorUid eq uid }
+                .map { it[LookingForPostsTable.id] }
+            if (posts.isNotEmpty()) {
+                LookingForResponsesTable.deleteWhere { LookingForResponsesTable.postId inList posts }
+                LookingForPostsTable.deleteWhere { LookingForPostsTable.id inList posts }
+            }
+            // Their photos, current and earlier, go; a team logo they uploaded stays with the team (#249).
+            // Only their own images are looked up, so this stays small however many teams have logos.
+            val own = ImagesTable.select(ImagesTable.id).where { ImagesTable.ownerUid eq uid }.map { it[ImagesTable.id] }
+            if (own.isNotEmpty()) {
+                val logos = TeamsTable.select(TeamsTable.logoUrl).where { TeamsTable.logoUrl inList own.map { IMAGE_PATH + it } }
+                    .mapNotNull { it[TeamsTable.logoUrl]?.removePrefix(IMAGE_PATH) }.toSet()
+                val gone = own.filter { it !in logos }
+                if (gone.isNotEmpty()) ImagesTable.deleteWhere { ImagesTable.id inList gone }
+            }
         }
     }
 
     private companion object {
         const val DELETED_NAME = "Former player"
+        /** Uploaded images are served here; see ImageService. */
+        const val IMAGE_PATH = "/images/"
     }
 }
 
