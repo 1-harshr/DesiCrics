@@ -9,6 +9,7 @@ import {
   Avatar,
   Card,
   EmptyState,
+  ErrorBanner,
   ErrorState,
   Hero,
   HeroChips,
@@ -70,10 +71,10 @@ export function TournamentPage() {
       </>
     );
   }
-  return <TournamentView details={query.data} />;
+  return <TournamentView details={query.data} isStale={query.isRefetchError} onRetry={() => void query.refetch()} />;
 }
 
-function TournamentView({ details }: { details: TournamentDetails }) {
+function TournamentView({ details, isStale, onRetry }: { details: TournamentDetails; isStale: boolean; onRetry: () => void }) {
   const text = useText();
   const { s, p } = text;
   const { share, toast } = useShare();
@@ -147,6 +148,12 @@ function TournamentView({ details }: { details: TournamentDetails }) {
             />
           )}
         </Hero>
+
+        {isStale && (
+          <div className={styles.banner}>
+            <ErrorBanner warning title={s("match_offline_title")} message={s("web_tournament_stale")} action={{ text: s("ds_try_again"), onClick: onRetry }} />
+          </div>
+        )}
 
         {organisers.length > 0 && (
           <p className={styles.organisers}>
