@@ -121,8 +121,13 @@ fun MatchState.validate(event: MatchEvent, nextSeq: Int): DeliveryError? {
         else -> when (event) {
             is MatchEvent.Retire ->
                 DeliveryError.BATTER_NOT_AT_CREASE.takeIf { event.playerId != innings.strikerId && event.playerId != innings.nonStrikerId }
-            is MatchEvent.SwapEnds ->
-                DeliveryError.BATTERS_MISSING.takeIf { innings.strikerId == null || innings.nonStrikerId == null }
+            // The batter in can change ends before a new batter walks in to face, e.g. they crossed before a
+            // catch: the empty end moves with the swap (#235). With nobody in, or nobody left to come in, there's
+            // nothing to swap.
+            is MatchEvent.SwapEnds -> DeliveryError.BATTERS_MISSING.takeIf {
+                val empty = listOf(innings.strikerId, innings.nonStrikerId).count { it == null }
+                empty == 2 || (empty == 1 && innings.canComeIn.isEmpty())
+            }
             is MatchEvent.ReplaceBowler -> when {
                 innings.bowlerId == null -> DeliveryError.NO_BOWLER_TO_REPLACE
                 event.bowlerId != null && innings.bowlingTeam.players.none { it.id == event.bowlerId } -> DeliveryError.BOWLER_NOT_IN_TEAM

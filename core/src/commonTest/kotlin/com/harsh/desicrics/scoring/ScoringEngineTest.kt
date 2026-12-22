@@ -250,6 +250,20 @@ class ScoringEngineTest {
         assertEquals(listOf(1, 5), innings.bowlers.map { it.legalBalls })
     }
 
+    /** After a wicket, the batter in can change ends before the new batter faces (#235). */
+    @Test
+    fun swapEndsBeforeTheNewBatterFacesMovesTheEmptyEnd() {
+        assertEquals(DeliveryError.BATTERS_MISSING, state().validate(MatchEvent.SwapEnds(0, 1), nextSeq = 0))
+        ball("a1", "a2", "b1", wicket = Wicket(DismissalKind.CAUGHT, "a1"))
+        assertNull(state().validate(MatchEvent.SwapEnds(nextSeq, 1), nextSeq))
+        event { MatchEvent.SwapEnds(it, 1) }
+        val innings = state().current
+        assertEquals("a2", innings.strikerId)
+        assertNull(innings.nonStrikerId)
+        // The new batter takes the other end.
+        assertNull(state().validate(Delivery(nextSeq, 1, "a2", "a3", "b1"), nextSeq))
+    }
+
     @Test
     fun undoingTheBallThatEndsAnOverKeepsTheBowler() {
         repeat(6) { ball("a1", "a2", "b1") }

@@ -23,6 +23,9 @@ import com.harsh.desicrics.simple.topBowlers
 import com.harsh.desicrics.ui.match.MatchUiState
 import com.harsh.desicrics.ui.match.Selection
 import com.harsh.desicrics.ui.match.stillValid
+import com.harsh.desicrics.ui.match.afterSave
+import com.harsh.desicrics.ui.match.withSnapshot
+import com.harsh.desicrics.api.MatchDetails
 import com.harsh.desicrics.ui.match.withNewBatter
 import com.harsh.desicrics.ui.text.thisOver
 import com.harsh.desicrics.model.ExtraType
@@ -158,6 +161,45 @@ class SharedLogicAndroidHostTest {
         assertEquals(Selection(), Selection().stillValid(inPlay, ballAdded = false, undone = Delivery(1, 1, "a0", "a1", "b0")))
     }
 
+    /** Undoing a wicket puts back the batter who faced it, not the one picked after it (#234). */
+    @Test
+    fun undoingAWicketPutsBackTheBatterWhoFacedIt() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir", "Ishaan").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        // Rohan out first ball; Kabir walks in and is caught; Ishaan is picked to replace him.
+        val first = Delivery(0, 1, "a0", "a1", "b0", wicket = Wicket(DismissalKind.BOWLED, "a0"))
+        val caught = Delivery(1, 1, "a2", "a1", "b0", wicket = Wicket(DismissalKind.CAUGHT, "a2"))
+        val afterUndo = ScoringEngine.compute(match, listOf(first)).current
+        val restored = Selection(strikerId = "a3").stillValid(afterUndo, ballAdded = false, undone = caught)
+        assertEquals("a2", restored.strikerId)
+        assertNull(restored.nonStrikerId)
+        // A new batter picked for the gap a non-striker run out left goes too.
+        val runOut = Delivery(1, 1, "a2", "a1", "b0", runsOffBat = 1, wicket = Wicket(DismissalKind.RUN_OUT, "a1"))
+        assertEquals("a2", Selection(strikerId = "a3").stillValid(afterUndo, ballAdded = false, undone = runOut).strikerId)
+    }
+
+    /** Undoing the first innings' last ball keeps the chase's openers and bowler for when it starts again (#188). */
+    @Test
+    fun undoingOverTheInningsBreakKeepsTheChasePicks() {
+        val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
+        val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
+        val match = Match("m", "me", 0, strikers, royals, 1, TeamSide.A, TossDecision.BAT, scorerUid = "me")
+        val over = List(6) { Delivery(it, 1, "a0", "a1", "b0") }
+        val chasePicks = Selection(strikerId = "b1", nonStrikerId = "b2", bowlerId = "a2")
+        val atBreak = MatchUiState(loading = false, match = match).withSnapshot(MatchDetails(match, over), uid = "me").copy(selection = chasePicks)
+        assertEquals(2, atBreak.state!!.current.number)
+
+        val undone = atBreak.afterSave(MatchDetails(match, over.dropLast(1)), uid = "me")
+        assertEquals(1, undone.state!!.current.number)
+        // The first innings' crease and bowler are on the scorecard; nothing to pick there.
+        assertEquals(Selection(), undone.selection)
+
+        val again = undone.afterSave(MatchDetails(match, over), uid = "me")
+        assertEquals(chasePicks, again.selection)
+        assertNull(again.laterPicks)
+    }
+
     @Test
     fun aFinishedOverClearsFromTheStripOnceTheNextBowlerIsPicked() {
         val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
@@ -173,9 +215,9 @@ class SharedLogicAndroidHostTest {
         assertEquals(listOf(wide), ScoringEngine.compute(match, over + wide).current.thisOver("b1"))
     }
 
-    /** Batters picked before the first ball swap ends between themselves; once in, the swap is recorded (#89). */
+    /** Batters picked before the first ball swap ends between themselves; once in, the swap is recorded (#89, #235). */
     @Test
-    fun battersChangeEndsOnlyWhenBothAreInTheSameWay() {
+    fun battersChangeEnds() {
         val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
         val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
         val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
@@ -193,11 +235,21 @@ class SharedLogicAndroidHostTest {
         assertTrue(inPlay.canSwapEnds)
         assertNull(inPlay.swappedPicks)
 
-        // Rohan out, Kabir picked to replace him next to Aarav, who's been in: the swap waits for a ball.
+        // Aarav out, Kabir picked to replace him next to Rohan, who's been in: the swap is recorded, and Kabir
+        // takes the other end with it.
         val wicket = Delivery(1, 1, "a1", "a0", "b0", wicket = Wicket(DismissalKind.BOWLED, "a1"))
-        val newBatter = ui(listOf(single, wicket), Selection(strikerId = "a2"))
-        assertFalse(newBatter.canSwapEnds)
+        val newBatter = ui(listOf(single, wicket), Selection(strikerId = "a2", bowlerId = "b0"))
+        assertTrue(newBatter.canSwapEnds)
         assertNull(newBatter.swappedPicks)
+        val swap = MatchEvent.SwapEnds(2, 1)
+        val swapped = newBatter.afterSave(MatchDetails(match, listOf(single, wicket), listOf(swap)), uid = "me")
+        assertEquals("a0", swapped.strikerId)
+        assertEquals("a2", swapped.nonStrikerId)
+        assertTrue(swapped.canScore)
+        // Undoing the swap puts them back.
+        val undone = swapped.afterSave(MatchDetails(match, listOf(single, wicket)), uid = "me")
+        assertEquals("a2", undone.strikerId)
+        assertEquals("a0", undone.nonStrikerId)
     }
 
     /** The finished-match summary leads with the most runs and wickets; ties go to fewer balls or runs (#87). */
