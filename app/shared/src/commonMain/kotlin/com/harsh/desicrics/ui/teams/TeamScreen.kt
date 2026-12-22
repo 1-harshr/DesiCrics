@@ -85,6 +85,7 @@ import com.harsh.desicrics.designsystem.component.PrimaryButton
 import com.harsh.desicrics.designsystem.component.TonalButton
 import com.harsh.desicrics.designsystem.theme.DesiTheme
 import com.harsh.desicrics.api.isIndianPhoneNumber
+import com.harsh.desicrics.api.distinctName
 import com.harsh.desicrics.model.PlayerRole
 import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.SavedTeam
@@ -702,7 +703,9 @@ private fun AddMemberSheet(
         // Two players can share a name; asked once, then "Add anyway" sends it.
         val sameName = state.sameName?.takeIf { it.equals(name.trim(), ignoreCase = true) && phone.isEmpty() }
         if (sameName != null) {
-            ErrorBanner(stringResource(Res.string.team_add_same_name, sameName), icon = DesiIcons.Info, warning = true)
+            // The server numbers the second one, as shown here, so the two can be told apart everywhere (#238).
+            val numbered = distinctName(sameName, state.team?.members.orEmpty().map { it.player.name })
+            ErrorBanner(stringResource(Res.string.team_add_same_name, sameName, numbered), icon = DesiIcons.Info, warning = true)
         }
         PrimaryButton(
             when {

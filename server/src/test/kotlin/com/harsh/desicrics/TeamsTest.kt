@@ -265,10 +265,14 @@ class TeamsTest {
         assertEquals(HttpStatusCode.Conflict, add("Kedar Shah", "9876543210", sameNameOk = true).status)
         // A different number is someone else.
         assertEquals(HttpStatusCode.OK, add("Kedar Shah", "9876500000").status)
+        // A second of a name is numbered, so squads, scorecards and stats tell them apart (#238).
         assertEquals(
-            listOf("asha", "Kedar Shah", "Bilal", "Bilal", "Kedar Shah"),
+            listOf("asha", "Kedar Shah", "Bilal", "Bilal (2)", "Kedar Shah (2)"),
             client.team("asha", team.id).members.map { if (it.player.isPlaceholder) it.player.name else it.player.profileId },
         )
+        // And a third gets the next number.
+        assertEquals(HttpStatusCode.OK, add("bilal", sameNameOk = true).status)
+        assertEquals("bilal (3)", client.team("asha", team.id).members.last().player.name)
     }
 
     @Test
