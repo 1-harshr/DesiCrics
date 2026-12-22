@@ -116,7 +116,7 @@ val viewModelModule = module {
     viewModel { TeamsViewModel(get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModelOf(::ProfileViewModel)
     viewModel { (teamId: String) -> TeamViewModel(teamId, get(), get(), get<AuthRepository>().currentUser?.uid) }
-    viewModelOf(::SearchViewModel)
+    viewModel { (city: String) -> SearchViewModel(get(), get(), city, get<AuthRepository>().currentUser?.uid) }
     viewModel { (city: String) -> TournamentsViewModel(city, get()) }
     viewModel { (profileId: String) -> CareerViewModel(profileId, get()) }
     viewModel { (profileId: String) -> CompareViewModel(profileId, get(), get()) }

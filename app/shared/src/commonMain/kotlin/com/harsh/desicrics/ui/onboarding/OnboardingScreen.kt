@@ -76,6 +76,7 @@ import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.ui.components.PhotoAvatar
+import com.harsh.desicrics.ui.social.FollowGroup
 import com.harsh.desicrics.ui.profile.AboutSection
 import com.harsh.desicrics.ui.profile.EditProfileViewModel
 import com.harsh.desicrics.ui.profile.GameSection
@@ -539,8 +540,8 @@ private fun FollowStep(form: ProfileFormState, state: OnboardingUiState, actions
         }
         return
     }
-    FollowGroup(Res.string.onboarding_follow_teams, DesiIcons.Teams, suggestions.filter { it.type == FollowType.TEAM }, actions)
-    FollowGroup(Res.string.onboarding_follow_players, DesiIcons.Person, suggestions.filter { it.type == FollowType.PLAYER }, actions)
+    FollowGroup(stringResource(Res.string.onboarding_follow_teams), DesiIcons.Teams, suggestions.filter { it.type == FollowType.TEAM }, actions.onToggleFollow)
+    FollowGroup(stringResource(Res.string.onboarding_follow_players), DesiIcons.Person, suggestions.filter { it.type == FollowType.PLAYER }, actions.onToggleFollow)
 }
 
 /**
@@ -560,27 +561,6 @@ private fun AddCity(form: ProfileFormState, actions: OnboardingActions) {
         loading = form.saving,
         modifier = Modifier.fillMaxWidth(),
     )
-}
-
-@Composable
-private fun FollowGroup(title: StringResource, icon: org.jetbrains.compose.resources.DrawableResource, items: List<Suggestion>, actions: OnboardingActions) {
-    if (items.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
-        SectionHeader(stringResource(title), icon = icon)
-        ListCard {
-            items.forEachIndexed { i, item ->
-                ListRow(
-                    title = item.name,
-                    subtitle = item.subtitle.ifBlank { null },
-                    leading = { PhotoAvatar(item.name, item.photoUrl) },
-                    trailing = {
-                        PillButton(stringResource(if (item.following) Res.string.following else Res.string.follow), { actions.onToggleFollow(item) }, selected = item.following)
-                    },
-                    divider = i > 0,
-                )
-            }
-        }
-    }
 }
 
 /** What turning notifications on gets them, before the system asks. */

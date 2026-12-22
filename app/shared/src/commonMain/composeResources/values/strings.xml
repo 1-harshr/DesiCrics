@@ -792,6 +792,8 @@
     <string name="search_section_teams">Teams</string>
     <string name="search_section_players">Players</string>
     <string name="search_section_matches">Matches</string>
+    <string name="search_suggest_teams">Top teams in %1$s</string>
+    <string name="search_suggest_players">Top players in %1$s</string>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_empty">Nothing yet. Follow teams and players to hear when they play, win, or hit a milestone.</string>
     <string name="notifications_load_failed">Couldn't load notifications. Check your connection.</string>

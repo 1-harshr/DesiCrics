@@ -627,6 +627,8 @@
   "search_section_teams": "Teams",
   "search_section_players": "Players",
   "search_section_matches": "Matches",
+  "search_suggest_teams": "Top teams in {{1}}",
+  "search_suggest_players": "Top players in {{1}}",
   "notifications_title": "Notifications",
   "notifications_empty": "Nothing yet. Follow teams and players to hear when they play, win, or hit a milestone.",
   "notifications_load_failed": "Couldn't load notifications. Check your connection.",
