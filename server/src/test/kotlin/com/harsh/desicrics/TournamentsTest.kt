@@ -173,6 +173,22 @@ class TournamentsTest {
     }
 
     @Test
+    fun homeKeepsMatchdayOneWhenTheOrganisersOwnFixturesOutrunTheWindow() = apiTest { client ->
+        // #198: fifteen teams make 105 fixtures, more than the 100 newest of the organiser's own that Home loads.
+        client.setUpProfile("asha")
+        val teams = (1..15).map { client.team("asha", "Team $it") }
+        val league = client.tournament("asha", CreateTournamentRequest("Huge League", format = TournamentFormat.ROUND_ROBIN, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", league.tournament.id, it.id) }
+        val started = client.post("/tournaments/${league.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>()
+        assertEquals(105, started.fixtures.size)
+        val mine = client.get("/feed") { bearerAuth("test-asha") }.body<TodayFeed>().mine
+        val rounds = mine.map { it.fixture!!.round }
+        assertEquals(rounds.sorted(), rounds)
+        assertEquals(1, rounds.first())
+        assertEquals(started.fixtures.count { it.fixture!!.round == 1 }, rounds.count { it == 1 })
+    }
+
+    @Test
     fun aLeagueKeepsAPointsTable() = apiTest { client ->
         client.setUpProfile("asha")
         val teams = (1..3).map { client.team("asha", "Team $it") }

@@ -42,8 +42,16 @@ class SocialService(
         fun List<Match>.followedFirst() = sortedByDescending { it.followed() }
 
         val own = matches.forPlayer(user.uid, FEED_SIZE)
+        val ownScheduled = own.filter { it.status == MatchStatus.SCHEDULED }
+        // A big league's organiser can have more fixtures than the newest-made window holds, which would cut
+        // its first matchdays; the rest of those tournaments' fixtures fill it in (#198).
+        val ownEarlier = if (own.size < FEED_SIZE) emptyList() else {
+            val ids = own.map { it.id }.toSet()
+            ownScheduled.mapNotNull { it.fixture?.tournamentId }.distinct().flatMap { matches.forTournament(it) }
+                .filter { it.status == MatchStatus.SCHEDULED && it.id !in ids && (it.createdBy == user.uid || it.scorerUid == user.uid) }
+        }
         // Live ones first, then the rest in the order they're due, Matchday 1 first (#198).
-        val mine = own.filter { it.status == MatchStatus.IN_PROGRESS } + own.filter { it.status == MatchStatus.SCHEDULED }.sortedWith(UPCOMING)
+        val mine = own.filter { it.status == MatchStatus.IN_PROGRESS } + (ownScheduled + ownEarlier).sortedWith(UPCOMING).take(FEED_SIZE)
         return TodayFeed(
             mine = mine,
             myRecent = own.filter { it.status == MatchStatus.COMPLETED }.take(MY_RECENT_SIZE),
