@@ -18,6 +18,7 @@ const details = (open: boolean): TournamentDetails => ({
 });
 
 const android = { userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0", maxTouchPoints: 5 };
+const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", maxTouchPoints: 5 };
 
 const renderPage = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
   render(
@@ -39,6 +40,21 @@ describe("TournamentPage", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("says where to enter on Android", async () => {
+    vi.stubGlobal("navigator", android);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(details(true)))));
+    renderPage();
+    expect(await screen.findByText("Entering is done in the DesiCrics app.")).toBeTruthy();
+    expect(screen.queryByText(/Android only/)).toBeNull();
+  });
+
+  it("tells iPhone visitors the app is Android only", async () => {
+    vi.stubGlobal("navigator", iphone);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(details(true)))));
+    renderPage();
+    expect(await screen.findByText(/Android only/)).toBeTruthy();
   });
 
   it("warns that the scores are old when refreshing fails, and retries", async () => {

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
-import { GetAppBanner } from "@/app/GetApp";
+import { GetAppBanner, isAppleMobile } from "@/app/GetApp";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { api, ApiError } from "@/api/client";
 import type { Match, PointsRow, StatLeader, TournamentDetails, TournamentTeam } from "@/api/types";
@@ -166,7 +166,7 @@ function TournamentView({ details, isStale, onRetry }: { details: TournamentDeta
           <Card className={styles.entry}>
             <div className="body-strong">{s("entry_card_open")}</div>
             <p className="muted">{s(entriesOpen === "both" ? "entry_card_open_both" : entriesOpen === "teams" ? "entry_card_open_teams" : "entry_card_open_players")}</p>
-            <p className="caption muted">{s("web_tournament_enter_in_app")}</p>
+            <p className="caption muted">{s(isAppleMobile() ? "web_tournament_android_only" : "web_tournament_enter_in_app")}</p>
           </Card>
         )}
 
