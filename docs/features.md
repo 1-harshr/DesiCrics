@@ -35,7 +35,7 @@ Every feature area, what we build, and the phase it lands in. See [roadmap.md](r
 
 ## MVP points
 
-One formula ranks everyone in a match, from its deliveries (`MvpPoints` in `core`). The top scorer is player of the match. The highest total across a tournament is player of the tournament once it has a champion; until then that player is shown as the MVP leader so far.
+One formula ranks everyone in a match, from its deliveries (`MvpPoints` in `core`). The top scorer is player of the match, once the match has been played to a finish; an abandoned, conceded or walked-over match has none. The highest total across a tournament is player of the tournament once it has a champion; until then that player is shown as the MVP leader so far.
 
 - **Batting:** 1 per run, +1 per four, +2 per six, +10 for a fifty or +25 for a hundred. From 10 balls faced, add (strike rate − 100) ÷ 10, kept between −5 and +10.
 - **Bowling:** 20 per wicket, 4 per maiden, +5 for three wickets or +15 for five. From 2 overs bowled, add (6 − economy) × 2, kept between −10 and +10.

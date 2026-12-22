@@ -115,8 +115,8 @@ internal fun InningsScorecard(innings: InningsState, modifier: Modifier = Modifi
 
 /**
  * MVP points for everyone who did something, best first (the formula is [MvpPoints]), each with their team
- * so two players with the same name can be told apart. Once the match is over, the top player is player
- * of the match.
+ * so two players with the same name can be told apart. Once the match has been played to a finish, the top
+ * player is player of the match.
  */
 @Composable
 internal fun MatchMvp(state: MatchState) {
@@ -128,12 +128,11 @@ internal fun MatchMvp(state: MatchState) {
     val ranked = points.entries.sortedByDescending { it.value }.take(5).mapNotNull { (id, tenths) -> players[id]?.let { it to tenths } }
     DesiCard(Modifier.fillMaxWidth()) {
         SectionHeader(stringResource(Res.string.scorecard_mvp), icon = DesiIcons.Star)
-        if (state.isComplete) {
-            ranked.firstOrNull()?.let { (best, _) ->
-                val namesake = players.values.any { it.id != best.id && it.name == best.name }
-                val name = teams[best.id]?.takeIf { namesake }?.let { stringResource(Res.string.scorecard_player_with_team, best.name, it) } ?: best.name
-                Text(stringResource(Res.string.scorecard_player_of_the_match, name), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.brand)
-            }
+        // Only a match played to a finish has a player of the match, not a no result or call-off (#255).
+        MvpPoints.playerOfTheMatch(state)?.let { players[it] }?.let { best ->
+            val namesake = players.values.any { it.id != best.id && it.name == best.name }
+            val name = teams[best.id]?.takeIf { namesake }?.let { stringResource(Res.string.scorecard_player_with_team, best.name, it) } ?: best.name
+            Text(stringResource(Res.string.scorecard_player_of_the_match, name), style = DesiTheme.type.bodyStrong, color = DesiTheme.colors.brand)
         }
         ranked.forEach { (player, tenths) ->
             Row(verticalAlignment = Alignment.CenterVertically) {

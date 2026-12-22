@@ -50,6 +50,15 @@ object MvpPoints {
         return points.mapValues { (it.value * 10).roundToInt() }
     }
 
+    /**
+     * The match player ID with the most points, once the match has been played to a finish (a win or a tie).
+     * Null while it's on, or when it was abandoned, conceded or walked over (#255): nobody earns it then.
+     */
+    fun playerOfTheMatch(state: MatchState): String? {
+        if (!state.isComplete || state.result?.ending != null) return null
+        return forMatch(state).maxByOrNull { it.value }?.key
+    }
+
     /** The fielder behind each dismissal that had one: catches, run outs and stumpings. */
     internal fun fielding(innings: InningsState): List<Pair<String, DismissalKind>> =
         innings.batters.mapNotNull { card ->
@@ -71,7 +80,7 @@ object StatsEngine {
         if (details.deliveries.isEmpty()) return emptyList()
         val mvp = MvpPoints.forMatch(state)
         // No player of the match when it didn't finish.
-        val best = mvp.maxByOrNull { it.value }?.key.takeIf { match.result?.ending == null }
+        val best = MvpPoints.playerOfTheMatch(state)
         val lines = mutableListOf<PlayerMatchLine>()
         for (side in listOf(match.teamA, match.teamB)) {
             val opponent = if (side === match.teamA) match.teamB else match.teamA
