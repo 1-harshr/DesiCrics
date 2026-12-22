@@ -26,13 +26,15 @@ enum class SignInError {
     SMS_QUOTA,
     EMAIL_INVALID,
     PASSWORD_TOO_SHORT,
+    /** A new password starting or ending with a space, easy to type by accident and then never again (#266). */
+    PASSWORD_EDGE_SPACE,
     WRONG_EMAIL_OR_PASSWORD,
     EMAIL_IN_USE,
     UNKNOWN,
     ;
 
     /** Shown on the field it's about rather than in the banner under the form. */
-    val isFieldError: Boolean get() = this == PHONE_INVALID || this == EMAIL_INVALID || this == PASSWORD_TOO_SHORT
+    val isFieldError: Boolean get() = this == PHONE_INVALID || this == EMAIL_INVALID || this == PASSWORD_TOO_SHORT || this == PASSWORD_EDGE_SPACE
 }
 
 /** Classifies a Firebase Auth failure so a player gets something they can act on. */

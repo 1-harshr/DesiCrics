@@ -1,5 +1,6 @@
 package com.harsh.desicrics.ui.signin
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harsh.desicrics.auth.PhoneCodeResult
@@ -12,7 +13,9 @@ import com.harsh.desicrics.data.SignInAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -44,7 +47,10 @@ data class SignInUiState(
     val phoneStep: PhoneStep = PhoneStep.EnterNumber,
     /** Null while the email form is closed. */
     val emailMode: EmailMode? = null,
-    /** Kept here rather than in the screen, so rotating the phone keeps what was typed (#69). */
+    /**
+     * Kept here rather than in the screen, so rotating the phone keeps what was typed (#69). The open form and
+     * the email also outlast the app being killed in the background (#252); the password never leaves memory.
+     */
     val email: String = "",
     val password: String = "",
 ) {
@@ -52,15 +58,30 @@ data class SignInUiState(
     override fun toString() = "SignInUiState(inProgress=$inProgress, error=$error, emailMode=$emailMode)"
 }
 
-class SignInViewModel(private val authRepository: SignInAuth) : ViewModel() {
+class SignInViewModel(
+    private val authRepository: SignInAuth,
+    private val savedState: SavedStateHandle,
+) : ViewModel() {
 
-    private val _state = MutableStateFlow(SignInUiState())
+    private val _state = MutableStateFlow(
+        SignInUiState(
+            emailMode = savedState.get<String>(KEY_EMAIL_MODE)?.let { name -> EmailMode.entries.firstOrNull { it.name == name } },
+            email = savedState[KEY_EMAIL] ?: "",
+        ),
+    )
     val state: StateFlow<SignInUiState> = _state
 
     init {
         // This ViewModel outlives the signed-in session, so once someone is in, nothing they typed (above all
         // the password) or saw is left for whoever opens the app after they sign out (#72).
         viewModelScope.launch { authRepository.authState.filterNotNull().collect { _state.value = SignInUiState() } }
+        // Strings only, so the saved state fits in the Bundle Android keeps for a killed app.
+        viewModelScope.launch {
+            _state.map { it.emailMode to it.email }.distinctUntilChanged().collect { (mode, email) ->
+                savedState[KEY_EMAIL_MODE] = mode?.name
+                savedState[KEY_EMAIL] = email
+            }
+        }
     }
 
     fun signIn(provider: SocialProvider, socialSignIn: SocialSignIn) {
@@ -104,15 +125,19 @@ class SignInViewModel(private val authRepository: SignInAuth) : ViewModel() {
 
     fun updateEmail(email: String) = _state.update { it.copy(email = email, error = it.error?.takeUnless { e -> e == SignInError.EMAIL_INVALID }) }
 
-    fun updatePassword(password: String) =
-        _state.update { it.copy(password = password, error = it.error?.takeUnless { e -> e == SignInError.PASSWORD_TOO_SHORT }) }
+    fun updatePassword(password: String) = _state.update {
+        it.copy(password = password, error = it.error?.takeUnless { e -> e == SignInError.PASSWORD_TOO_SHORT || e == SignInError.PASSWORD_EDGE_SPACE })
+    }
 
     fun submitEmail() {
         val current = _state.value
         val mode = current.emailMode ?: return
         val password = current.password
         val email = normalizeEmail(current.email) ?: return showError(SignInError.EMAIL_INVALID)
-        // An existing account may predate the 8-character rule, so only new passwords are checked here.
+        // An existing account may predate these rules, so only new passwords are checked here. A space at either
+        // end is refused rather than dropped: signing in sends the password as typed, so it has to be the one saved,
+        // and an older account whose password has such a space can still sign in (#266).
+        if (mode == EmailMode.CREATE && password != password.trim()) return showError(SignInError.PASSWORD_EDGE_SPACE)
         if (mode == EmailMode.CREATE && password.length < MIN_PASSWORD_LENGTH) return showError(SignInError.PASSWORD_TOO_SHORT)
         if (password.isEmpty()) return
         launchAuth(SignInMethod.EMAIL) {
@@ -163,5 +188,8 @@ class SignInViewModel(private val authRepository: SignInAuth) : ViewModel() {
         }
     }
 }
+
+private const val KEY_EMAIL_MODE = "signin.emailMode"
+private const val KEY_EMAIL = "signin.email"
 
 private val EMAIL_PATTERN = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")

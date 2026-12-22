@@ -67,6 +67,7 @@
   "signin_error_sms_quota": "We've hit today's SMS limit. Please try again later.",
   "signin_error_email_invalid": "Enter a valid email address.",
   "signin_error_password_too_short": "Use at least 8 characters.",
+  "signin_error_password_edge_space": "Remove the space at the start or end of your password.",
   "signin_error_wrong_email_or_password": "That email and password don't match. If you signed up with Google, continue with Google instead.",
   "signin_error_email_in_use": "There's already an account with this email. Sign in instead, or continue with Google if you signed up that way.",
   "signin_error_unknown": "Something went wrong. Please try again.",

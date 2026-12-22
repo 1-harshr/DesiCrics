@@ -455,7 +455,7 @@ private fun EmailStep(state: SignInUiState, actions: SignInActions) {
                     showLabel = stringResource(Res.string.signin_password_show),
                     hideLabel = stringResource(Res.string.signin_password_hide),
                     supportingText = if (creating) stringResource(Res.string.signin_password_hint) else null,
-                    error = fieldError(SignInError.PASSWORD_TOO_SHORT)?.let { stringResource(it) },
+                    error = (fieldError(SignInError.PASSWORD_TOO_SHORT) ?: fieldError(SignInError.PASSWORD_EDGE_SPACE))?.let { stringResource(it) },
                     enabled = enabled,
                     newPassword = creating,
                     onDone = submit,
