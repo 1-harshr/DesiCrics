@@ -151,6 +151,20 @@ class MatchScreenTest {
         assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, 1, null, ExtraType.BYE)), wickets)
     }
 
+    /** Off a no-ball the runs are off the bat or byes, as on the No-ball sheet; leg byes aren't offered (#236). */
+    @Test
+    fun runsBeforeARunOutOffANoBallAreByesNotLegByes() {
+        compose.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("OUT").performClick()
+        compose.onNodeWithText("Run out").performClick()
+        compose.onAllNodes(hasText("1") and hasClickAction()).onLast().performClick()
+        compose.onNodeWithText("Leg byes").performClick()
+        compose.onNodeWithText("No-ball").performClick()
+        compose.onAllNodesWithText("Leg byes").assertCountEquals(0)
+        compose.onNodeWithText("Out").performClick()
+        assertEquals(listOf(listOf<Any?>(DismissalKind.RUN_OUT, 1, ExtraType.NO_BALL, ExtraType.BYE)), wickets)
+    }
+
     @Test
     fun wicketSheetAndItsChoicesSurviveARotation() {
         var wicket: List<Any?>? = null

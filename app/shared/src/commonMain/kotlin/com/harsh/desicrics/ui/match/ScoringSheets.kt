@@ -242,8 +242,10 @@ internal fun WicketSheet(
             },
             onSelect = { picked ->
                 ball = picked
-                // Off a wide every run is a wide; switching keeps only a dismissal the new ball allows.
+                // Off a wide every run is a wide, and off a no-ball byes and leg byes are both byes; switching
+                // keeps only a dismissal the new ball allows.
                 if (picked == ExtraType.WIDE) runsAs = null
+                if (picked == ExtraType.NO_BALL && runsAs == ExtraType.LEG_BYE) runsAs = ExtraType.BYE
                 if (!kind.possibleOn(picked)) {
                     dismissals.firstOrNull { it.possibleOn(picked) }?.let { kind = it }
                 }
@@ -266,11 +268,12 @@ internal fun WicketSheet(
         if (kind.allowsRuns) {
             SectionHeader(stringResource(Res.string.scoring_wicket_runs), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Swap)
             ChoiceChips(listOf(0, 1, 2, 3), selected = runs, label = { "$it" }, onSelect = { runs = it })
-            // Off a wide they're all wides; otherwise they may have been byes or leg byes.
+            // Off a wide they're all wides. Off a no-ball they may have been byes, which go down as no-ball
+            // extras like the No-ball sheet's (#236); off a legal ball, byes or leg byes.
             if (runs > 0 && ball != ExtraType.WIDE) {
                 SectionHeader(stringResource(Res.string.scoring_runs_source), Modifier.padding(top = DesiTheme.space.s2))
                 SegmentedControl(
-                    listOf(null, ExtraType.BYE, ExtraType.LEG_BYE),
+                    if (ball == ExtraType.NO_BALL) listOf(null, ExtraType.BYE) else listOf(null, ExtraType.BYE, ExtraType.LEG_BYE),
                     selected = runsAs,
                     label = {
                         stringResource(
