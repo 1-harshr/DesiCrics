@@ -1,5 +1,6 @@
 package com.harsh.desicrics.shell
 
+import com.harsh.desicrics.ui.system.AskForNotificationsOnce
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +23,7 @@ fun AppShell(
     onLinkHandled: () -> Unit,
 ) {
     val mode by koinInject<ModePreference>().mode.collectAsStateWithLifecycle()
+    AskForNotificationsOnce()
     when (mode) {
         AppMode.FULL -> AppNavigation(profile, onSignOut, link, onLinkHandled)
         AppMode.SIMPLE -> SimpleApp(profile, onSignOut, link, onLinkHandled)

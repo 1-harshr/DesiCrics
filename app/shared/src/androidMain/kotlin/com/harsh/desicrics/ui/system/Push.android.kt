@@ -12,10 +12,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import com.harsh.desicrics.data.NotificationPrompt
@@ -52,17 +57,51 @@ actual fun rememberNotificationPermission(onResult: (allowed: Boolean) -> Unit):
 }
 
 @Composable
-actual fun rememberAskAfterFollowing(): () -> Unit {
+actual fun rememberPlatformAskAfterFollowing(onOff: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val prompt = koinInject<NotificationPrompt>()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     return {
-        if (context.needsNotificationPermission() && prompt.askAfterFollowing(activity.showsRationale())) {
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val asks = context.needsNotificationPermission()
+        val blocked = asks && prompt.isBlocked(activity.showsRationale())
+        when {
+            context.notificationsOn() -> Unit
+            asks && prompt.askAfterFollowing(activity.showsRationale()) -> launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            // Asking won't show anything, or they're switched off in settings: say so, once (#251).
+            (blocked || !asks) && prompt.hintAfterFollowing() -> onOff()
         }
     }
 }
+
+@Composable
+actual fun rememberNotificationStatus(): NotificationStatus? {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val prompt = koinInject<NotificationPrompt>()
+    var on by remember(context) { mutableStateOf(context.notificationsOn()) }
+    // Back from the phone's settings, or the system dialog: show what they chose.
+    LifecycleResumeEffect(context) {
+        on = context.notificationsOn()
+        onPauseOrDispose {}
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { on = context.notificationsOn() }
+    return NotificationStatus(
+        on = on,
+        turnOn = {
+            if (context.needsNotificationPermission() && !prompt.isBlocked(activity.showsRationale())) {
+                prompt.asking()
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                context.openNotificationSettings()
+            }
+        },
+        openSettings = { context.openNotificationSettings() },
+    )
+}
+
+/** Notifications from the app reach the screen: allowed, and not switched off in the phone's settings. */
+private fun Context.notificationsOn() = NotificationManagerCompat.from(this).areNotificationsEnabled()
 
 /** Android 13 and up ask before showing notifications. */
 private fun Context.needsNotificationPermission() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

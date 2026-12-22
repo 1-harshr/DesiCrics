@@ -1,4 +1,6 @@
 package com.harsh.desicrics.ui.profile
+import com.harsh.desicrics.ui.system.NotificationStatus
+import com.harsh.desicrics.ui.system.rememberNotificationStatus
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
@@ -103,6 +105,7 @@ fun ProfileScreen(
     val modes = koinInject<ModePreference>()
     val mode by modes.mode.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
+    val notifications = rememberNotificationStatus()
     // Coming back from a team the user left or renamed, or a match they played.
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -131,6 +134,7 @@ fun ProfileScreen(
         stats = { CareerSection(profile.uid, onCompare = onCompare, name = profile.name, onOpenMatch = onOpenMatch, heading = false, isMe = true) },
         onRetry = viewModel::refresh,
         mode = mode,
+        notifications = notifications,
     )
     when (sheet) {
         null -> Unit
@@ -159,6 +163,7 @@ private fun ProfileContent(
     mode: AppMode = AppMode.FULL,
     onNewTeam: () -> Unit = {},
     onJoinTeam: () -> Unit = {},
+    notifications: NotificationStatus? = null,
 ) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
@@ -208,7 +213,7 @@ private fun ProfileContent(
             ProfileTab.ABOUT -> AboutTab(profile, onEdit, onSignOut, onSettings = {
                 claiming = null
                 onSettings(it)
-            }, mode = mode)
+            }, mode = mode, notifications = notifications)
             ProfileTab.STATS -> stats()
             ProfileTab.MATCHES -> ListTab(state.matches, Res.string.profile_no_matches, state.loadFailed, DesiIcons.History, onRetry) { matches ->
                 Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
@@ -240,7 +245,14 @@ private fun ProfileContent(
 }
 
 @Composable
-private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> Unit, onSettings: (SettingsSheet) -> Unit, mode: AppMode) {
+private fun AboutTab(
+    profile: UserProfile,
+    onEdit: () -> Unit,
+    onSignOut: () -> Unit,
+    onSettings: (SettingsSheet) -> Unit,
+    mode: AppMode,
+    notifications: NotificationStatus?,
+) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
     val empty = stringResource(Res.string.common_empty_value)
@@ -278,6 +290,16 @@ private fun AboutTab(profile: UserProfile, onEdit: () -> Unit, onSignOut: () -> 
                 divider = true,
                 onClick = { onSettings(SettingsSheet.MODE) },
             )
+            // The only way back to notifications once they're off, wherever they were turned off (#251).
+            if (notifications != null) {
+                ListRow(
+                    stringResource(Res.string.profile_notifications),
+                    subtitle = stringResource(if (notifications.on) Res.string.profile_notifications_on else Res.string.profile_notifications_off),
+                    leading = { IconTile(DesiIcons.Notifications) },
+                    divider = true,
+                    onClick = if (notifications.on) notifications.openSettings else notifications.turnOn,
+                )
+            }
             ListRow(stringResource(Res.string.profile_claim), leading = { IconTile(DesiIcons.Badge) }, divider = true, onClick = { onSettings(SettingsSheet.CLAIM) })
             ListRow(stringResource(Res.string.profile_support), leading = { IconTile(DesiIcons.Support) }, divider = true, onClick = { onSettings(SettingsSheet.SUPPORT) })
             ListRow(stringResource(Res.string.profile_sign_out), leading = { IconTile(DesiIcons.Logout) }, divider = true, onClick = { onSettings(SettingsSheet.SIGN_OUT) })
@@ -439,7 +461,7 @@ private val PreviewProfile = UserProfile(
 @Preview
 @Composable
 private fun ProfilePreview() = DesiTheme(darkTheme = false) {
-    ProfileContent(PreviewProfile, ProfileUiState(), {}, {}, {}, {}, {}, {}, {})
+    ProfileContent(PreviewProfile, ProfileUiState(), {}, {}, {}, {}, {}, {}, {}, notifications = NotificationStatus(on = true, turnOn = {}, openSettings = {}))
 }
 
 @Preview
@@ -449,5 +471,6 @@ private fun ProfileClaimDarkPreview() = DesiTheme(darkTheme = true) {
         PreviewProfile.copy(city = "", bowlingStyle = BowlingStyle.NONE),
         ProfileUiState(claimable = listOf(PlayerSummary("p1", "Rohan", isPlaceholder = true))),
         {}, {}, {}, {}, {}, {}, {},
+        notifications = NotificationStatus(on = false, turnOn = {}, openSettings = {}),
     )
 }
