@@ -214,11 +214,11 @@ private val MatchTab.label
 
 /** A choice the scorer is making in a bottom sheet. Serializable, so an open sheet survives a rotation. */
 @Serializable
-private sealed interface ScoringSheet {
+internal sealed interface ScoringSheet {
     @Serializable data object Striker : ScoringSheet
     @Serializable data object NonStriker : ScoringSheet
     @Serializable data object Bowler : ScoringSheet
-    @Serializable data class Extra(val type: ExtraType) : ScoringSheet
+    @Serializable data class Extra(val extra: ExtraType) : ScoringSheet
     @Serializable data object Wicket : ScoringSheet
     @Serializable data class BatterOptions(val player: Player) : ScoringSheet
     @Serializable data object BowlerOptions : ScoringSheet
@@ -240,10 +240,16 @@ private sealed interface ScoringSheet {
     @Serializable data class ShareCard(val initial: String? = null) : ScoringSheet
 }
 
+/**
+ * The sheets' own JSON, whose class key can't clash with a property of one of them: the default "type" did with
+ * [ScoringSheet.Extra]'s, and saving that sheet crashed the app on a rotation or going to the background (#233).
+ */
+private val SheetJson = Json { classDiscriminator = "#sheet" }
+
 /** Keeps the open sheet across a rotation, so a ball half-recorded in it isn't lost. */
-private val ScoringSheetSaver = Saver<ScoringSheet?, String>(
-    save = { sheet -> sheet?.let { Json.encodeToString(ScoringSheet.serializer(), it) } },
-    restore = { Json.decodeFromString(ScoringSheet.serializer(), it) },
+internal val ScoringSheetSaver = Saver<ScoringSheet?, String>(
+    save = { sheet -> sheet?.let { SheetJson.encodeToString(ScoringSheet.serializer(), it) } },
+    restore = { SheetJson.decodeFromString(ScoringSheet.serializer(), it) },
 )
 
 /**
@@ -1169,12 +1175,12 @@ private fun ScoringSheets(
             ),
             onDismiss = onClose,
         )
-        is ScoringSheet.Extra -> ExtraRunsSheet(sheet.type, rules.penalty(sheet.type), onPick = { runs, byes ->
+        is ScoringSheet.Extra -> ExtraRunsSheet(sheet.extra, rules.penalty(sheet.extra), onPick = { runs, byes ->
             // Runs off the bat on a no-ball go on the wagon wheel like any others.
-            if (sheet.type == ExtraType.NO_BALL && !byes && runs > 0 && rules.wagonWheel) {
+            if (sheet.extra == ExtraType.NO_BALL && !byes && runs > 0 && rules.wagonWheel) {
                 onSheet(ScoringSheet.Zone(runs, noBall = true))
             } else {
-                actions.onExtra(sheet.type, runs, byes, null)
+                actions.onExtra(sheet.extra, runs, byes, null)
                 onClose()
             }
         }, onDismiss = onClose)

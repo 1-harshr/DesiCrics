@@ -174,6 +174,26 @@ class MatchScreenTest {
         check(wicket == listOf(DismissalKind.RUN_OUT, "a1", "b1", 0, null, null)) { "Recorded $wicket" }
     }
 
+    /** Saving an open extras sheet crashed the app on a rotation or going to the background (#233). */
+    @Test
+    fun noBallSheetAndItsByesChoiceSurviveARotation() {
+        var extra: List<Any?>? = null
+        val actions = MatchActions(
+            {}, {}, {}, {}, { _, _ -> }, {}, {}, { type, runs, byes, _ -> extra = listOf(type, runs, byes) },
+            { _, _, _, _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, {}, {},
+        )
+        val restore = StateRestorationTester(compose)
+        restore.setContent { DesiTheme(reduceMotion = true) { MatchContent(live(), actions) } }
+        compose.onNodeWithText("Nb").performClick()
+        compose.onNodeWithText("Byes").performClick()
+
+        restore.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("The runs were").assertExists()
+        compose.onNodeWithText("Nb+1").performClick()
+        assertEquals(listOf<Any?>(ExtraType.NO_BALL, 1, true), extra)
+    }
+
     @Test
     fun bowlerSheetOpensAgainWhenTheOverEndsAgainAfterAnUndo() {
         val base = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
