@@ -40,6 +40,9 @@ internal suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
  */
 internal fun Throwable.refusal(): String? = (this as? ApiException)?.takeIf { it.status.value in 400..499 }?.message
 
+/** The server answered that what was asked for isn't there (404), rather than not answering. */
+internal fun Throwable?.isNotFound(): Boolean = (this as? ApiException)?.status == HttpStatusCode.NotFound
+
 data class TeamsUiState(
     val loading: Boolean = true,
     val teams: List<TeamSummary> = emptyList(),
@@ -179,6 +182,10 @@ data class TeamUiState(
     val loading: Boolean = true,
     val team: SavedTeam? = null,
     val loadFailed: Boolean = false,
+    /** The server has no such team: it was deleted, say when its last member left. Trying again won't help. */
+    val notFound: Boolean = false,
+    /** A pull-to-refresh is reloading the team already on screen. */
+    val refreshing: Boolean = false,
     val saving: Boolean = false,
     val actionFailed: Boolean = false,
     /** The server's reason the last action failed, if it gave one; see [refusal]. */
@@ -258,12 +265,43 @@ class TeamViewModel(
     /** Loads the team again after it failed to load. */
     fun retry() = load()
 
+    /**
+     * Reloads the team on screen, to pick up someone who joined with the code since (#239): when the page
+     * comes back into view, after the invite sheet closes, and on a pull ([pulled] shows the spinner). Quiet:
+     * a failure keeps what's shown, and it waits for nothing the admin is doing.
+     */
+    fun refresh(pulled: Boolean = false) {
+        val s = _state.value
+        if (s.team == null) {
+            if (!s.loading && !s.notFound) load()
+            return
+        }
+        if (s.saving || s.addingPlaceholder || s.adding.isNotEmpty()) return
+        if (pulled) _state.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val team = attempt { repository.team(teamId) }
+            _state.update { current ->
+                val fresh = team.getOrNull()
+                when {
+                    // The team went while it was open.
+                    team.exceptionOrNull().isNotFound() -> current.copy(refreshing = false, team = null, notFound = true)
+                    // Something the admin did in the meantime has its own, newer team.
+                    fresh == null || current.saving -> current.copy(refreshing = false)
+                    else -> current.copy(refreshing = false, team = fresh)
+                }
+            }
+            if (team.isSuccess && _state.value.isAdmin) {
+                attempt { repository.insights(teamId) }.getOrNull()?.let { insights -> _state.update { it.copy(insights = insights) } }
+            }
+        }
+    }
+
     private fun load() {
-        _state.update { it.copy(loading = true, loadFailed = false) }
+        _state.update { it.copy(loading = true, loadFailed = false, notFound = false) }
         viewModelScope.launch {
             attempt { repository.team(teamId) }.fold(
                 onSuccess = { team -> show(team) },
-                onFailure = { _state.update { it.copy(loading = false, loadFailed = true) } },
+                onFailure = { e -> _state.update { it.copy(loading = false, loadFailed = true, notFound = e.isNotFound()) } },
             )
             if (_state.value.isAdmin) {
                 attempt { repository.insights(teamId) }.getOrNull()?.let { insights -> _state.update { it.copy(insights = insights) } }

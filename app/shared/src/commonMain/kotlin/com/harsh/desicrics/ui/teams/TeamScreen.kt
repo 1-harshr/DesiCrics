@@ -5,6 +5,9 @@ import com.harsh.desicrics.designsystem.component.ErrorBanner
 import com.harsh.desicrics.designsystem.component.ErrorState
 
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.StringResource
 import com.harsh.desicrics.util.format2
@@ -145,6 +148,11 @@ fun TeamScreen(
         stringResource(Res.string.team_member_invite_text, it.name, formatPublicCode(it.code))
     }
 
+    // Back from sharing the code (or anywhere else), someone may have joined with it (#239).
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose {}
+    }
     // Following is when notifications start to matter: ask once more then, if they're off (#183).
     val askAfterFollowing = rememberAskAfterFollowing()
     TeamContent(
@@ -170,6 +178,7 @@ fun TeamScreen(
         onShareSquad = { sheet = TeamSheet.Squad },
         onLeave = { viewModel.leave(onBack) },
         onRetry = viewModel::retry,
+        onRefresh = { viewModel.refresh(pulled = true) },
     )
 
     val team = state.team ?: return
@@ -188,7 +197,8 @@ fun TeamScreen(
             link = team.joinCode?.let(viewModel::joinLink),
             onShare = { text -> share(text) },
             onNewCode = viewModel::newJoinCode,
-            onDismiss = close,
+            // The code may have been used while it was on show.
+            onDismiss = { close(); viewModel.refresh() },
         )
         TeamSheet.Rename -> TeamDetailsSheet(
             title = stringResource(Res.string.team_rename),
@@ -255,6 +265,7 @@ fun TeamScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TeamContent(
     state: TeamUiState,
@@ -273,6 +284,7 @@ fun TeamContent(
     onDeclineRequest: (profileId: String) -> Unit = {},
     onChangeLogo: () -> Unit = {},
     onRetry: () -> Unit = {},
+    onRefresh: () -> Unit = {},
 ) {
     val team = state.team
     val colors = DesiTheme.colors
@@ -303,6 +315,9 @@ fun TeamContent(
         when {
             state.mustHandOver -> stringResource(Res.string.team_leave_hand_over)
             state.leaveNeedsAdmin -> stringResource(Res.string.team_leave_needs_admin)
+            // Someone waiting to join could take the team over instead (#240).
+            state.leaveDeletesTeam && team?.joinRequests.orEmpty().isNotEmpty() ->
+                pluralStringResource(Res.plurals.team_leave_deletes_asking, team!!.joinRequests.size, team.joinRequests.size)
             state.leaveDeletesTeam -> stringResource(Res.string.team_leave_deletes)
             else -> null
         },
@@ -352,15 +367,25 @@ fun TeamContent(
     if (team != null) LightStatusBarIcons()
     when {
         team == null -> DesiScaffold(title = stringResource(Res.string.teams_title), onBack = onBack) { padding ->
-            if (state.loading) FullScreenLoading(Modifier.padding(padding))
-            else ErrorState(
-                stringResource(Res.string.error_team_title),
-                stringResource(Res.string.error_connection_body),
-                Modifier.padding(padding),
-                onRetry = onRetry,
-            )
+            when {
+                state.loading -> FullScreenLoading(Modifier.padding(padding))
+                // Gone for good (#240): no connection advice, and nothing to try again.
+                state.notFound -> ErrorState(
+                    stringResource(Res.string.error_team_missing_title),
+                    stringResource(Res.string.team_not_found),
+                    Modifier.padding(padding),
+                    icon = DesiIcons.SearchOff,
+                    secondary = { GhostButton(stringResource(Res.string.common_back), onBack, Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Back) },
+                )
+                else -> ErrorState(
+                    stringResource(Res.string.error_team_title),
+                    stringResource(Res.string.error_connection_body),
+                    Modifier.padding(padding),
+                    onRetry = onRetry,
+                )
+            }
         }
-        else -> HeroScaffold(
+        else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) { HeroScaffold(
             title = team.name,
             onBack = onBack,
             actions = {
@@ -460,7 +485,7 @@ fun TeamContent(
             if (state.otherTeams.isNotEmpty()) {
                 RecordAgainst(state.otherTeams, state.headToHead?.let { h2h -> state.otherTeams.firstOrNull { it.id == h2h.opponentId } }, state, onCompare)
             }
-        }
+        } }
     }
 }
 

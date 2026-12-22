@@ -1260,6 +1260,10 @@
     <string name="team_confirm_remove">Remove %1$s from %2$s?</string>
     <string name="team_leave_needs_admin">This team has matches or tournaments, so it needs an admin. Invite someone or add them from the app, then make them an admin under Players before you leave.</string>
     <string name="team_leave_deletes">You're the only one in this team, so leaving deletes it for everyone.</string>
+    <plurals name="team_leave_deletes_asking">
+        <item quantity="one">You're the only one in this team, so leaving deletes it. %1$d player is asking to join: accept them and make them an admin to keep the team going.</item>
+        <item quantity="other">You're the only one in this team, so leaving deletes it. %1$d players are asking to join: accept one and make them an admin to keep the team going.</item>
+    </plurals>
     <string name="team_leave_hand_over">You're the team's only admin. Make someone else an admin first: tap them under Players, then Make admin.</string>
     <string name="back_to_table">Back to standings</string>
     <string name="toss_first">%1$s will bat first</string>
@@ -1335,7 +1339,11 @@
     <string name="error_match_title">This match didn't load</string>
     <string name="error_fixture_setup_title">The teams for this match didn't load</string>
     <string name="error_match_missing_title">This match isn't here</string>
+    <string name="error_team_missing_title">This team isn't here</string>
+    <string name="team_not_found">It was deleted, or its last member left.</string>
     <string name="error_teams_title">Your teams didn't load</string>
+    <string name="error_other_teams_title">Other teams didn't load</string>
+    <string name="teams_offline_body">Showing your teams from last time. Other teams show once you're back online.</string>
     <string name="error_tournaments_title">Tournaments didn't load</string>
     <string name="error_notifications_title">Notifications didn't load</string>
     <string name="error_search_title">Couldn't search right now</string>
