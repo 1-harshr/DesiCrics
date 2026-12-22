@@ -41,7 +41,6 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
-import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -245,9 +244,14 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 LookingForPostsTable.deleteWhere { LookingForPostsTable.id inList posts }
             }
             // Their photos, current and earlier, go; a team logo they uploaded stays with the team (#249).
-            val logos = TeamsTable.select(TeamsTable.logoUrl).where { TeamsTable.logoUrl.isNotNull() }
-                .mapNotNull { it[TeamsTable.logoUrl]?.removePrefix(IMAGE_PATH) }
-            ImagesTable.deleteWhere { if (logos.isEmpty()) ImagesTable.ownerUid eq uid else (ImagesTable.ownerUid eq uid) and (ImagesTable.id notInList logos) }
+            // Only their own images are looked up, so this stays small however many teams have logos.
+            val own = ImagesTable.select(ImagesTable.id).where { ImagesTable.ownerUid eq uid }.map { it[ImagesTable.id] }
+            if (own.isNotEmpty()) {
+                val logos = TeamsTable.select(TeamsTable.logoUrl).where { TeamsTable.logoUrl inList own.map { IMAGE_PATH + it } }
+                    .mapNotNull { it[TeamsTable.logoUrl]?.removePrefix(IMAGE_PATH) }.toSet()
+                val gone = own.filter { it !in logos }
+                if (gone.isNotEmpty()) ImagesTable.deleteWhere { ImagesTable.id inList gone }
+            }
         }
     }
 
