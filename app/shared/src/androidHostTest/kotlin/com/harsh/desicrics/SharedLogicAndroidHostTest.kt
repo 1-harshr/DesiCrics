@@ -215,9 +215,9 @@ class SharedLogicAndroidHostTest {
         assertEquals(listOf(wide), ScoringEngine.compute(match, over + wide).current.thisOver("b1"))
     }
 
-    /** Batters picked before the first ball swap ends between themselves; once in, the swap is recorded (#89). */
+    /** Batters picked before the first ball swap ends between themselves; once in, the swap is recorded (#89, #235). */
     @Test
-    fun battersChangeEndsOnlyWhenBothAreInTheSameWay() {
+    fun battersChangeEnds() {
         val strikers = Team("Andheri Strikers", listOf("Rohan", "Aarav", "Kabir").mapIndexed { i, n -> Player("a$i", n) })
         val royals = Team("Powai XI", listOf("Esha", "Farhan", "Gaurav").mapIndexed { i, n -> Player("b$i", n) })
         val match = Match("m", "me", 0, strikers, royals, 5, TeamSide.A, TossDecision.BAT, scorerUid = "me")
@@ -235,11 +235,21 @@ class SharedLogicAndroidHostTest {
         assertTrue(inPlay.canSwapEnds)
         assertNull(inPlay.swappedPicks)
 
-        // Rohan out, Kabir picked to replace him next to Aarav, who's been in: the swap waits for a ball.
+        // Aarav out, Kabir picked to replace him next to Rohan, who's been in: the swap is recorded, and Kabir
+        // takes the other end with it.
         val wicket = Delivery(1, 1, "a1", "a0", "b0", wicket = Wicket(DismissalKind.BOWLED, "a1"))
-        val newBatter = ui(listOf(single, wicket), Selection(strikerId = "a2"))
-        assertFalse(newBatter.canSwapEnds)
+        val newBatter = ui(listOf(single, wicket), Selection(strikerId = "a2", bowlerId = "b0"))
+        assertTrue(newBatter.canSwapEnds)
         assertNull(newBatter.swappedPicks)
+        val swap = MatchEvent.SwapEnds(2, 1)
+        val swapped = newBatter.afterSave(MatchDetails(match, listOf(single, wicket), listOf(swap)), uid = "me")
+        assertEquals("a0", swapped.strikerId)
+        assertEquals("a2", swapped.nonStrikerId)
+        assertTrue(swapped.canScore)
+        // Undoing the swap puts them back.
+        val undone = swapped.afterSave(MatchDetails(match, listOf(single, wicket)), uid = "me")
+        assertEquals("a2", undone.strikerId)
+        assertEquals("a0", undone.nonStrikerId)
     }
 
     /** The finished-match summary leads with the most runs and wickets; ties go to fewer balls or runs (#87). */

@@ -229,15 +229,11 @@ data class MatchUiState(
     val canEdit: Boolean get() = isScorer && state?.isComplete == false && !saving && !reconciling
 
     /**
-     * Both batters are in and can change ends: either both have been in for a ball, which records the swap,
-     * or both were just picked, which only swaps the picks. A batter picked next to one who's been in waits
-     * for the first ball.
+     * Both batters are in and can change ends. When both were just picked it only swaps the picks; otherwise
+     * the swap is recorded, and a new batter picked next to one who's been in takes the other end with it (#235).
      */
     val canSwapEnds: Boolean
-        get() {
-            val innings = state?.current ?: return false
-            return canEdit && strikerId != null && nonStrikerId != null && (innings.strikerId == null) == (innings.nonStrikerId == null)
-        }
+        get() = state?.current != null && canEdit && strikerId != null && nonStrikerId != null
 
     /** The picks with ends swapped, when no ball has been bowled to either batter yet, so there's nothing to record. */
     internal val swappedPicks: Selection?
@@ -630,16 +626,20 @@ internal fun MatchUiState.afterSave(details: MatchDetails, uid: String?): MatchU
     val before = state?.current?.number ?: innings.number
     val ballAdded = details.deliveries.size > deliveries.size
     val undone = deliveries.lastOrNull().takeIf { details.deliveries.size < deliveries.size }
+    val added = details.events.filter { e -> events.none { it.seq == e.seq } }
     val removed = events.filter { e -> details.events.none { it.seq == e.seq } }
     // Undoing a declaration puts back the new batter who went with it.
     val undoneDeclare = removed.lastOrNull() as? MatchEvent.Declare
+    // A new batter picked but yet to face changes ends with the batter in, whether the swap is made or undone (#235).
+    val swapped = (added + removed).count { it is MatchEvent.SwapEnds } % 2 == 1
+    val kept = if (swapped) selection.copy(strikerId = selection.nonStrikerId, nonStrikerId = selection.strikerId) else selection
     val backOverBreak = innings.number < before
     val nextInnings = innings.number > before
     val picks = when {
         // The picks for the innings just undone wait for it; this one's come back from what was undone.
         backOverBreak -> Selection().withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
         nextInnings && laterPicks?.innings == innings.number -> laterPicks.selection.stillValid(innings, ballAdded = false)
-        else -> selection.withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
+        else -> kept.withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
     }
     val later = when {
         backOverBreak -> LaterPicks(before, selection)
