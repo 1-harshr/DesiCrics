@@ -29,6 +29,9 @@ import com.harsh.desicrics.model.TossDecision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.core.ReferenceOption
+import org.jetbrains.exposed.v1.core.SqlLogger
+import org.jetbrains.exposed.v1.core.Transaction
+import org.jetbrains.exposed.v1.core.statements.StatementContext
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.jdbc.Database
 import com.zaxxer.hikari.HikariConfig
@@ -421,8 +424,19 @@ object DatabaseFactory {
             dataSource.close()
             throw e
         }
-        return DatabaseHandle(Database.connect(dataSource), dataSource)
+        return DatabaseHandle(Database.connect(dataSource, databaseConfig = exposedConfig()), dataSource)
     }
+
+    /**
+     * Exposed's default logger writes every statement with its arguments (names, numbers, emails, push tokens)
+     * at DEBUG, so statements aren't logged at all.
+     */
+    internal fun exposedConfig() = org.jetbrains.exposed.v1.core.DatabaseConfig { sqlLogger = NoSqlLogger }
+}
+
+/** Drops SQL statements instead of logging them; they carry people's personal details. */
+internal object NoSqlLogger : SqlLogger {
+    override fun log(context: StatementContext, transaction: Transaction) = Unit
 }
 
 /** Runs blocking JDBC work off the request's coroutine dispatcher. */

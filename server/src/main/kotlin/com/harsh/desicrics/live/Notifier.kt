@@ -27,7 +27,8 @@ object LoggingPushSender : PushSender {
     private val log = LoggerFactory.getLogger(LoggingPushSender::class.java)
 
     override suspend fun send(tokens: List<String>, title: String, body: String, data: Map<String, String>): List<String> {
-        log.info("Push (not configured) to {} devices: {} - {}", tokens.size, title, body)
+        // Only the count: the title and body name people and teams.
+        log.info("Push (not configured) to {} devices", tokens.size)
         return emptyList()
     }
 

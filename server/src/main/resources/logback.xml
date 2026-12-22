@@ -4,9 +4,12 @@
             <pattern>%d{YYYY-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
         </encoder>
     </appender>
-    <root level="trace">
+    <!-- INFO, not DEBUG/TRACE: lower levels write request and SQL details that carry people's names, numbers and tokens. -->
+    <root level="info">
         <appender-ref ref="STDOUT"/>
     </root>
+    <!-- Exposed logs every SQL statement with its arguments at DEBUG; keep it off even if the root level is lowered. -->
+    <logger name="Exposed" level="INFO"/>
     <logger name="org.eclipse.jetty" level="INFO"/>
     <logger name="io.netty" level="INFO"/>
 </configuration>
