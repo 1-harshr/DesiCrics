@@ -29,6 +29,7 @@ import com.harsh.desicrics.model.TeamRole
 import com.harsh.desicrics.model.TeamSide
 import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Tournament
+import com.harsh.desicrics.model.TournamentDetails
 import com.harsh.desicrics.model.TournamentTeam
 import com.harsh.desicrics.tournament.TournamentEngine
 import com.harsh.desicrics.ui.teams.attempt
@@ -122,7 +123,10 @@ data class FixtureSetup(
     val teamB: SavedTeam?,
     val starting: Boolean = false,
     val failed: Boolean = false,
-    /** Starting or ending it was refused because a fixture in the round before has been reopened. */
+    /**
+     * A reopened fixture in the round before decides who plays this one, so it can't start or end yet: known
+     * when the setup loads, or when the server refused.
+     */
     val waiting: Boolean = false,
     /** The tournament, or a team the caller needs to start it, didn't load. */
     val loadFailed: Boolean = false,
@@ -148,19 +152,27 @@ internal val FixtureSetup?.checking: Boolean
 internal suspend fun fixtureSetup(
     match: Match,
     uid: String?,
-    tournament: suspend (id: String) -> Tournament,
+    tournament: suspend (id: String) -> TournamentDetails,
     team: suspend (id: String) -> SavedTeam,
 ): FixtureSetup {
     val tournamentId = match.fixture?.tournamentId
     var failed = false
-    val loaded = tournamentId?.let { id -> attempt { tournament(id) }.onFailure { failed = true }.getOrNull() }
+    val details = tournamentId?.let { id -> attempt { tournament(id) }.onFailure { failed = true }.getOrNull() }
+    val loaded = details?.tournament
     val organiser = if (tournamentId == null) match.createdBy == uid else loaded?.isOrganiser(uid) == true
     var teamFailed = false
     suspend fun load(id: String?) = id?.let { attempt { team(it).inSquad(loaded) }.onFailure { teamFailed = true }.getOrNull() }
     val teamA = load(match.teamA.teamId)
     val teamB = load(match.teamB.teamId)
     // A friendly match starts from its own lineups, so only a fixture needs its teams.
-    return FixtureSetup(organiser, teamA, teamB, loadFailed = failed || (organiser && tournamentId != null && teamFailed), groups = loaded?.groups ?: 1)
+    // Said up front rather than only when Start is refused (#244).
+    val waiting = details != null && TournamentEngine.waitsForReopened(details.tournament, details.fixtures, match)
+    return FixtureSetup(
+        organiser, teamA, teamB,
+        waiting = waiting,
+        loadFailed = failed || (organiser && tournamentId != null && teamFailed),
+        groups = loaded?.groups ?: 1,
+    )
 }
 
 /** A ball that breaks match rules set to warn, waiting for the scorer to record it anyway or drop it. */
@@ -194,6 +206,8 @@ data class MatchUiState(
     val tournament: Tournament? = null,
     /** The next innings' picks, kept while an undo has the match back before the innings break. */
     val laterPicks: LaterPicks? = null,
+    /** That tournament's fixtures, as loaded with it, so a playoff after a league goes by league finish. */
+    val tournamentFixtures: List<Match> = emptyList(),
 ) {
     /**
      * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes
@@ -204,7 +218,8 @@ data class MatchUiState(
             val tournament = tournament ?: return null
             val result = state?.result ?: return null
             val finished = state.match.copy(status = MatchStatus.COMPLETED, result = result)
-            return runCatching { TournamentEngine.throughOnSeed(tournament, finished) }.getOrNull()
+            val fixtures = tournamentFixtures.map { if (it.id == finished.id) finished else it }
+            return runCatching { TournamentEngine.throughOnSeed(tournament, finished, fixtures) }.getOrNull()
         }
 
     val strikerId: String? get() = state?.current?.strikerId ?: selection.strikerId
@@ -453,8 +468,8 @@ class MatchViewModel(
         tournamentNameRequested = true
         viewModelScope.launch {
             try {
-                val tournament = tournaments.details(tournamentId).tournament
-                _state.update { it.copy(tournamentName = tournament.name, tournament = tournament) }
+                val details = tournaments.details(tournamentId)
+                _state.update { it.copy(tournamentName = details.tournament.name, tournament = details.tournament, tournamentFixtures = details.fixtures) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -472,7 +487,7 @@ class MatchViewModel(
         if ((current != null && !current.loadFailed) || fixtureJob?.isActive == true) return
         _state.update { it.copy(fixture = (it.fixture ?: FixtureSetup(canStart = false, teamA = null, teamB = null)).copy(loading = true)) }
         fixtureJob = viewModelScope.launch {
-            val setup = fixtureSetup(match, uid, { tournaments.details(it).tournament }, { teams.team(it) })
+            val setup = fixtureSetup(match, uid, { tournaments.details(it) }, { teams.team(it) })
             _state.update { it.copy(fixture = setup) }
         }
     }

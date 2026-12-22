@@ -279,7 +279,7 @@ class BracketShare(private val details: TournamentDetails, private val rounds: L
         page = page,
     )
 
-    private fun winnerId(match: Match): String? = runCatching { TournamentEngine.winner(details.tournament, match).teamId }.getOrNull()
+    private fun winnerId(match: Match): String? = runCatching { TournamentEngine.winner(details.tournament, match, details.fixtures).teamId }.getOrNull()
 
     @Composable
     private fun roadPoster(final: Match): RoadPoster {

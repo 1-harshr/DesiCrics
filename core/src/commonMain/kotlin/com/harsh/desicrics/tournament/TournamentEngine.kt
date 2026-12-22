@@ -1,7 +1,9 @@
 package com.harsh.desicrics.tournament
 
 import com.harsh.desicrics.model.InningsScore
+import com.harsh.desicrics.model.MarginUnit
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchResult
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.PointsRow
 import com.harsh.desicrics.model.Stage
@@ -26,7 +28,8 @@ data class PlannedFixture(
  *
  * Fixtures are made a round at a time: [firstRound] when the organiser starts the tournament, then
  * [nextRound] whenever a fixture finishes, which returns the next round once the current one is complete.
- * A tied knockout match goes to the higher seed, since there's no super over yet.
+ * A tied knockout match goes to the higher seed, since there's no super over yet: by entry in a knockout,
+ * by league finish in a league's playoffs.
  */
 object TournamentEngine {
 
@@ -61,7 +64,7 @@ object TournamentEngine {
             TournamentFormat.KNOCKOUT -> {
                 // Top seeds who had byes join the winners of round 1.
                 val byes = if (round == 1) byes(tournament) else emptyList()
-                knockoutRound(round + 1, (byes + latest.map { winner(tournament, it) }).sortedBy { it.seed })
+                knockoutRound(round + 1, (byes + latest.map { winner(tournament, it, fixtures) }).sortedBy { it.seed })
             }
             TournamentFormat.ROUND_ROBIN, TournamentFormat.GROUPS_KNOCKOUT, TournamentFormat.BOX_LEAGUE -> {
                 val advance = advanceCount(tournament)
@@ -70,13 +73,15 @@ object TournamentEngine {
                 // make a full bracket (three groups sending two each, say).
                 val seeds = playoffSeeds(tournament, fixtures, advance)
                 val playoffSeed = seeds.associate { it.teamId to it.seed }
+                // Teams from the same group are kept apart where the draw allows, so nobody replays a group game first up (#246).
+                val apart = tournament.groups > 1
                 if (latest.first().fixture!!.stage == Stage.LEAGUE) {
-                    knockoutRound(round + 1, seeds.drop(byeCount(seeds.size)), field = seeds.size)
+                    knockoutRound(round + 1, seeds.drop(byeCount(seeds.size)), field = seeds.size, separateGroups = apart)
                 } else {
                     val firstPlayoff = fixtures.any { it.fixture!!.round == round - 1 && it.fixture.stage == Stage.LEAGUE }
                     val byes = if (firstPlayoff) seeds.take(byeCount(seeds.size)) else emptyList()
-                    val winners = latest.map { match -> winner(tournament, match).let { team -> seeds.first { it.teamId == team.teamId } } }
-                    knockoutRound(round + 1, (byes + winners).sortedBy { playoffSeed[it.teamId] })
+                    val winners = latest.map { match -> winner(tournament, match, fixtures).let { team -> seeds.first { it.teamId == team.teamId } } }
+                    knockoutRound(round + 1, (byes + winners).sortedBy { playoffSeed[it.teamId] }, separateGroups = apart)
                 }
             }
             TournamentFormat.DOUBLE_OUT -> {
@@ -131,19 +136,54 @@ object TournamentEngine {
         return fixtures.filter { it.id != match.id && it.fixture != null && it.fixture.round > round && it.fixture.stage != Stage.LEAGUE }
     }
 
+    /**
+     * Whether [match], a fixture [nextRound] made, has to wait for a reopened fixture in an earlier round:
+     * true when a different result there could change who plays it (or whether it's needed at all), so it
+     * can't be started or ended yet. A fixture the reopened one can't affect, such as the other semi-final
+     * of two bye teams, can go ahead (#244). League fixtures are made up front and custom ones are the
+     * organiser's own, so they never wait. A reopened league fixture holds up every playoff, since its
+     * margin moves the table too.
+     */
+    fun waitsForReopened(tournament: Tournament, fixtures: List<Match>, match: Match): Boolean {
+        val info = match.fixture ?: return false
+        if (info.stage == Stage.LEAGUE || tournament.format == TournamentFormat.CUSTOM) return false
+        val earlier = fixtures.filter { it.id != match.id && it.fixture != null && it.fixture.round < info.round }
+        val open = earlier.filter { it.status != MatchStatus.COMPLETED }
+        if (open.isEmpty()) return false
+        if (open.size > MAX_REOPENED || open.any { it.fixture!!.stage == Stage.LEAGUE }) return true
+        // Every way the reopened fixtures could end. A tie or no result sends the higher seed through, the same
+        // as that team winning, so a win for either side covers it.
+        var outcomes = listOf(earlier)
+        for (reopened in open) {
+            outcomes = outcomes.flatMap { played ->
+                TeamSide.entries.map { side ->
+                    val result = MatchResult(side, 1, MarginUnit.RUNS)
+                    played.map { if (it.id == reopened.id) it.copy(status = MatchStatus.COMPLETED, result = result) else it }
+                }
+            }
+        }
+        return outcomes.any { played ->
+            val planned = nextRound(tournament, played).firstOrNull { it.stage == info.stage && it.round == info.round && it.number == info.number }
+            planned == null || planned.teamA != match.teamA.teamId || planned.teamB != match.teamB.teamId
+        }
+    }
+
+    /** More reopened fixtures than this at once and a later fixture just waits, rather than trying every result. */
+    private const val MAX_REOPENED = 8
+
     /** The winner's team ID once the tournament is decided, else null. Custom tournaments have none. */
     fun champion(tournament: Tournament, fixtures: List<Match>): String? {
         val teams = tournament.confirmedTeams.sortedBy { it.seed }
         val done = fixtures.filter { it.status == MatchStatus.COMPLETED }
         return when (tournament.format) {
             TournamentFormat.KNOCKOUT, TournamentFormat.BOX_LEAGUE, TournamentFormat.GROUPS_KNOCKOUT ->
-                done.firstOrNull { it.fixture?.stage == Stage.FINAL }?.let { winner(tournament, it).teamId }
+                done.firstOrNull { it.fixture?.stage == Stage.FINAL }?.let { winner(tournament, it, fixtures).teamId }
             TournamentFormat.ROUND_ROBIN ->
                 if (advanceCount(tournament) == 0) {
                     val league = fixtures.filter { it.fixture?.stage == Stage.LEAGUE }
                     if (league.isNotEmpty() && league.all { it.status == MatchStatus.COMPLETED }) pointsTable(tournament, fixtures, 0).first().teamId
                     else null
-                } else done.firstOrNull { it.fixture?.stage == Stage.FINAL }?.let { winner(tournament, it).teamId }
+                } else done.firstOrNull { it.fixture?.stage == Stage.FINAL }?.let { winner(tournament, it, fixtures).teamId }
             TournamentFormat.DOUBLE_OUT -> {
                 val losses = lossCounts(tournament, done)
                 val alive = teams.filter { (losses[it.teamId] ?: 0) < 2 }
@@ -212,8 +252,17 @@ object TournamentEngine {
     /**
      * Pairs [entrants] (in seed order) strongest against weakest. The stage is named by [field], everyone
      * still in it, so a first round with byes is still a quarter-final when eight places are left.
+     *
+     * With [separateGroups], a pairing of two teams from the same group swaps its lower team with the nearest
+     * other pairing's, when that leaves both pairings with teams from different groups (A1 v B2 rather than
+     * A1 v A2). When no swap does, as in a final between two teams from one group, they play.
      */
-    private fun knockoutRound(round: Int, entrants: List<TournamentTeam>, field: Int = entrants.size): List<PlannedFixture> {
+    private fun knockoutRound(
+        round: Int,
+        entrants: List<TournamentTeam>,
+        field: Int = entrants.size,
+        separateGroups: Boolean = false,
+    ): List<PlannedFixture> {
         if (entrants.size < 2) return emptyList()
         val stage = when (field) {
             2 -> Stage.FINAL
@@ -221,9 +270,21 @@ object TournamentEngine {
             in 5..8 -> Stage.QUARTERFINAL
             else -> Stage.ROUND
         }
-        return (0 until entrants.size / 2).map { i ->
-            PlannedFixture(stage, round, i + 1, entrants[i].teamId, entrants[entrants.size - 1 - i].teamId)
+        val pairs = (0 until entrants.size / 2).map { i -> entrants[i] to entrants[entrants.size - 1 - i] }.toMutableList()
+        if (separateGroups) {
+            fun apart(a: TournamentTeam, b: TournamentTeam) = a.group == null || b.group == null || a.group != b.group
+            for (i in pairs.indices) {
+                val (top, bottom) = pairs[i]
+                if (apart(top, bottom)) continue
+                val swap = pairs.indices.filter { it != i }.sortedBy { kotlin.math.abs(it - i) }.firstOrNull { j ->
+                    val (otherTop, otherBottom) = pairs[j]
+                    apart(top, otherBottom) && apart(otherTop, bottom)
+                } ?: continue
+                pairs[i] = top to pairs[swap].second
+                pairs[swap] = pairs[swap].first to bottom
+            }
         }
+        return pairs.mapIndexed { i, (a, b) -> PlannedFixture(stage, round, i + 1, a.teamId, b.teamId) }
     }
 
     /** Every team plays every other in its group once, by the circle method, one matchday per round. */
@@ -279,34 +340,53 @@ object TournamentEngine {
     }
 
     private fun lossCounts(tournament: Tournament, fixtures: List<Match>): Map<String, Int> =
-        fixtures.filter { it.status == MatchStatus.COMPLETED }.mapNotNull { loser(tournament, it)?.teamId }.groupingBy { it }.eachCount()
+        fixtures.filter { it.status == MatchStatus.COMPLETED }.mapNotNull { loser(tournament, it, fixtures)?.teamId }.groupingBy { it }.eachCount()
 
     /**
      * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off
      * goes to the higher seed), so the app can say why. Null when someone won, or the fixture isn't one.
+     * Pass the tournament's [fixtures] so a playoff after a league goes by league finish ([winner]).
      */
-    fun throughOnSeed(tournament: Tournament, match: Match): TournamentTeam? {
+    fun throughOnSeed(tournament: Tournament, match: Match, fixtures: List<Match> = emptyList()): TournamentTeam? {
         val stage = match.fixture?.stage ?: return null
         if (tournament.format == TournamentFormat.CUSTOM || !stage.isKnockout) return null
         if (match.status != MatchStatus.COMPLETED || match.result == null || match.result.winner != null) return null
-        return winner(tournament, match)
+        return winner(tournament, match, fixtures)
     }
 
-    /** Who goes through: the winner, or on a tie or no result the higher seed. */
-    fun winner(tournament: Tournament, match: Match): TournamentTeam {
+    /**
+     * Who goes through: the winner, or on a tie or no result the higher seed. A playoff after a league is
+     * seeded by league finish (#248), worked out from the league in [fixtures]; anything else, or a playoff
+     * without its league to hand, goes by entry seed.
+     */
+    fun winner(tournament: Tournament, match: Match, fixtures: List<Match> = emptyList()): TournamentTeam {
         val teams = tournament.confirmedTeams.associateBy { it.teamId }
         val a = teams.getValue(match.teamA.teamId!!)
         val b = teams.getValue(match.teamB.teamId!!)
         return when (match.result?.winner) {
             TeamSide.A -> a
             TeamSide.B -> b
-            null -> if (a.seed <= b.seed) a else b
+            null -> {
+                val seeds = playoffSeedsFor(tournament, match, fixtures)
+                if ((seeds[a.teamId] ?: a.seed) <= (seeds[b.teamId] ?: b.seed)) a else b
+            }
         }
     }
 
-    private fun loser(tournament: Tournament, match: Match): TournamentTeam? {
+    /** Team ID to playoff seed when [match] is a playoff after a finished league in [fixtures]; else empty. */
+    private fun playoffSeedsFor(tournament: Tournament, match: Match, fixtures: List<Match>): Map<String, Int> {
+        val stage = match.fixture?.stage ?: return emptyMap()
+        if (stage == Stage.LEAGUE) return emptyMap()
+        if (tournament.format !in setOf(TournamentFormat.ROUND_ROBIN, TournamentFormat.GROUPS_KNOCKOUT, TournamentFormat.BOX_LEAGUE)) return emptyMap()
+        val advance = advanceCount(tournament)
+        val league = fixtures.filter { it.fixture?.stage == Stage.LEAGUE }
+        if (advance == 0 || league.isEmpty() || league.any { it.status != MatchStatus.COMPLETED }) return emptyMap()
+        return playoffSeeds(tournament, fixtures, advance).associate { it.teamId to it.seed }
+    }
+
+    private fun loser(tournament: Tournament, match: Match, fixtures: List<Match>): TournamentTeam? {
         if (match.result == null) return null
-        val win = winner(tournament, match)
+        val win = winner(tournament, match, fixtures)
         val teams = tournament.confirmedTeams.associateBy { it.teamId }
         return listOfNotNull(teams[match.teamA.teamId], teams[match.teamB.teamId]).firstOrNull { it.teamId != win.teamId }
     }

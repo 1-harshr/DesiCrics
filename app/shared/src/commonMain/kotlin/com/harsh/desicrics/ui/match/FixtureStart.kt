@@ -125,6 +125,8 @@ internal fun FixturePending(
                 EmptyState(DesiIcons.Clock, stringResource(Res.string.fixture_waiting))
                 return@Column
             }
+            // A reopened fixture before it decides who plays here: said before the organiser picks squads (#244).
+            if (setup.waiting && !setup.failed) ErrorBanner(stringResource(Res.string.fixture_start_waiting), icon = DesiIcons.Clock, warning = true)
             Column(verticalArrangement = Arrangement.spacedBy(space.s3)) {
                 SectionHeader(stringResource(Res.string.fixture_squads), icon = DesiIcons.Teams)
                 ListCard {

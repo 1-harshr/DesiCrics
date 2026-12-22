@@ -1,11 +1,14 @@
 package com.harsh.desicrics.stats
 
 import com.harsh.desicrics.api.MatchDetails
+import com.harsh.desicrics.model.AbandonReason
 import com.harsh.desicrics.model.Badge
 import com.harsh.desicrics.model.Delivery
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.ExtraType
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchEnding
+import com.harsh.desicrics.model.MatchEvent
 import com.harsh.desicrics.model.Player
 import com.harsh.desicrics.model.Team
 import com.harsh.desicrics.model.TeamSide
@@ -17,6 +20,7 @@ import com.harsh.desicrics.scoring.withScore
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StatsEngineTest {
@@ -103,6 +107,31 @@ class StatsEngineTest {
         assertEquals(11, lines.size)
         assertEquals(1, lines.count { it.playerOfTheMatch })
         assertTrue(StatsEngine.lines(details.copy(match = details.match.copy(status = com.harsh.desicrics.model.MatchStatus.IN_PROGRESS))).isEmpty())
+    }
+
+    @Test
+    fun aRainedOffMatchHasNoPlayerOfTheMatch() {
+        // #255: a four off the first ball, then rain. Points still count, but nobody is player of the match.
+        val match = Match(
+            "r", "u", 0,
+            Team("A", listOf(Player("a1", "A1"), Player("a2", "A2"))),
+            Team("B", listOf(Player("b1", "B1"), Player("b2", "B2"))),
+            oversPerInnings = 5, tossWinner = TeamSide.A, tossDecision = TossDecision.BAT,
+        )
+        val four = listOf(Delivery(0, 1, "a1", "a2", "b1", runsOffBat = 4))
+        val rain = listOf(MatchEvent.EndMatch(1, 1, MatchEnding.ABANDONED, reason = AbandonReason.RAIN))
+        val rained = ScoringEngine.compute(match, four, rain)
+        assertTrue(rained.isComplete)
+        assertEquals(50, MvpPoints.forMatch(rained)["a1"])
+        assertNull(MvpPoints.playerOfTheMatch(rained))
+        val conceded = listOf(MatchEvent.EndMatch(1, 1, MatchEnding.CONCEDED, winner = TeamSide.A))
+        assertNull(MvpPoints.playerOfTheMatch(ScoringEngine.compute(match, four, conceded)))
+        // Still on: none yet.
+        assertNull(MvpPoints.playerOfTheMatch(ScoringEngine.compute(match, four)))
+        // Played to a finish: the top scorer.
+        val details = play("p", seed = 5)
+        val finished = ScoringEngine.compute(details.match, details.deliveries)
+        assertEquals(MvpPoints.forMatch(finished).maxBy { it.value }.key, MvpPoints.playerOfTheMatch(finished))
     }
 
     @Test

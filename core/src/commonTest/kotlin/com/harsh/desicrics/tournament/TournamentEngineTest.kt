@@ -17,6 +17,7 @@ import com.harsh.desicrics.model.TournamentFormat
 import com.harsh.desicrics.model.TournamentTeam
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -338,5 +339,99 @@ class TournamentEngineTest {
         assertNull(TournamentEngine.throughOnSeed(cup, play(second, favourites)))
         val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 3)
         assertNull(TournamentEngine.throughOnSeed(league, play(TournamentEngine.firstRound(league).first()) { _, _ -> null }))
+    }
+
+    @Test
+    fun aTiedPlayoffGoesToTheTeamThatFinishedHigherNotTheOneThatEnteredFirst() {
+        // #248: Team 4 tops the league and Team 2 comes second, so Team 4 is the higher playoff seed.
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 2)
+        val rank = listOf("t4", "t2", "t1", "t3")
+        val table = TournamentEngine.firstRound(league).map { play(it) { a, b -> if (rank.indexOf(a) < rank.indexOf(b)) a else b } }
+        val final = TournamentEngine.nextRound(league, table).single()
+        assertEquals(setOf("t4", "t2"), setOf(final.teamA, final.teamB))
+        val tied = play(final) { _, _ -> null }
+        val played = table + tied
+        assertEquals("t4", TournamentEngine.winner(league, tied, played).teamId)
+        assertEquals("t4", TournamentEngine.throughOnSeed(league, tied, played)?.teamId)
+        assertEquals("t4", TournamentEngine.champion(league, played))
+        val rained = tied.copy(result = MatchResult(null, ending = MatchEnding.ABANDONED, reason = AbandonReason.RAIN))
+        assertEquals("t4", TournamentEngine.champion(league, table + rained))
+    }
+
+    @Test
+    fun aTiedGroupPlayoffSendsTheGroupWinnerThrough() {
+        // Groups + knockout: Team 6 wins its group and meets Team 5, the other group's runner-up, in a semi.
+        // Tied, it goes through, though Team 5 entered first.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 8, groups = 2, advance = 2)
+        val rank = listOf("t6", "t2", "t7", "t3", "t1", "t5", "t4", "t8")
+        val league = TournamentEngine.firstRound(cup).map { play(it) { a, b -> if (rank.indexOf(a) < rank.indexOf(b)) a else b } }
+        val semis = TournamentEngine.nextRound(cup, league)
+        val tiedSemis = semis.map { play(it) { _, _ -> null } }
+        assertTrue(tiedSemis.any { setOf(it.teamA.teamId, it.teamB.teamId) == setOf("t6", "t5") })
+        val through = tiedSemis.map { TournamentEngine.throughOnSeed(cup, it, league + tiedSemis)!!.teamId }.toSet()
+        // The group winners go through, whoever entered first.
+        val winners = (0 until 2).map { TournamentEngine.pointsTable(cup, league, it).first().teamId }.toSet()
+        assertEquals(winners, through)
+        val final = TournamentEngine.nextRound(cup, league + tiedSemis).single()
+        assertEquals(winners, setOf(final.teamA, final.teamB))
+    }
+
+    @Test
+    fun playoffsKeepTeamsFromTheSameGroupApart() {
+        // #246: three groups of two, two through. By finish alone the quarter-final is Team 3 v Team 4, the
+        // Group C game again, and a semi can be Team 1 v Team 6, the Group A game again.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 6, groups = 3, advance = 2)
+        val group = cup.confirmedTeams.associate { it.teamId to it.group }
+        fun PlannedFixture.sameGroup() = group[teamA] == group[teamB]
+        val league = TournamentEngine.firstRound(cup).map { play(it, favourites) }
+        val quarters = TournamentEngine.nextRound(cup, league)
+        assertEquals(2, quarters.size)
+        assertTrue(quarters.none { it.sameGroup() }, quarters.toString())
+        // Whoever wins the quarters, the semis are cross-group too.
+        for (pick in listOf(favourites, { a: String, b: String -> if (favourites(a, b) == a) b else a })) {
+            val played = league + quarters.map { play(it, pick) }
+            val semis = TournamentEngine.nextRound(cup, played)
+            assertEquals(2, semis.size)
+            assertTrue(semis.none { it.sameGroup() }, semis.toString())
+        }
+    }
+
+    @Test
+    fun groupWinnersMeetTheOtherGroupsRunnerUp() {
+        // Two groups, two through. Team 4, group A's runner-up, ties with Team 8 and so is the lower runner-up:
+        // by finish alone the semis would be Team 1 v Team 4, the group A game again.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 8, groups = 2, advance = 2)
+        val group = cup.confirmedTeams.associate { it.teamId to it.group }
+        assertEquals(group["t1"], group["t4"])
+        val played = run(cup) { a, b -> if (setOf(a, b) == setOf("t4", "t8")) null else favourites(a, b) }
+        val semis = played.filter { it.fixture!!.stage == Stage.SEMIFINAL }
+        assertEquals(setOf(setOf("t1", "t3"), setOf("t2", "t4")), semis.map { setOf(it.teamA.teamId, it.teamB.teamId) }.toSet())
+        assertEquals("t1", TournamentEngine.champion(cup, played))
+        // A one-group league has nothing to keep apart: still 1 v 4 and 2 v 3.
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 4)
+        val semisByFinish = TournamentEngine.nextRound(league, TournamentEngine.firstRound(league).map { play(it, favourites) })
+        assertEquals(listOf("t1" to "t4", "t2" to "t3"), semisByFinish.map { it.teamA to it.teamB })
+    }
+
+    @Test
+    fun onlyTheFixturesAReopenedOneDecidesWaitForIt() {
+        // #244: five teams, so 4 v 5 is the only quarter-final and the semis are 1 v (4 or 5) and 2 v 3.
+        val cup = tournament(TournamentFormat.KNOCKOUT, teams = 5)
+        val quarter = play(TournamentEngine.firstRound(cup).single(), favourites)
+        val semis = TournamentEngine.nextRound(cup, listOf(quarter)).map { play(it, favourites).copy(status = MatchStatus.SCHEDULED, result = null) }
+        val reopened = quarter.copy(status = MatchStatus.IN_PROGRESS, result = null)
+        val fixtures = listOf(reopened) + semis
+        val (first, second) = semis
+        assertTrue(TournamentEngine.waitsForReopened(cup, fixtures, first))
+        assertFalse(TournamentEngine.waitsForReopened(cup, fixtures, second))
+        // Nothing waits once it's finished again, and league fixtures never do.
+        assertFalse(TournamentEngine.waitsForReopened(cup, listOf(quarter) + semis, first))
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 2)
+        val matchdays = TournamentEngine.firstRound(league).map { play(it, favourites) }
+        val final = play(TournamentEngine.nextRound(league, matchdays).single(), favourites).copy(status = MatchStatus.SCHEDULED, result = null)
+        assertFalse(TournamentEngine.waitsForReopened(league, matchdays + final, matchdays.last().copy(status = MatchStatus.IN_PROGRESS)))
+        // A reopened league fixture could move the table by its margin, so the playoffs wait for it.
+        val reopenedLeague = matchdays.mapIndexed { i, m -> if (i == 0) m.copy(status = MatchStatus.IN_PROGRESS, result = null) else m }
+        assertTrue(TournamentEngine.waitsForReopened(league, reopenedLeague + final, final))
     }
 }

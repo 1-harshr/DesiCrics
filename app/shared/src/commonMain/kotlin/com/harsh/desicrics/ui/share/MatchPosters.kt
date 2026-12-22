@@ -13,10 +13,12 @@ import com.harsh.desicrics.stats.MvpPoints
 import com.harsh.desicrics.ui.text.resultText
 import org.jetbrains.compose.resources.stringResource
 
-/** The top MVP once the match is over; null while it's on or if nobody did anything. */
+/**
+ * The top MVP once the match has been played to a finish; null while it's on, after a no result, call-off,
+ * concession or walkover (#255), or if nobody did anything.
+ */
 internal fun MatchState.playerOfTheMatch(): Player? {
-    if (!isComplete) return null
-    val id = MvpPoints.forMatch(this).maxByOrNull { it.value }?.key ?: return null
+    val id = MvpPoints.playerOfTheMatch(this) ?: return null
     return (match.teamA.players + match.teamB.players).firstOrNull { it.id == id }
 }
 
