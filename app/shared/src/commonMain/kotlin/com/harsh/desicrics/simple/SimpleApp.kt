@@ -1,6 +1,5 @@
 package com.harsh.desicrics.simple
 
-import com.harsh.desicrics.navigation.openLink
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -147,6 +146,11 @@ internal fun simpleRouteFor(path: String): NavKey? {
     val parts = path.trim('/').split('/')
     val value = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
     return if (parts.first() == "m") SimpleMatchRoute(value) else null
+}
+
+/** A link to the match already showing leaves it as it is rather than stacking a copy (#268). */
+private fun NavBackStack<NavKey>.openLink(route: NavKey) {
+    if (lastOrNull() != route) add(route)
 }
 
 private fun NavBackStack<NavKey>.replaceLast(route: NavKey) {
