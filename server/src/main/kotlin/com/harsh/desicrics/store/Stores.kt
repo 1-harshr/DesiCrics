@@ -46,6 +46,13 @@ interface MatchStore {
     suspend fun feedPage(status: com.harsh.desicrics.model.MatchStatus?, before: Long?, afterId: String, uid: String, scope: String?, city: String? = null): List<Match>
     suspend fun recent(limit: Int): List<Match>
 
+    /**
+     * The [limit] newest-made scheduled matches (of [city]'s teams and hosts, when it isn't blank), plus every
+     * other scheduled fixture of the tournaments among them, so a league that makes all its matchdays at once
+     * keeps Matchday 1 when the window only reaches its last ones. In no particular order.
+     */
+    suspend fun upcoming(limit: Int, city: String? = null): List<Match>
+
     suspend fun details(matchId: String): MatchDetails?
 
     /** Newest first: matches [profileId] played in, scored or created. */

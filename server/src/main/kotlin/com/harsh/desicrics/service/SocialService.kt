@@ -32,20 +32,23 @@ class SocialService(
      */
     suspend fun feed(user: FirebasePrincipal): TodayFeed {
         val all = matches.recent(FEED_SIZE)
+        // With their tournaments' earlier fixtures, so a big league's first matchdays aren't cut (#198).
+        val scheduled = matches.upcoming(FEED_SIZE)
         val follows = social.follows(user.uid)
         val teamIds = follows.filter { it.first == FollowType.TEAM }.map { it.second }.toSet() + teams.forPlayer(user.uid).map { it.id }
         val playerIds = follows.filter { it.first == FollowType.PLAYER }.map { it.second }.toSet() + user.uid
-        val squads = matches.profileIds(all.map { it.id })
+        val squads = matches.profileIds((all + scheduled).map { it.id }.distinct())
         fun Match.followed() = teamA.teamId in teamIds || teamB.teamId in teamIds || squads[id].orEmpty().any { it in playerIds }
         fun List<Match>.followedFirst() = sortedByDescending { it.followed() }
 
         val own = matches.forPlayer(user.uid, FEED_SIZE)
-        val mine = own.filter { it.status != MatchStatus.COMPLETED }
+        // Live ones first, then the rest in the order they're due, Matchday 1 first (#198).
+        val mine = own.filter { it.status == MatchStatus.IN_PROGRESS } + own.filter { it.status == MatchStatus.SCHEDULED }.sortedWith(UPCOMING)
         return TodayFeed(
             mine = mine,
             myRecent = own.filter { it.status == MatchStatus.COMPLETED }.take(MY_RECENT_SIZE),
             live = all.filter { it.status == MatchStatus.IN_PROGRESS && it !in mine }.followedFirst(),
-            upcoming = all.filter { it.status == MatchStatus.SCHEDULED }.sortedWith(UPCOMING).followedFirst(),
+            upcoming = scheduled.sortedWith(UPCOMING).take(FEED_SIZE).followedFirst(),
             recent = all.filter { it.status == MatchStatus.COMPLETED }.followedFirst().take(RECENT_SIZE),
             unreadNotifications = social.unreadCount(user.uid),
         )
@@ -64,7 +67,7 @@ class SocialService(
         suspend fun of(status: MatchStatus) = matches.feedPage(status, null, "", uid = "", scope = null, city = place)
         return TodayFeed(
             live = of(MatchStatus.IN_PROGRESS),
-            upcoming = of(MatchStatus.SCHEDULED).sortedWith(UPCOMING),
+            upcoming = matches.upcoming(PUBLIC_UPCOMING_SIZE, place).sortedWith(UPCOMING).take(PUBLIC_UPCOMING_SIZE),
             recent = of(MatchStatus.COMPLETED).take(RECENT_SIZE),
         )
     }
@@ -165,6 +168,7 @@ class SocialService(
         const val LIVE_LOOKBACK = 20
         const val FEED_SIZE = 100
         const val RECENT_SIZE = 30
+        const val PUBLIC_UPCOMING_SIZE = 30
         const val MY_RECENT_SIZE = 3
         const val SEARCH_SIZE = 20
 

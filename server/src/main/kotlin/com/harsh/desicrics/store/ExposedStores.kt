@@ -136,6 +136,20 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
         else -> Op.TRUE
     }
 
+    override suspend fun upcoming(limit: Int, city: String?): List<Match> = db.query {
+        val from = audience(uid = "", scope = null, city = city) and (MatchesTable.status eq MatchStatus.SCHEDULED)
+        val window = MatchesTable.selectAll().where { from }
+            .orderBy(MatchesTable.createdAt to SortOrder.DESC, MatchesTable.id to SortOrder.DESC)
+            .limit(limit).map { it.toMatch(players = emptyList()) }
+        // A league makes every matchday at once, the last ones last, so the window can hold Matchday 9 but not 1.
+        val tournaments = window.mapNotNull { it.fixture?.tournamentId }.distinct()
+        val earlier = if (tournaments.isEmpty()) emptyList() else MatchesTable.selectAll()
+            .where { from and (MatchesTable.tournamentId inList tournaments) }
+            .map { it.toMatch(players = emptyList()) }
+        val ids = window.map { it.id }.toSet()
+        window + earlier.filter { it.id !in ids }
+    }
+
     override suspend fun recent(limit: Int): List<Match> = db.query {
         val rows = MatchesTable.selectAll()
             .orderBy(MatchesTable.createdAt, SortOrder.DESC)

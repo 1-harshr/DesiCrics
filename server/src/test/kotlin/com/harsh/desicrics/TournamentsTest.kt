@@ -150,6 +150,29 @@ class TournamentsTest {
     }
 
     @Test
+    fun homeListsABigLeagueFromMatchdayOne() = apiTest { client ->
+        // #198: ten teams make 45 fixtures over 9 matchdays at once, more than a feed's newest-made window.
+        client.setUpProfile("asha")
+        val teams = (1..10).map { client.team("asha", "Team $it") }
+        val league = client.tournament("asha", CreateTournamentRequest("Big League", format = TournamentFormat.ROUND_ROBIN, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", league.tournament.id, it.id) }
+        val started = client.post("/tournaments/${league.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>()
+        assertEquals(45, started.fixtures.size)
+        fun List<Match>.rounds() = map { it.fixture!!.round }
+        val feed = client.get("/feed") { bearerAuth("test-asha") }.body<TodayFeed>()
+        // The organiser's own fixtures, under "Your matches", in playing order.
+        assertEquals(45, feed.mine.size)
+        assertEquals(feed.mine.rounds().sorted(), feed.mine.rounds())
+        assertEquals(1, feed.mine.first().fixture!!.round)
+        assertEquals(1, feed.upcoming.first().fixture!!.round)
+        // The web Home's 30 start at Matchday 1 too.
+        val public = client.get("/public/feed").body<TodayFeed>().upcoming
+        assertEquals(30, public.size)
+        assertEquals(public.rounds().sorted(), public.rounds())
+        assertEquals(1, public.first().fixture!!.round)
+    }
+
+    @Test
     fun aLeagueKeepsAPointsTable() = apiTest { client ->
         client.setUpProfile("asha")
         val teams = (1..3).map { client.team("asha", "Team $it") }
