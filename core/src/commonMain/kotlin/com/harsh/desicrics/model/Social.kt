@@ -15,9 +15,9 @@ enum class NotificationKind {
     MATCH_STARTED,
     /** ... and finished; [Notification.detail] is the score summary. */
     MATCH_RESULT,
-    /** A followed player reached [Notification.value] runs. */
+    /** A followed player reached [Notification.value] runs; [Notification.detail] is their player id in the match. */
     MILESTONE_RUNS,
-    /** A followed player took [Notification.value] wickets. */
+    /** A followed player took [Notification.value] wickets; [Notification.detail] is their player id in the match. */
     MILESTONE_WICKETS,
     /** A fixture's start time changed; [Notification.detail] is the new time in epoch milliseconds, or empty if unset. */
     FIXTURE_RESCHEDULED,

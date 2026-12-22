@@ -118,7 +118,7 @@ class Notifier(
                 val profile = profileOf(card.player.id) ?: continue
                 val followers = social.followers(FollowType.PLAYER, listOf(profile)) - after.match.scorerUid
                 notify(
-                    followers, NotificationKind.MILESTONE_RUNS, after.match, title, card.player.name, reached,
+                    followers, NotificationKind.MILESTONE_RUNS, after.match, title, card.player.name, reached, detail = card.player.id,
                     message = "${card.player.name} reached $reached in $title", subjectUid = profile,
                 )
             }
@@ -128,7 +128,7 @@ class Notifier(
                 val profile = profileOf(card.player.id) ?: continue
                 val followers = social.followers(FollowType.PLAYER, listOf(profile)) - after.match.scorerUid
                 notify(
-                    followers, NotificationKind.MILESTONE_WICKETS, after.match, title, card.player.name, card.wickets,
+                    followers, NotificationKind.MILESTONE_WICKETS, after.match, title, card.player.name, card.wickets, detail = card.player.id,
                     message = "${card.player.name} took ${card.wickets} wickets in $title", subjectUid = profile,
                 )
             }
@@ -272,10 +272,18 @@ class Notifier(
         once: Boolean = true,
         subjectUid: String? = null,
     ) {
-        // Undoing a ball and scoring it again crosses the same line again; followers hear the first time only (#219).
-        // A result is told again only if it changed, e.g. the winning ball was undone because it was wrong.
-        val sameDetail = if (kind == NotificationKind.MATCH_RESULT) detail else null
-        val uids = if (once) uids - social.toldAboutMatch(uids, kind, match.id, playerName, value, sameDetail) else uids
+        val uids = when {
+            !once -> uids
+            // A result is told again only if it differs from the last one each follower heard: a wrong winning ball
+            // undone and the right one scored, or that correction itself put back (#256).
+            kind == NotificationKind.MATCH_RESULT -> {
+                val last = social.latestMatchDetails(uids, kind, match.id)
+                uids.filterTo(mutableSetOf()) { last[it] != setOf(detail?.take(200)) }
+            }
+            // Undoing a ball and scoring it again crosses the same line again; followers hear the first time only
+            // (#219). A milestone's detail is the player, so two players of the same name are told apart (#267).
+            else -> uids - social.toldAboutMatch(uids, kind, match.id, playerName, value, detail)
+        }
         if (uids.isEmpty()) return
         val at = clock()
         social.addNotifications(

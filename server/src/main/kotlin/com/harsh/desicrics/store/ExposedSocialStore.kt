@@ -122,6 +122,17 @@ class ExposedSocialStore(private val db: Database) : SocialStore {
                 .map { it[NotificationsTable.uid] }.toSet()
         }
 
+    override suspend fun latestMatchDetails(uids: Collection<String>, kind: NotificationKind, matchId: String): Map<String, Set<String?>> =
+        if (uids.isEmpty()) emptyMap() else db.query {
+            NotificationsTable.select(NotificationsTable.uid, NotificationsTable.detail, NotificationsTable.createdAt)
+                .where { (NotificationsTable.uid inList uids) and (NotificationsTable.kind eq kind) and (NotificationsTable.matchId eq matchId) }
+                .groupBy({ it[NotificationsTable.uid] }, { it[NotificationsTable.createdAt] to it[NotificationsTable.detail] })
+                .mapValues { (_, sent) ->
+                    val latest = sent.maxOf { it.first }
+                    sent.filter { it.first == latest }.mapTo(mutableSetOf()) { it.second }
+                }
+        }
+
     override suspend fun unreadCount(uid: String): Int = db.query {
         NotificationsTable.selectAll().where { (NotificationsTable.uid eq uid) and NotificationsTable.readAt.isNull() }.count().toInt()
     }
