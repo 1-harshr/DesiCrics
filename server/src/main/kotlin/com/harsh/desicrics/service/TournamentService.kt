@@ -35,7 +35,6 @@ import com.harsh.desicrics.model.TossDecision
 import com.harsh.desicrics.model.Tournament
 import com.harsh.desicrics.model.TournamentDetails
 import com.harsh.desicrics.model.TournamentFormat
-import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.TournamentSummary
 import com.harsh.desicrics.model.TournamentTeam
 import com.harsh.desicrics.scoring.ScoringEngine
@@ -534,8 +533,9 @@ class TournamentService(
 
     /**
      * When a fixture finishes, makes the next round if that completed one. A finished fixture that's reopened
-     * (an undo) leaves the rounds its result made in place, waiting ([checkReady]); when it finishes again
-     * they're settled against the new result ([redraw]), so a correction that ends the same way changes nothing.
+     * (an undo) leaves the rounds its result made in place, those it could change waiting ([checkReady]); when
+     * it finishes again they're settled against the new result ([redraw]), so a correction that ends the same
+     * way changes nothing.
      */
     override suspend fun changed(before: MatchDetails?, after: MatchDetails) {
         val tournamentId = after.match.fixture?.tournamentId ?: return
@@ -551,6 +551,8 @@ class TournamentService(
             // Another reopened fixture in this round is still being played; its finish settles the next round.
             if (decided.any { it.status != MatchStatus.COMPLETED }) return
             redraw(tournament, made, TournamentEngine.nextRound(tournament, decided))
+            // Fixtures it couldn't affect may all have finished meanwhile (#244), so the round after them is due.
+            createFixtures(tournament, TournamentEngine.nextRound(tournament, matchStore.forTournament(tournamentId)))
         }
     }
 
@@ -574,17 +576,13 @@ class TournamentService(
     }
 
     /**
-     * Before a tournament fixture is started or ended: refused while a fixture in an earlier round has been
-     * reopened, since its result decides who plays this one. League fixtures are made up front, and custom
-     * ones are the organiser's own, so they never wait.
+     * Before a tournament fixture is started or ended: refused while a reopened fixture in an earlier round
+     * could still change who plays it ([TournamentEngine.waitsForReopened]). One it can't affect goes ahead.
      */
     private suspend fun checkReady(match: Match) {
         val info = match.fixture ?: return
-        if (info.stage == Stage.LEAGUE) return
         val tournament = tournaments.get(info.tournamentId) ?: return
-        if (tournament.format == TournamentFormat.CUSTOM) return
-        val earlier = matchStore.forTournament(info.tournamentId).filter { it.fixture!!.round < info.round }
-        if (earlier.any { it.status != MatchStatus.COMPLETED }) {
+        if (TournamentEngine.waitsForReopened(tournament, matchStore.forTournament(info.tournamentId), match)) {
             throw ApiException(HttpStatusCode.Conflict, TournamentError.EARLIER_ROUND_REOPENED.message)
         }
     }

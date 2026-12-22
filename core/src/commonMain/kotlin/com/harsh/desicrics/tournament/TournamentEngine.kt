@@ -1,7 +1,9 @@
 package com.harsh.desicrics.tournament
 
 import com.harsh.desicrics.model.InningsScore
+import com.harsh.desicrics.model.MarginUnit
 import com.harsh.desicrics.model.Match
+import com.harsh.desicrics.model.MatchResult
 import com.harsh.desicrics.model.MatchStatus
 import com.harsh.desicrics.model.PointsRow
 import com.harsh.desicrics.model.Stage
@@ -133,6 +135,41 @@ object TournamentEngine {
         if (tournament.format == TournamentFormat.CUSTOM) return emptyList()
         return fixtures.filter { it.id != match.id && it.fixture != null && it.fixture.round > round && it.fixture.stage != Stage.LEAGUE }
     }
+
+    /**
+     * Whether [match], a fixture [nextRound] made, has to wait for a reopened fixture in an earlier round:
+     * true when a different result there could change who plays it (or whether it's needed at all), so it
+     * can't be started or ended yet. A fixture the reopened one can't affect, such as the other semi-final
+     * of two bye teams, can go ahead (#244). League fixtures are made up front and custom ones are the
+     * organiser's own, so they never wait. A reopened league fixture holds up every playoff, since its
+     * margin moves the table too.
+     */
+    fun waitsForReopened(tournament: Tournament, fixtures: List<Match>, match: Match): Boolean {
+        val info = match.fixture ?: return false
+        if (info.stage == Stage.LEAGUE || tournament.format == TournamentFormat.CUSTOM) return false
+        val earlier = fixtures.filter { it.id != match.id && it.fixture != null && it.fixture.round < info.round }
+        val open = earlier.filter { it.status != MatchStatus.COMPLETED }
+        if (open.isEmpty()) return false
+        if (open.size > MAX_REOPENED || open.any { it.fixture!!.stage == Stage.LEAGUE }) return true
+        // Every way the reopened fixtures could end. A tie or no result sends the higher seed through, the same
+        // as that team winning, so a win for either side covers it.
+        var outcomes = listOf(earlier)
+        for (reopened in open) {
+            outcomes = outcomes.flatMap { played ->
+                TeamSide.entries.map { side ->
+                    val result = MatchResult(side, 1, MarginUnit.RUNS)
+                    played.map { if (it.id == reopened.id) it.copy(status = MatchStatus.COMPLETED, result = result) else it }
+                }
+            }
+        }
+        return outcomes.any { played ->
+            val planned = nextRound(tournament, played).firstOrNull { it.stage == info.stage && it.round == info.round && it.number == info.number }
+            planned == null || planned.teamA != match.teamA.teamId || planned.teamB != match.teamB.teamId
+        }
+    }
+
+    /** More reopened fixtures than this at once and a later fixture just waits, rather than trying every result. */
+    private const val MAX_REOPENED = 8
 
     /** The winner's team ID once the tournament is decided, else null. Custom tournaments have none. */
     fun champion(tournament: Tournament, fixtures: List<Match>): String? {

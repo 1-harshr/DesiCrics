@@ -376,6 +376,60 @@ class TournamentsTest {
     }
 
     @Test
+    fun aReopenedFixtureHoldsUpOnlyTheFixturesItDecides() = apiTest { client ->
+        client.setUpProfile("asha")
+        val teams = (1..5).map { client.team("asha", "Team $it") }
+        val cup = client.tournament("asha", CreateTournamentRequest("Byes Cup", format = TournamentFormat.KNOCKOUT, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", cup.tournament.id, it.id) }
+        // Five teams: seeds 1-3 have byes, 4 plays 5; the semis are 1 v (4 or 5) and 2 v 3.
+        val quarter = client.post("/tournaments/${cup.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures.single()
+        suspend fun walkover(fixture: Match, winner: TeamSide) =
+            client.post("/matches/${fixture.id}/end") { bearerAuth("test-asha"); jsonBody(EndBeforeStartRequest(MatchEnding.WALKOVER, winner = winner)) }
+        suspend fun semis() = client.details(cup.tournament.id).fixtures.filter { it.fixture!!.stage == Stage.SEMIFINAL }.sortedBy { it.fixture!!.number }
+        walkover(quarter, TeamSide.A)
+        val (first, second) = semis()
+
+        // #244: with the quarter-final reopened, Team 2 v Team 3 doesn't depend on it and can be played...
+        client.delete("/matches/${quarter.id}/last") { bearerAuth("test-asha") }
+        assertEquals(HttpStatusCode.OK, walkover(second, TeamSide.A).status)
+        // ...but Team 1's semi waits, since the quarter-final decides who Team 1 plays.
+        val early = walkover(first, TeamSide.A)
+        assertEquals(HttpStatusCode.Conflict, early.status)
+        assertTrue(early.bodyAsText().contains(TournamentError.EARLIER_ROUND_REOPENED.message))
+
+        // Settled the other way: Team 1's semi is made again with Team 5; the finished one stands.
+        walkover(quarter, TeamSide.B)
+        val after = semis()
+        assertEquals(listOf("Team 1" to "Team 5", "Team 2" to "Team 3"), after.map { it.teamA.name to it.teamB.name })
+        assertEquals(second.id, after[1].id)
+        assertEquals(MatchStatus.COMPLETED, after[1].status)
+        walkover(after[0], TeamSide.A)
+        val final = client.details(cup.tournament.id).fixtures.single { it.fixture!!.stage == Stage.FINAL }
+        assertEquals("Team 1" to "Team 2", final.teamA.name to final.teamB.name)
+    }
+
+    @Test
+    fun theRoundAfterIsMadeWhenAReopenedFixtureFinishesLast() = apiTest { client ->
+        client.setUpProfile("asha")
+        val teams = (1..2).map { client.team("asha", "Team $it") }
+        val series = client.tournament("asha", CreateTournamentRequest("Decider Series", format = TournamentFormat.BEST_OF_THREE, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", series.tournament.id, it.id) }
+        val game1 = client.post("/tournaments/${series.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures.single()
+        suspend fun walkover(fixture: Match, winner: TeamSide) =
+            client.post("/matches/${fixture.id}/end") { bearerAuth("test-asha"); jsonBody(EndBeforeStartRequest(MatchEnding.WALKOVER, winner = winner)) }
+        walkover(game1, TeamSide.A)
+        val game2 = client.details(series.tournament.id).fixtures.single { it.id != game1.id }
+
+        // Game 2 is the same two teams whatever game 1's result, so it goes ahead while game 1 is reopened.
+        client.delete("/matches/${game1.id}/last") { bearerAuth("test-asha") }
+        assertEquals(HttpStatusCode.OK, walkover(game2, TeamSide.B).status)
+        assertEquals(2, client.details(series.tournament.id).fixtures.size)
+        // Game 1 settled at one each: the decider is made.
+        walkover(game1, TeamSide.A)
+        assertEquals(3, client.details(series.tournament.id).fixtures.size)
+    }
+
+    @Test
     fun undoingTheLastBallAndEnteringItAgainKeepsTheNextRound() = apiTest { client ->
         client.setUpProfile("asha")
         val teams = (1..5).map { client.team("asha", "Team $it") }
@@ -387,14 +441,15 @@ class TournamentsTest {
         val before = semis()
         before.forEach { client.put("/matches/${it.id}/schedule") { bearerAuth("test-asha"); jsonBody(ScheduleRequest(1_800_000_000_000)) } }
 
-        // The scorer undoes the winning ball (#202): the semis stay, but neither can start until it's settled.
+        // The scorer undoes the winning ball (#202): the semis stay, but the one its winner is in can't start
+        // until it's settled.
         val last = client.get("/matches/${quarter.id}") { bearerAuth("test-asha") }.body<MatchDetails>().deliveries.last()
         assertEquals(HttpStatusCode.OK, client.delete("/matches/${quarter.id}/last") { bearerAuth("test-asha") }.status)
         assertEquals(before.map { it.id }, semis().map { it.id })
         val squad = { team: Team -> SquadRequest(team.name, listOf(SquadPlayer("${team.name} 1"), SquadPlayer("${team.name} 2")), teamId = team.teamId) }
-        val early = client.post("/matches/${before[1].id}/start") {
+        val early = client.post("/matches/${before[0].id}/start") {
             bearerAuth("test-asha")
-            jsonBody(StartFixtureRequest(squad(before[1].teamA), squad(before[1].teamB), TeamSide.A, TossDecision.BAT))
+            jsonBody(StartFixtureRequest(squad(before[0].teamA), squad(before[0].teamB), TeamSide.A, TossDecision.BAT))
         }
         assertEquals(HttpStatusCode.Conflict, early.status)
         assertTrue(early.bodyAsText().contains(TournamentError.EARLIER_ROUND_REOPENED.message))

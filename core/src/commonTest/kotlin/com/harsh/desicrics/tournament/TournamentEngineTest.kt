@@ -17,6 +17,7 @@ import com.harsh.desicrics.model.TournamentFormat
 import com.harsh.desicrics.model.TournamentTeam
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -410,5 +411,27 @@ class TournamentEngineTest {
         val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 4)
         val semisByFinish = TournamentEngine.nextRound(league, TournamentEngine.firstRound(league).map { play(it, favourites) })
         assertEquals(listOf("t1" to "t4", "t2" to "t3"), semisByFinish.map { it.teamA to it.teamB })
+    }
+
+    @Test
+    fun onlyTheFixturesAReopenedOneDecidesWaitForIt() {
+        // #244: five teams, so 4 v 5 is the only quarter-final and the semis are 1 v (4 or 5) and 2 v 3.
+        val cup = tournament(TournamentFormat.KNOCKOUT, teams = 5)
+        val quarter = play(TournamentEngine.firstRound(cup).single(), favourites)
+        val semis = TournamentEngine.nextRound(cup, listOf(quarter)).map { play(it, favourites).copy(status = MatchStatus.SCHEDULED, result = null) }
+        val reopened = quarter.copy(status = MatchStatus.IN_PROGRESS, result = null)
+        val fixtures = listOf(reopened) + semis
+        val (first, second) = semis
+        assertTrue(TournamentEngine.waitsForReopened(cup, fixtures, first))
+        assertFalse(TournamentEngine.waitsForReopened(cup, fixtures, second))
+        // Nothing waits once it's finished again, and league fixtures never do.
+        assertFalse(TournamentEngine.waitsForReopened(cup, listOf(quarter) + semis, first))
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 2)
+        val matchdays = TournamentEngine.firstRound(league).map { play(it, favourites) }
+        val final = play(TournamentEngine.nextRound(league, matchdays).single(), favourites).copy(status = MatchStatus.SCHEDULED, result = null)
+        assertFalse(TournamentEngine.waitsForReopened(league, matchdays + final, matchdays.last().copy(status = MatchStatus.IN_PROGRESS)))
+        // A reopened league fixture could move the table by its margin, so the playoffs wait for it.
+        val reopenedLeague = matchdays.mapIndexed { i, m -> if (i == 0) m.copy(status = MatchStatus.IN_PROGRESS, result = null) else m }
+        assertTrue(TournamentEngine.waitsForReopened(league, reopenedLeague + final, final))
     }
 }
