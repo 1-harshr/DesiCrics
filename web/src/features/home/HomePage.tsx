@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { GetAppBanner } from "@/app/GetApp";
 import { api, ApiError } from "@/api/client";
 import type { Match, TodayFeed } from "@/api/types";
@@ -7,6 +8,7 @@ import { CityField } from "@/features/browse/CityField";
 import { useCity } from "@/features/browse/useCity";
 import { MatchListCard } from "@/features/match/MatchListCard";
 import { useText } from "@/i18n";
+import { recentResults } from "./results";
 import styles from "./HomePage.module.css";
 
 /** Refreshes this often so live scores on the cards keep moving. */
@@ -51,7 +53,7 @@ export function HomePage() {
             <>
               <Section icon="sports_cricket" title={s("home_section_live")} matches={live} />
               <Section icon="calendar_month" title={s("home_section_upcoming")} matches={upcoming} />
-              {recent.length > 0 && <RecentResults first={recent} city={place} />}
+              {recent.length > 0 && <RecentResults key={place.toLowerCase()} first={recent} city={place} />}
             </>
           )}
         </>
@@ -75,24 +77,36 @@ function Section({ icon, title, matches }: { icon: "sports_cricket" | "calendar_
   );
 }
 
-/** The feed's recent results, then older ones a page at a time. */
+/**
+ * The feed's recent results, then older ones a page at a time. The feed's results when More was first tapped
+ * are kept: older pages carry on below their last one, and they stay listed when newer results push them out
+ * of the refreshed feed, so what's been loaded doesn't vanish.
+ */
 function RecentResults({ first, city }: { first: Match[]; city: string }) {
   const { s } = useText();
+  const [kept, setKept] = useState<Match[] | null>(null);
+  const anchor = kept?.[kept.length - 1];
   const more = useInfiniteQuery({
-    queryKey: ["public-results", city.toLowerCase(), first[first.length - 1]?.id],
-    enabled: false,
-    initialPageParam: first[first.length - 1]!,
+    queryKey: ["public-results", city.toLowerCase(), anchor?.id ?? null],
+    enabled: anchor != null,
+    // Older results don't change; only More fetches another page.
+    staleTime: Infinity,
+    initialPageParam: anchor ?? first[first.length - 1]!,
     queryFn: ({ pageParam, signal }) =>
       api<Match[]>(`/public/matches?status=COMPLETED&city=${encodeURIComponent(city)}&before=${pageParam.createdAt}&id=${encodeURIComponent(pageParam.id)}`, { signal }),
     getNextPageParam: (last) => (last.length > 0 ? last[last.length - 1] : undefined),
   });
-  const older = more.data?.pages.flat() ?? [];
+  const shown = recentResults(first, kept ?? [], more.data?.pages.flat() ?? []);
   const done = more.data != null && !more.hasNextPage;
+  const loadMore = () => {
+    if (!kept) setKept(first);
+    else void (more.data ? more.fetchNextPage() : more.refetch());
+  };
   return (
     <section>
       <SectionHeader icon="history" title={s("home_section_recent")} />
       <CardGrid>
-        {[...first, ...older].map((m) => (
+        {shown.map((m) => (
           <MatchListCard key={m.id} match={m} />
         ))}
       </CardGrid>
@@ -103,7 +117,7 @@ function RecentResults({ first, city }: { first: Match[]; city: string }) {
       )}
       {!done && (
         <div className={styles.more}>
-          <GhostButton icon="expand_more" loading={more.isFetching} onClick={() => void (more.data ? more.fetchNextPage() : more.refetch())}>
+          <GhostButton icon="expand_more" loading={more.isFetching} onClick={loadMore}>
             {s("feed_more")}
           </GhostButton>
         </div>

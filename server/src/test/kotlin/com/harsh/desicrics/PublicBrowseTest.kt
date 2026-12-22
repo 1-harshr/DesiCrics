@@ -27,6 +27,7 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,6 +98,22 @@ class PublicBrowseTest {
         assertEquals("", found.code)
         assertNull(found.myRole)
         assertEquals(HttpStatusCode.NotFound, client.get("/public/join/NOPE00").status)
+    }
+
+    @Test
+    fun teamAndPlayerLinksPreviewWithTheirNames() = apiTest { client ->
+        client.profileIn("asha", "Asha", "Pune")
+        val team = client.team("asha", "Kothrud <Kings>", "Pune")
+
+        val teamPage = client.get("/preview/teams/${team.id}").bodyAsText()
+        assertTrue(teamPage.contains("<meta property=\"og:title\" content=\"Kothrud &lt;Kings&gt;\">"))
+        assertTrue(teamPage.contains("<meta property=\"og:description\" content=\"Pune · 1 player\">"))
+        assertEquals(HttpStatusCode.NotFound, client.get("/preview/teams/nope").status)
+
+        val playerPage = client.get("/preview/players/asha").bodyAsText()
+        assertTrue(playerPage.contains("<meta property=\"og:title\" content=\"Asha\">"))
+        assertTrue(playerPage.contains("<meta property=\"og:description\" content=\"Pune · Kothrud &lt;Kings&gt;\">"))
+        assertEquals(HttpStatusCode.NotFound, client.get("/preview/players/nope").status)
     }
 
     /** A one-over match between [a] and [b] (saved teams, or a guest side when null) that [aWins] or loses. */

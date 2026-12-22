@@ -28,6 +28,8 @@
   "web_tournament_missing_title": "This tournament isn't here",
   "web_tournament_not_started": "The organisers haven't made the fixtures yet.",
   "web_tournament_enter_in_app": "Entering is done in the DesiCrics app.",
+  "web_tournament_android_only": "Entering is done in the DesiCrics app, which is Android only for now, so enter from an Android phone.",
+  "web_tournament_stale": "Showing the last scores and table we got. Refreshing failed.",
   "web_join_title": "You're invited to a team",
   "web_join_body": "Teams are joined in the DesiCrics app, with this code.",
   "web_join_copy": "Copy code",

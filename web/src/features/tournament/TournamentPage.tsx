@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
-import { GetAppBanner } from "@/app/GetApp";
+import { GetAppBanner, isAppleMobile } from "@/app/GetApp";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { api, ApiError } from "@/api/client";
 import type { Match, PointsRow, StatLeader, TournamentDetails, TournamentTeam } from "@/api/types";
@@ -9,6 +9,7 @@ import {
   Avatar,
   Card,
   EmptyState,
+  ErrorBanner,
   ErrorState,
   Hero,
   HeroChips,
@@ -30,6 +31,7 @@ import { format2 } from "@/features/match/text";
 import { useShare } from "@/features/match/useShare";
 import { useMediaQuery, WIDE } from "@/designsystem/useMediaQuery";
 import { useText, type StringKey } from "@/i18n";
+import { advanceCount } from "./advance";
 import { refreshInterval } from "./refresh";
 import { fixtureSectionText, formatLabel, groupName } from "./text";
 import styles from "./TournamentPage.module.css";
@@ -69,10 +71,10 @@ export function TournamentPage() {
       </>
     );
   }
-  return <TournamentView details={query.data} />;
+  return <TournamentView details={query.data} isStale={query.isRefetchError} onRetry={() => void query.refetch()} />;
 }
 
-function TournamentView({ details }: { details: TournamentDetails }) {
+function TournamentView({ details, isStale, onRetry }: { details: TournamentDetails; isStale: boolean; onRetry: () => void }) {
   const text = useText();
   const { s, p } = text;
   const { share, toast } = useShare();
@@ -96,7 +98,7 @@ function TournamentView({ details }: { details: TournamentDetails }) {
   const shown = tabs.some((x) => x.value === tab) ? tab : "fixtures";
 
   const fixturesView = <Fixtures details={details} />;
-  const tablesView = tables.map((table, group) => <PointsTable key={group} table={table} group={tables.length > 1 ? group : null} advance={t.advance ?? 0} />);
+  const tablesView = tables.map((table, group) => <PointsTable key={group} table={table} group={tables.length > 1 ? group : null} advance={advanceCount(t)} />);
   const teamsView = (
     <ListCard>
       {confirmed.length === 0 ? (
@@ -147,6 +149,12 @@ function TournamentView({ details }: { details: TournamentDetails }) {
           )}
         </Hero>
 
+        {isStale && (
+          <div className={styles.banner}>
+            <ErrorBanner warning title={s("match_offline_title")} message={s("web_tournament_stale")} action={{ text: s("ds_try_again"), onClick: onRetry }} />
+          </div>
+        )}
+
         {organisers.length > 0 && (
           <p className={styles.organisers}>
             <Icon name="sports" size={18} />
@@ -158,7 +166,7 @@ function TournamentView({ details }: { details: TournamentDetails }) {
           <Card className={styles.entry}>
             <div className="body-strong">{s("entry_card_open")}</div>
             <p className="muted">{s(entriesOpen === "both" ? "entry_card_open_both" : entriesOpen === "teams" ? "entry_card_open_teams" : "entry_card_open_players")}</p>
-            <p className="caption muted">{s("web_tournament_enter_in_app")}</p>
+            <p className="caption muted">{s(isAppleMobile() ? "web_tournament_android_only" : "web_tournament_enter_in_app")}</p>
           </Card>
         )}
 
@@ -224,7 +232,7 @@ function byes({ tournament: t }: TournamentDetails): TournamentTeam[] {
  */
 function playoffSeeds({ tournament: t, fixtures = [], tables = [] }: TournamentDetails): TournamentTeam[] {
   if (!["ROUND_ROBIN", "GROUPS_KNOCKOUT", "BOX_LEAGUE"].includes(t.format)) return [];
-  const advance = t.format === "BOX_LEAGUE" ? 4 : (t.advance ?? 0);
+  const advance = advanceCount(t);
   const league = fixtures.filter((match) => match.fixture?.stage === "LEAGUE");
   if (advance === 0 || league.length === 0 || league.some((match) => match.status !== "COMPLETED")) return [];
   const qualifiers: PointsRow[] = [];
