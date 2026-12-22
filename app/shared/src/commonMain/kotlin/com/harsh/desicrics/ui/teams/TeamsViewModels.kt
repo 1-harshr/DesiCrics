@@ -299,6 +299,7 @@ class TeamViewModel(
         }
         if (s.saving || s.addingPlaceholder || s.adding.isNotEmpty()) return
         if (pulled) _state.update { it.copy(refreshing = true) }
+        val shown = s.team
         viewModelScope.launch {
             val team = attempt { repository.team(teamId) }
             _state.update { current ->
@@ -306,8 +307,8 @@ class TeamViewModel(
                 when {
                     // The team went while it was open.
                     team.exceptionOrNull().isNotFound() -> current.copy(refreshing = false, team = null, notFound = true)
-                    // Something the admin did in the meantime has its own, newer team.
-                    fresh == null || current.saving -> current.copy(refreshing = false)
+                    // Something the admin did in the meantime (in flight, or done and shown) has its own, newer team.
+                    fresh == null || current.saving || current.team !== shown -> current.copy(refreshing = false)
                     else -> current.copy(refreshing = false, team = fresh)
                 }
             }
