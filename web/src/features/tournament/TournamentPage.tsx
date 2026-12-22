@@ -30,6 +30,7 @@ import { format2 } from "@/features/match/text";
 import { useShare } from "@/features/match/useShare";
 import { useMediaQuery, WIDE } from "@/designsystem/useMediaQuery";
 import { useText, type StringKey } from "@/i18n";
+import { advanceCount } from "./advance";
 import { refreshInterval } from "./refresh";
 import { fixtureSectionText, formatLabel, groupName } from "./text";
 import styles from "./TournamentPage.module.css";
@@ -96,7 +97,7 @@ function TournamentView({ details }: { details: TournamentDetails }) {
   const shown = tabs.some((x) => x.value === tab) ? tab : "fixtures";
 
   const fixturesView = <Fixtures details={details} />;
-  const tablesView = tables.map((table, group) => <PointsTable key={group} table={table} group={tables.length > 1 ? group : null} advance={t.advance ?? 0} />);
+  const tablesView = tables.map((table, group) => <PointsTable key={group} table={table} group={tables.length > 1 ? group : null} advance={advanceCount(t)} />);
   const teamsView = (
     <ListCard>
       {confirmed.length === 0 ? (
@@ -224,7 +225,7 @@ function byes({ tournament: t }: TournamentDetails): TournamentTeam[] {
  */
 function playoffSeeds({ tournament: t, fixtures = [], tables = [] }: TournamentDetails): TournamentTeam[] {
   if (!["ROUND_ROBIN", "GROUPS_KNOCKOUT", "BOX_LEAGUE"].includes(t.format)) return [];
-  const advance = t.format === "BOX_LEAGUE" ? 4 : (t.advance ?? 0);
+  const advance = advanceCount(t);
   const league = fixtures.filter((match) => match.fixture?.stage === "LEAGUE");
   if (advance === 0 || league.length === 0 || league.some((match) => match.status !== "COMPLETED")) return [];
   const qualifiers: PointsRow[] = [];

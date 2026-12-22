@@ -226,6 +226,13 @@ class TournamentEngineTest {
     }
 
     @Test
+    fun boxLeagueTableMarksTheTopFourEvenWhenSavedWithNoAdvance() {
+        assertEquals(4, TournamentEngine.advanceCount(tournament(TournamentFormat.BOX_LEAGUE, teams = 6, advance = 0)))
+        assertEquals(2, TournamentEngine.advanceCount(tournament(TournamentFormat.ROUND_ROBIN, teams = 6, advance = 2)))
+        assertEquals(0, TournamentEngine.advanceCount(tournament(TournamentFormat.ROUND_ROBIN, teams = 6, advance = 0)))
+    }
+
+    @Test
     fun doubleOutKnocksTeamsOutAfterTwoLosses() {
         val cup = tournament(TournamentFormat.DOUBLE_OUT, teams = 6)
         val played = run(cup, favourites)

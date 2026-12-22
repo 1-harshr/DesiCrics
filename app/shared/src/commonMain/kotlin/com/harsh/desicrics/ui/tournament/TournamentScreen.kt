@@ -422,7 +422,7 @@ internal fun TournamentContent(
                     Fixtures(filtered, state.isOrganiser, onOpenMatch, onSchedule = { onSheet(TournamentSheet.Schedule(it)) }, onAdd = { onSheet(TournamentSheet.AddFixture) })
                 }
                 TournamentTab.TABLE -> details.tables.forEachIndexed { group, table ->
-                    PointsTable(table, if (details.tables.size > 1) group else null, t.advance) { fixtureTeam = it; tab = TournamentTab.FIXTURES }
+                    PointsTable(table, if (details.tables.size > 1) group else null, TournamentEngine.advanceCount(t)) { fixtureTeam = it; tab = TournamentTab.FIXTURES }
                 }
                 TournamentTab.TEAMS -> Teams(state, onSheet, onStart, onReview, onOpenTeam)
                 TournamentTab.PLAYERS -> Players(state, onSheet, entry, onOpenPlayer)

@@ -319,7 +319,11 @@ object TournamentEngine {
         return qualifiers.mapIndexed { i, row -> byId.getValue(row.teamId).copy(seed = i + 1) }
     }
 
-    private fun advanceCount(tournament: Tournament): Int = when (tournament.format) {
+    /**
+     * How many teams from each group's table go through to the playoffs: the organiser's choice, except a box
+     * league, which always sends its top four to the semi-finals (it's saved with advance = 0).
+     */
+    fun advanceCount(tournament: Tournament): Int = when (tournament.format) {
         TournamentFormat.BOX_LEAGUE -> 4
         else -> tournament.advance
     }
