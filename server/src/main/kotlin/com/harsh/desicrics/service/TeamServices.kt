@@ -65,7 +65,7 @@ class TeamService(
     private val matches: MatchStore,
     private val users: UserStore,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Tells [uids] about a join request or acceptance; see [com.harsh.desicrics.live.Notifier.teamNotice]. */
+    /** Tells [uids] about a join request, acceptance or someone joining by code; see [com.harsh.desicrics.live.Notifier.teamNotice]. */
     private val notify: suspend (uids: Set<String>, kind: NotificationKind, teamId: String, teamName: String, playerName: String, playerUid: String?) -> Unit =
         { _, _, _, _, _, _ -> },
 ) {
@@ -218,11 +218,17 @@ class TeamService(
         return get(user, teamId)
     }
 
-    /** Joining twice is harmless: it just returns the team. */
+    /** Joining twice is harmless: it just returns the team. The admins hear about a new member (#239). */
     suspend fun join(user: FirebasePrincipal, code: String): SavedTeam {
         requireProfile(user)
         val teamId = teams.byJoinCode(code.trim()) ?: throw ApiException(HttpStatusCode.NotFound, "That team code is wrong")
-        teams.addMember(teamId, user.uid, TeamRole.MEMBER, clock())
+        if (teams.addMember(teamId, user.uid, TeamRole.MEMBER, clock())) {
+            teams.get(teamId)?.let { team ->
+                val name = players.summaries(listOf(user.uid))[user.uid]?.name.orEmpty()
+                val admins = team.members.filter { it.role == TeamRole.ADMIN }.map { it.player.profileId }.toSet() - user.uid
+                notify(admins, NotificationKind.TEAM_JOINED, teamId, team.name, name, user.uid)
+            }
+        }
         teams.deleteJoinRequest(teamId, user.uid)
         return get(user, teamId)
     }

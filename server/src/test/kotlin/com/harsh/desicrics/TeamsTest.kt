@@ -164,6 +164,20 @@ class TeamsTest {
     }
 
     @Test
+    fun adminsHearWhenSomeoneJoinsWithTheCode() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val team = client.createTeam("asha")
+        client.post("/teams/join/${team.joinCode}") { bearerAuth("test-dev") }
+        // Joining again changes nothing, so it tells nobody.
+        client.post("/teams/join/${team.joinCode}") { bearerAuth("test-dev") }
+        val inbox = client.get("/notifications") { bearerAuth("test-asha") }.body<List<Notification>>()
+        val joined = inbox.single { it.kind == NotificationKind.TEAM_JOINED }
+        assertEquals(Triple("Dev", team.id, team.name), Triple(joined.playerName, joined.teamId, joined.matchTitle))
+        assertTrue(client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>().isEmpty())
+    }
+
+    @Test
     fun aPlayerCanTakeBackTheirRequest() = apiTest { client ->
         client.setUpProfile("asha")
         client.setUpProfile("dev", name = "Dev")

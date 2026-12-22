@@ -179,10 +179,14 @@ fun NotificationsScreen(
     onOpenTeam: (String) -> Unit = {},
     onOpenTournament: (String) -> Unit = {},
     onFind: (() -> Unit)? = null,
+    onOpenCommunity: () -> Unit = {},
     viewModel: NotificationsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NotificationsContent(state, onOpenMatch, onBack, onRetry = viewModel::retry, onOpenTeam = onOpenTeam, onOpenTournament = onOpenTournament, onFind = onFind)
+    NotificationsContent(
+        state, onOpenMatch, onBack, onRetry = viewModel::retry, onOpenTeam = onOpenTeam, onOpenTournament = onOpenTournament, onFind = onFind,
+        onOpenCommunity = onOpenCommunity,
+    )
 }
 
 @Composable
@@ -195,6 +199,8 @@ fun NotificationsContent(
     onOpenTournament: (String) -> Unit = {},
     /** Somewhere to go from an empty inbox: finding teams and players to follow. */
     onFind: (() -> Unit)? = null,
+    /** Where a reply to the user's looking-for post is read. */
+    onOpenCommunity: () -> Unit = {},
 ) {
     val space = DesiTheme.space
     DesiScaffold(title = stringResource(Res.string.notifications_title), onBack = onBack) { padding ->
@@ -220,8 +226,13 @@ fun NotificationsContent(
                     }
                 }
                 items(state.notifications, key = { it.id }) { n ->
-                    // Team and tournament news point at those; everything else at a match.
-                    NotificationRow(n, onClick = { n.tournamentId?.let(onOpenTournament) ?: n.teamId?.let(onOpenTeam) ?: onOpenMatch(n.matchId) })
+                    // Team and tournament news point at those, a reply to a post at the community page, everything else at a match.
+                    NotificationRow(n, onClick = {
+                        when {
+                            n.kind == NotificationKind.LOOKING_FOR_REPLY -> onOpenCommunity()
+                            else -> n.tournamentId?.let(onOpenTournament) ?: n.teamId?.let(onOpenTeam) ?: onOpenMatch(n.matchId)
+                        }
+                    })
                 }
             }
         }
@@ -257,6 +268,8 @@ private fun NotificationRow(notification: Notification, onClick: () -> Unit) {
             NotificationKind.ENTRY_PROMOTED -> DesiIcons.Clock to colors.brand
             NotificationKind.SQUAD_OFFER, NotificationKind.SQUAD_JOINED -> DesiIcons.Teams to colors.brand
             NotificationKind.ENTRY_CLOSING -> DesiIcons.Clock to colors.event.extra
+            NotificationKind.TEAM_JOINED -> DesiIcons.GroupAdd to colors.brand
+            NotificationKind.LOOKING_FOR_REPLY -> DesiIcons.Phone to colors.brand
         }
         IconTile(icon, tint = tint, container = tint.copy(alpha = 0.12f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -296,6 +309,10 @@ fun notificationText(n: Notification): String = when (n.kind) {
     NotificationKind.SQUAD_OFFER -> stringResource(Res.string.notification_squad_offer, n.playerName.orEmpty(), n.matchTitle)
     NotificationKind.SQUAD_JOINED -> stringResource(Res.string.notification_squad_joined, n.playerName.orEmpty(), n.matchTitle)
     NotificationKind.ENTRY_CLOSING -> pluralStringResource(Res.plurals.notification_entry_closing, n.value ?: 0, n.matchTitle, n.value ?: 0)
+    NotificationKind.TEAM_JOINED -> stringResource(Res.string.notification_team_joined, n.playerName.orEmpty(), n.matchTitle)
+    NotificationKind.LOOKING_FOR_REPLY ->
+        if (n.matchTitle.isBlank()) stringResource(Res.string.notification_looking_for_reply, n.playerName.orEmpty())
+        else stringResource(Res.string.notification_looking_for_reply_note, n.playerName.orEmpty(), n.matchTitle)
 }
 
 @Composable

@@ -1495,6 +1495,9 @@
     <string name="notification_squad_offer">%1$s want you in their squad for %2$s</string>
     <string name="notification_squad_joined">%1$s joined your squad for %2$s</string>
     <string name="notification_entry_promoted">A place opened in %1$s. The organisers will confirm your entry.</string>
+    <string name="notification_team_joined">%1$s joined %2$s</string>
+    <string name="notification_looking_for_reply">%1$s replied to your post</string>
+    <string name="notification_looking_for_reply_note">%1$s replied to your post: %2$s</string>
 
     <!-- Phase 7 · wagon wheel -->
 

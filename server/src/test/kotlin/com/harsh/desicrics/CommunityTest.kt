@@ -13,6 +13,8 @@ import com.harsh.desicrics.model.DirectoryKind
 import com.harsh.desicrics.model.DismissalKind
 import com.harsh.desicrics.model.LookingForKind
 import com.harsh.desicrics.model.LookingForPost
+import com.harsh.desicrics.model.Notification
+import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.OverlayScore
 import com.harsh.desicrics.model.SavedTeam
 import com.harsh.desicrics.model.TeamRole
@@ -34,6 +36,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CommunityTest {
@@ -90,6 +93,15 @@ class CommunityTest {
             jsonBody(LookingForRequest(LookingForKind.OPPONENT, "Pune", tomorrow, teamId = team.id))
         }.body<LookingForPost>()
         client.post("/looking-for/${post.id}/responses") { bearerAuth("test-dev"); jsonBody(RespondRequest("We're in!", "9123456789")) }
+
+        // Everyone who runs the post hears about the reply, and the replier doesn't (#241).
+        for (admin in listOf("asha", "arjun")) {
+            val reply = client.get("/notifications") { bearerAuth("test-$admin") }.body<List<Notification>>()
+                .single { it.kind == NotificationKind.LOOKING_FOR_REPLY }
+            assertEquals("Dev" to post.id, reply.playerName to reply.detail)
+            assertNull(reply.teamId)
+        }
+        assertTrue(client.get("/notifications") { bearerAuth("test-dev") }.body<List<Notification>>().none { it.kind == NotificationKind.LOOKING_FOR_REPLY })
 
         // Another admin of the team sees the replies, can't answer it, and can close it.
         val mine = client.get("/looking-for/mine") { bearerAuth("test-arjun") }.body<List<LookingForPost>>().single()

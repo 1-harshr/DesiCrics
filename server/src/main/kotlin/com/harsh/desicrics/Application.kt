@@ -114,7 +114,7 @@ fun Application.module(
     launch { projector.backfill() }
     val teams = TeamService(teamStore, players, matchStore, users, notify = notifier::teamNotice)
     val stats = StatsService(statsStore, players, users, teamStore, socialStore)
-    val community = CommunityService(ExposedCommunityStore(database), players, teamStore, users, matchStore, statsStore)
+    val community = CommunityService(ExposedCommunityStore(database), players, teamStore, users, matchStore, statsStore, notifyReply = notifier::lookingForReply)
     val images = ImageService(ExposedImageStore(database), users, teamStore, teams)
     val playerService = PlayerService(players, users)
     val account = AccountService(players, teamStore, ExposedSupportStore(database), signIns)

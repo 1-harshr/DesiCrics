@@ -277,6 +277,7 @@ fun AppNavigation(
                     onOpenTeam = { backStack.add(TeamRoute(it)) },
                     onOpenTournament = { backStack.add(TournamentRoute(it)) },
                     onFind = { backStack.add(SearchRoute) },
+                    onOpenCommunity = { backStack.add(CommunityRoute) },
                 )
             }
             entry<PlayerRoute> { route ->
@@ -362,6 +363,8 @@ internal fun routeFor(path: String): NavKey? {
         "t" -> TournamentRoute(value)
         // Only from the app's own notifications: the server has no public team page.
         "team" -> TeamRoute(value)
+        // A reply to one of the user's looking-for posts, also only from notifications.
+        "community" -> CommunityRoute
         else -> null
     }
 }

@@ -16,6 +16,7 @@ import com.harsh.desicrics.navigation.JoinTeamRoute
 import com.harsh.desicrics.navigation.MatchRoute
 import com.harsh.desicrics.navigation.TournamentRoute
 import com.harsh.desicrics.navigation.routeFor
+import com.harsh.desicrics.navigation.CommunityRoute
 import com.harsh.desicrics.scoring.ScoringEngine
 import com.harsh.desicrics.ui.components.publicCodeIn
 import com.harsh.desicrics.simple.topBatters
@@ -53,6 +54,7 @@ class SharedLogicAndroidHostTest {
         assertEquals(JoinTeamRoute("AB3XY9"), routeFor("/join/AB3XY9"))
         assertEquals(MatchRoute("m-1"), routeFor("/m/m-1/"))
         assertEquals(TournamentRoute("t-1"), routeFor("/t/t-1"))
+        assertEquals(CommunityRoute, routeFor("/community/post-1"))
         assertNull(routeFor("/join/"))
         assertNull(routeFor("/somewhere/else"))
     }
