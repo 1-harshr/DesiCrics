@@ -7,13 +7,17 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.messaging.RemoteMessage
+import com.harsh.desicrics.data.SignedIn
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.loadKoinModules
 import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
@@ -28,6 +32,12 @@ class PushServiceTest {
     /** Each test gets a new Application, which starts Koin again; the global one has to go first. */
     @After
     fun tearDown() = stopKoin()
+
+    private var signedIn = true
+
+    /** Firebase can't sign in here, so whether someone is signed in is the test's say. */
+    @Before
+    fun fakeSignIn() = loadKoinModules(module { single<SignedIn> { SignedIn { signedIn } } })
 
     private val manager get() = ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(NotificationManager::class.java)
 
@@ -62,6 +72,35 @@ class PushServiceTest {
 
         deliver(live("live_ended", "Strikers 140/6 (20.0) · Royals 120/9 (20.0)"))
         assertTrue(manager.activeNotifications.none { it.tag == "m1" })
+    }
+
+    @Test
+    fun nothingIsShownOnceSignedOut() {
+        deliver(live("live", "Strikers 10/0 (1.0)"))
+        // Signed out offline: the server still has the token for a while (#258).
+        signedIn = false
+        deliver(live("live", "Strikers 20/0 (2.0)"))
+        deliver(live("live", "Kings 8/1 (1.0)").plus("matchId" to "m2"))
+        assertEquals(listOf("Strikers 10/0 (1.0)"), manager.activeNotifications.map { it.notification.extras.getString(Notification.EXTRA_TEXT) })
+        // An ended match's score still goes.
+        deliver(live("live_ended", "Strikers 140/6 (20.0)"))
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun signingOutClearsTheTray() {
+        deliver(live("live", "Strikers 10/0 (1.0)"))
+        FcmPushTokens(ApplicationProvider.getApplicationContext()).clearShown()
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun aPushTappedWhileSignedOutOpensNothing() {
+        // It was for the account that left; kept, it would open for whoever signs in next (#259).
+        assertNull(MainActivity.linkPath(backgroundTap("matchId" to "m1"), signedIn = false))
+        assertNull(MainActivity.launchLink(backgroundTap("teamId" to "t1"), signedIn = false))
+        // A shared link is anyone's, so it still waits for sign-in (#220).
+        assertEquals("/m/m2", MainActivity.launchLink(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/m/m2")), signedIn = false))
     }
 
     @Test

@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.harsh.desicrics.data.AuthRepository
+import com.harsh.desicrics.data.SignedIn
 import com.harsh.desicrics.data.SocialRepository
 import com.harsh.desicrics.widget.MatchWidget
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,7 @@ class PushService : FirebaseMessagingService() {
 
     private val social: SocialRepository by inject()
     private val auth: AuthRepository by inject()
+    private val signedIn: SignedIn by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNewToken(token: String) {
@@ -40,9 +42,16 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        when (message.data["type"]) {
+        val type = message.data["type"]
+        if (type == "live_ended") {
+            message.data["matchId"]?.let { NotificationManagerCompat.from(this).cancel(it, LIVE_ID) }
+            refreshWidget()
+            return
+        }
+        // Signed out: whatever still arrives (the token couldn't be dropped offline) was for the account that left (#258).
+        if (!signedIn()) return
+        when (type) {
             "live" -> showLiveScore(message.data).also { refreshWidget() }
-            "live_ended" -> message.data["matchId"]?.let { NotificationManagerCompat.from(this).cancel(it, LIVE_ID) }.also { refreshWidget() }
             else -> showUpdate(message)
         }
     }

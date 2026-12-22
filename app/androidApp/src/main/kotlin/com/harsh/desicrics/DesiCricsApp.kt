@@ -25,7 +25,7 @@ class DesiCricsApp : Application() {
                     single { ApiConfig(baseUrl = BuildConfig.API_BASE_URL, publicUrl = BuildConfig.PUBLIC_URL) }
                     single { AppInfo("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) Android ${Build.VERSION.RELEASE}") }
                     single<Analytics> { FirebaseAnalyticsLogger(get()) }
-                    single<PushTokens> { FcmPushTokens }
+                    single<PushTokens> { FcmPushTokens(this@DesiCricsApp) }
                 },
             )
         }

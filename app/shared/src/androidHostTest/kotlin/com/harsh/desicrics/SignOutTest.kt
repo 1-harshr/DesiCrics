@@ -19,40 +19,47 @@ class SignOutTest {
         override suspend fun deleteFirebaseUser(): Boolean { steps += "delete login"; return false }
     }
 
-    private fun push(token: String? = "device-1") = object : PushTokens {
+    private fun push(token: String? = "device-1", online: Boolean = true) = object : PushTokens {
         override suspend fun current(): String? = token
-        override suspend fun forget() { steps += "forget token" }
+        override suspend fun forget() {
+            if (!online) error("No connection")
+            steps += "forget token"
+        }
+        override fun forgetLater() { steps += "forget token later" }
+        override fun clearShown() { steps += "clear tray" }
     }
 
     @Test
     fun theServerForgetsThePhoneBeforeFirebaseSignsOut() = runTest {
         SignOut(auth, { steps += "remove $it" }, push()).signOut()
-        assertEquals(listOf("remove device-1", "sign out", "forget token"), steps)
+        assertEquals(listOf("remove device-1", "sign out", "clear tray", "forget token"), steps)
     }
 
     @Test
-    fun noConnectionStillSignsOut() = runTest {
-        val offline = SignOut(auth, { error("No connection") }, push())
+    fun noConnectionStillSignsOutAndThrowsTheTokenAwayLater() = runTest {
+        val offline = SignOut(auth, { error("No connection") }, push(online = false))
         offline.signOut()
-        assertEquals(listOf("sign out", "forget token"), steps)
+        // The server keeps the token, so the phone stops it reaching here once it's back online (#258).
+        assertEquals(listOf("sign out", "clear tray", "forget token later"), steps)
     }
 
     @Test
     fun aServerThatNeverAnswersDoesNotHoldUpSigningOut() = runTest {
         SignOut(auth, { awaitCancellation() }, push()).signOut()
-        assertEquals(listOf("sign out", "forget token"), steps)
+        assertEquals(listOf("sign out", "clear tray", "forget token"), steps)
     }
 
     @Test
     fun withoutPushItJustSignsOut() = runTest {
         SignOut(auth, { steps += "remove $it" }, push(token = null)).signOut()
-        assertEquals(listOf("sign out", "forget token"), steps)
+        assertEquals(listOf("sign out", "clear tray", "forget token"), steps)
     }
 
     @Test
     fun afterDeletingTheAccountTheLoginAndTokenGoToo() = runTest {
         SignOut(auth, { steps += "remove $it" }, push()).afterAccountDeleted()
         // The server already dropped the account's tokens, and a refused login delete still signs out.
-        assertEquals(listOf("delete login", "sign out", "forget token"), steps)
+        // Its notifications leave the tray too (#259).
+        assertEquals(listOf("delete login", "sign out", "clear tray", "forget token"), steps)
     }
 }
