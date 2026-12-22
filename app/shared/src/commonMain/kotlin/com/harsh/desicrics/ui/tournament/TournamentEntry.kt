@@ -334,7 +334,9 @@ internal fun ColumnScope.Players(
     }
     val pool = t.pool.filter { it.status == EntryStatus.CONFIRMED }
     if (organiser && !t.started && pool.size >= 2) {
-        TonalButton(stringResource(Res.string.pickup_action), onClick = { onSheet(TournamentSheet.Pickup) }, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Teams)
+        // Pickup teams are new teams too: none can join while the auction runs (#247).
+        if (state.auctionRunning) Text(stringResource(Res.string.tournament_teams_locked_auction), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
+        else TonalButton(stringResource(Res.string.pickup_action), onClick = { onSheet(TournamentSheet.Pickup) }, modifier = Modifier.fillMaxWidth(), leadingIcon = DesiIcons.Teams)
     }
     if (pool.isNotEmpty()) {
         val teamsPick = t.poolMode == PoolMode.TEAMS
