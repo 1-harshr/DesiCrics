@@ -62,18 +62,28 @@ data class Selection(
  * batter retired. A pick is dropped once the engine fills that slot or the player can't come in, and
  * the bowler pick after any new ball, so a finished over always asks who bowls next. Undoing [undone]
  * hands back its batters and bowler for any slot that leaves empty, e.g. both openers after undoing the
- * innings' first ball, as they were picked before it was bowled.
+ * innings' first ball, as they were picked before it was bowled. Its batters win over a batter picked
+ * since: that pick filled a gap the undone ball made, such as a new batter after a wicket (#234).
  */
 internal fun Selection.stillValid(innings: InningsState, ballAdded: Boolean, undone: Delivery? = null): Selection {
     val canComeIn = innings.canComeIn.map { it.id }.toSet()
-    val striker = (strikerId ?: undone?.strikerId).takeIf { innings.strikerId == null && it in canComeIn }
-    val nonStriker = (nonStrikerId ?: undone?.nonStrikerId).takeIf { innings.nonStrikerId == null && it in canComeIn && it != striker }
+    val back = undone?.takeIf { it.innings == innings.number }
+    val striker = listOf(back?.strikerId, strikerId).firstOrNull { innings.strikerId == null && it != null && it in canComeIn }
+    val nonStriker = listOf(back?.nonStrikerId, nonStrikerId)
+        .firstOrNull { innings.nonStrikerId == null && it != null && it in canComeIn && it != striker }
     return Selection(
         strikerId = striker,
         nonStrikerId = nonStriker,
         bowlerId = if (innings.bowlerId != null || ballAdded) null else bowlerId ?: undone?.bowlerId,
     )
 }
+
+/**
+ * Picks made for [innings] (the openers and opening bowler of the next one) before an undo took the match back
+ * over the innings break. They wait for that innings to start again, so re-scoring the ball doesn't ask for them
+ * all over again (#188).
+ */
+data class LaterPicks(val innings: Int, val selection: Selection)
 
 /** [playerId] picked again for the crease's empty slot, e.g. after undoing a declaration that carried them. */
 internal fun Selection.withNewBatter(playerId: String?, innings: InningsState): Selection = when {
@@ -182,6 +192,8 @@ data class MatchUiState(
     val tournamentName: String? = null,
     /** The tournament a fixture belongs to, once loaded: its groups and seeds. */
     val tournament: Tournament? = null,
+    /** The next innings' picks, kept while an undo has the match back before the innings break. */
+    val laterPicks: LaterPicks? = null,
 ) {
     /**
      * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes
@@ -593,17 +605,7 @@ class MatchViewModel(
         viewModelScope.launch {
             try {
                 val details = write()
-                _state.update { current ->
-                    val next = current.withSnapshot(details)
-                    val ballAdded = details.deliveries.size > current.deliveries.size
-                    val undone = current.deliveries.lastOrNull().takeIf { details.deliveries.size < current.deliveries.size }
-                    // Undoing a declaration puts back the new batter who went with it.
-                    val undoneDeclare = current.events.lastOrNull { e -> details.events.none { it.seq == e.seq } } as? MatchEvent.Declare
-                    val selection = next.state?.current?.let { innings ->
-                        current.selection.withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
-                    } ?: Selection()
-                    next.copy(selection = selection, saving = false)
-                }
+                _state.update { it.afterSave(details, uid) }
                 refreshes.update { it + 1 }
             } catch (e: CancellationException) {
                 throw e
@@ -616,6 +618,35 @@ class MatchViewModel(
     }
 
     private fun MatchUiState.withSnapshot(details: MatchDetails) = withSnapshot(details, uid)
+}
+
+/**
+ * The state once the server has saved a ball, event or undo and sent back [details], with the scorer's picks
+ * that still apply carried over (see [stillValid]).
+ */
+internal fun MatchUiState.afterSave(details: MatchDetails, uid: String?): MatchUiState {
+    val next = withSnapshot(details, uid).copy(saving = false)
+    val innings = next.state?.current ?: return next.copy(selection = Selection(), laterPicks = null)
+    val before = state?.current?.number ?: innings.number
+    val ballAdded = details.deliveries.size > deliveries.size
+    val undone = deliveries.lastOrNull().takeIf { details.deliveries.size < deliveries.size }
+    val removed = events.filter { e -> details.events.none { it.seq == e.seq } }
+    // Undoing a declaration puts back the new batter who went with it.
+    val undoneDeclare = removed.lastOrNull() as? MatchEvent.Declare
+    val backOverBreak = innings.number < before
+    val nextInnings = innings.number > before
+    val picks = when {
+        // The picks for the innings just undone wait for it; this one's come back from what was undone.
+        backOverBreak -> Selection().withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
+        nextInnings && laterPicks?.innings == innings.number -> laterPicks.selection.stillValid(innings, ballAdded = false)
+        else -> selection.withNewBatter(undoneDeclare?.newBatterId, innings).stillValid(innings, ballAdded, undone)
+    }
+    val later = when {
+        backOverBreak -> LaterPicks(before, selection)
+        nextInnings -> null
+        else -> laterPicks
+    }
+    return next.copy(selection = picks, laterPicks = later)
 }
 
 /**
