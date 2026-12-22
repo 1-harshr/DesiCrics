@@ -17,7 +17,7 @@ Phase 4 needs seven formats (knockout, round robin, groups plus knockouts, box l
   - **Double out:** each round pairs teams with the same number of losses, and a team is out after two.
   - **Best of three:** keep playing until one team has two wins.
 - **The points table:** 2 points for a win, 1 for a tie. Ties on points are split by NRR, then by wins. NRR counts a side that's bowled out as having faced its full overs, so innings totals are enough and no deliveries need loading.
-- **A tied knockout match sends the higher seed through**, because there's no super over yet.
+- **A tied knockout match sends the higher seed through**, because there's no super over yet. In a knockout that's the entry seed; in the playoffs after a league it's the playoff seed from league finish, so the team that finished higher goes through.
 
 ## Consequences
 

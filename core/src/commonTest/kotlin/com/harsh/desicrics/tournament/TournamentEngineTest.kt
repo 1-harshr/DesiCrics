@@ -339,4 +339,39 @@ class TournamentEngineTest {
         val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 3)
         assertNull(TournamentEngine.throughOnSeed(league, play(TournamentEngine.firstRound(league).first()) { _, _ -> null }))
     }
+
+    @Test
+    fun aTiedPlayoffGoesToTheTeamThatFinishedHigherNotTheOneThatEnteredFirst() {
+        // #248: Team 4 tops the league and Team 2 comes second, so Team 4 is the higher playoff seed.
+        val league = tournament(TournamentFormat.ROUND_ROBIN, teams = 4, advance = 2)
+        val rank = listOf("t4", "t2", "t1", "t3")
+        val table = TournamentEngine.firstRound(league).map { play(it) { a, b -> if (rank.indexOf(a) < rank.indexOf(b)) a else b } }
+        val final = TournamentEngine.nextRound(league, table).single()
+        assertEquals(setOf("t4", "t2"), setOf(final.teamA, final.teamB))
+        val tied = play(final) { _, _ -> null }
+        val played = table + tied
+        assertEquals("t4", TournamentEngine.winner(league, tied, played).teamId)
+        assertEquals("t4", TournamentEngine.throughOnSeed(league, tied, played)?.teamId)
+        assertEquals("t4", TournamentEngine.champion(league, played))
+        val rained = tied.copy(result = MatchResult(null, ending = MatchEnding.ABANDONED, reason = AbandonReason.RAIN))
+        assertEquals("t4", TournamentEngine.champion(league, table + rained))
+    }
+
+    @Test
+    fun aTiedGroupPlayoffSendsTheGroupWinnerThrough() {
+        // Groups + knockout: Team 6 wins its group and meets Team 5, the other group's runner-up, in a semi.
+        // Tied, it goes through, though Team 5 entered first.
+        val cup = tournament(TournamentFormat.GROUPS_KNOCKOUT, teams = 8, groups = 2, advance = 2)
+        val rank = listOf("t6", "t2", "t7", "t3", "t1", "t5", "t4", "t8")
+        val league = TournamentEngine.firstRound(cup).map { play(it) { a, b -> if (rank.indexOf(a) < rank.indexOf(b)) a else b } }
+        val semis = TournamentEngine.nextRound(cup, league)
+        val tiedSemis = semis.map { play(it) { _, _ -> null } }
+        assertTrue(tiedSemis.any { setOf(it.teamA.teamId, it.teamB.teamId) == setOf("t6", "t5") })
+        val through = tiedSemis.map { TournamentEngine.throughOnSeed(cup, it, league + tiedSemis)!!.teamId }.toSet()
+        // The group winners go through, whoever entered first.
+        val winners = (0 until 2).map { TournamentEngine.pointsTable(cup, league, it).first().teamId }.toSet()
+        assertEquals(winners, through)
+        val final = TournamentEngine.nextRound(cup, league + tiedSemis).single()
+        assertEquals(winners, setOf(final.teamA, final.teamB))
+    }
 }

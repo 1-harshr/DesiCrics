@@ -219,10 +219,10 @@ function byes({ tournament: t }: TournamentDetails): TournamentTeam[] {
 }
 
 /**
- * The top playoff seeds who skip the first playoff round after a league, once the league is finished, as
- * TournamentEngine.playoffByes in core: group winners first, then runners-up, each place by points then NRR.
+ * The playoff qualifiers in seed order once a league with playoffs is finished, as TournamentEngine.playoffSeeds
+ * in core: group winners first, then runners-up, each place by points then NRR. Empty otherwise.
  */
-function playoffByes({ tournament: t, fixtures = [], tables = [] }: TournamentDetails): TournamentTeam[] {
+function playoffSeeds({ tournament: t, fixtures = [], tables = [] }: TournamentDetails): TournamentTeam[] {
   if (!["ROUND_ROBIN", "GROUPS_KNOCKOUT", "BOX_LEAGUE"].includes(t.format)) return [];
   const advance = t.format === "BOX_LEAGUE" ? 4 : (t.advance ?? 0);
   const league = fixtures.filter((match) => match.fixture?.stage === "LEAGUE");
@@ -232,22 +232,32 @@ function playoffByes({ tournament: t, fixtures = [], tables = [] }: TournamentDe
     const rows = tables.flatMap((table) => (table[place] ? [table[place]!] : []));
     qualifiers.push(...rows.sort((a, b) => points(b) - points(a) || netRunRate(b) - netRunRate(a)));
   }
-  let size = 1;
-  while (size < qualifiers.length) size *= 2;
   const teams = new Map((t.teams ?? []).map((team) => [team.teamId, team]));
-  return qualifiers.slice(0, size - qualifiers.length).flatMap((row) => teams.get(row.teamId) ?? []);
+  return qualifiers.flatMap((row) => teams.get(row.teamId) ?? []);
+}
+
+/** The top playoff seeds who skip the first playoff round after a league, as TournamentEngine.playoffByes in core. */
+function playoffByes(details: TournamentDetails): TournamentTeam[] {
+  const seeds = playoffSeeds(details);
+  let size = 1;
+  while (size < seeds.length) size *= 2;
+  return seeds.slice(0, size - seeds.length);
 }
 
 /**
  * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes to
- * the higher seed), as TournamentEngine.throughOnSeed in core.
+ * the higher seed: by league finish in a league's playoffs, else by entry), as TournamentEngine.throughOnSeed
+ * in core.
  */
-function throughOnSeed({ tournament: t }: TournamentDetails, match: Match): TournamentTeam | null {
+function throughOnSeed(details: TournamentDetails, match: Match): TournamentTeam | null {
+  const t = details.tournament;
   const stage = match.fixture?.stage;
   if (t.format === "CUSTOM" || !stage || !["ROUND", "QUARTERFINAL", "SEMIFINAL", "FINAL"].includes(stage)) return null;
   if (match.status !== "COMPLETED" || !match.result || match.result.winner) return null;
   const sides = (t.teams ?? []).filter((team) => team.teamId === match.teamA.teamId || team.teamId === match.teamB.teamId);
-  return sides.sort((a, b) => a.seed - b.seed)[0] ?? null;
+  const playoff = playoffSeeds(details).map((team) => team.teamId);
+  const seed = (team: TournamentTeam) => (playoff.includes(team.teamId) ? playoff.indexOf(team.teamId) + 1 : team.seed);
+  return sides.sort((a, b) => seed(a) - seed(b))[0] ?? null;
 }
 
 /**

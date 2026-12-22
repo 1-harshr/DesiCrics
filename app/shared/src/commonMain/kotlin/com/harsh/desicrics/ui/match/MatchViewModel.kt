@@ -194,6 +194,8 @@ data class MatchUiState(
     val tournament: Tournament? = null,
     /** The next innings' picks, kept while an undo has the match back before the innings break. */
     val laterPicks: LaterPicks? = null,
+    /** That tournament's fixtures, as loaded with it, so a playoff after a league goes by league finish. */
+    val tournamentFixtures: List<Match> = emptyList(),
 ) {
     /**
      * The team a finished knockout fixture sent through without winning it (a tie, no result or call-off goes
@@ -204,7 +206,8 @@ data class MatchUiState(
             val tournament = tournament ?: return null
             val result = state?.result ?: return null
             val finished = state.match.copy(status = MatchStatus.COMPLETED, result = result)
-            return runCatching { TournamentEngine.throughOnSeed(tournament, finished) }.getOrNull()
+            val fixtures = tournamentFixtures.map { if (it.id == finished.id) finished else it }
+            return runCatching { TournamentEngine.throughOnSeed(tournament, finished, fixtures) }.getOrNull()
         }
 
     val strikerId: String? get() = state?.current?.strikerId ?: selection.strikerId
@@ -453,8 +456,8 @@ class MatchViewModel(
         tournamentNameRequested = true
         viewModelScope.launch {
             try {
-                val tournament = tournaments.details(tournamentId).tournament
-                _state.update { it.copy(tournamentName = tournament.name, tournament = tournament) }
+                val details = tournaments.details(tournamentId)
+                _state.update { it.copy(tournamentName = details.tournament.name, tournament = details.tournament, tournamentFixtures = details.fixtures) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -488,7 +488,7 @@ private fun ColumnScope.Fixtures(
         section.forEach { match ->
             HomeMatchCard(match, isMine = false, onClick = { onOpenMatch(match.id) })
             // A tie, no result or call-off in a knockout: say who went through, and why.
-            TournamentEngine.throughOnSeed(t, match)?.let { team ->
+            TournamentEngine.throughOnSeed(t, match, details.fixtures)?.let { team ->
                 val final = match.fixture?.stage == Stage.FINAL
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesiTheme.space.s2)) {
                     Icon(painterResource(DesiIcons.Info), null, tint = DesiTheme.colors.muted, modifier = Modifier.size(16.dp))
