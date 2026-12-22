@@ -46,6 +46,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.harsh.desicrics.api.CreateMatchRequest
 import com.harsh.desicrics.api.SquadPlayer
 import com.harsh.desicrics.api.SquadRequest
 import com.harsh.desicrics.designsystem.component.DesiCard
@@ -140,7 +141,7 @@ internal fun FixturePending(
                             else pluralStringResource(Res.plurals.new_match_player_count, squad.players.size, squad.players.size),
                             leading = { Avatar(team.name, size = 40) },
                             trailing = {
-                                if (squad != null && squad.players.size >= 2) Tag(stringResource(Res.string.fixture_squad_ready_tag), tone = TagTone.BRAND, icon = DesiIcons.CheckCircle)
+                                if (squad != null && squad.players.size >= CreateMatchRequest.MIN_PLAYERS) Tag(stringResource(Res.string.fixture_squad_ready_tag), tone = TagTone.BRAND, icon = DesiIcons.CheckCircle)
                                 Icon(painterResource(DesiIcons.ChevronRight), null, tint = colors.muted, modifier = Modifier.size(DesiTheme.size.iconSmall))
                             },
                             divider = index > 0,
@@ -173,13 +174,17 @@ internal fun FixturePending(
                     )
                 }
             }
+            // A squad typed in by hand can still be short; say so rather than leave Start greyed out (#245).
+            if (squads.values.any { it.players.size < CreateMatchRequest.MIN_PLAYERS }) {
+                Text(stringResource(Res.string.new_match_error_too_few_players), style = DesiTheme.type.caption, color = colors.muted)
+            }
             if (setup.failed) ErrorBanner(stringResource(if (setup.waiting) Res.string.fixture_start_waiting else Res.string.fixture_start_failed))
             val a = squads[TeamSide.A]
             val b = squads[TeamSide.B]
             PrimaryButton(
                 stringResource(Res.string.fixture_start),
                 onClick = { if (a != null && b != null) onStart(a, b, tossWinner, tossDecision) },
-                enabled = a != null && b != null && a.players.size >= 2 && b.players.size >= 2,
+                enabled = a != null && b != null && a.players.size >= CreateMatchRequest.MIN_PLAYERS && b.players.size >= CreateMatchRequest.MIN_PLAYERS,
                 loading = setup.starting,
                 leadingIcon = DesiIcons.Play,
                 modifier = Modifier.fillMaxWidth(),
@@ -256,6 +261,7 @@ internal fun FixturePending(
                 picking = null
             },
             onDismiss = { picking = null },
+            minPlayers = CreateMatchRequest.MIN_PLAYERS,
         )
     }
 }

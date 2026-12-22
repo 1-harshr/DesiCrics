@@ -260,17 +260,28 @@ class ExposedMatchStore(private val db: Database) : MatchStore {
         return ids.mapNotNull { details(it) }
     }
 
+    /**
+     * The squad of the team's latest match that was actually played (started or finished) and named members.
+     * A fixture made but not started has no players yet, so it is skipped rather than ending the search (#243).
+     */
     override suspend fun lastSquad(teamId: String): List<String> = db.query {
-        val latest = MatchesTable.selectAll()
-            .where { (MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId) }
-            .orderBy(MatchesTable.createdAt, SortOrder.DESC)
-            .limit(1)
-            .singleOrNull() ?: return@query emptyList()
-        val side = if (latest[MatchesTable.teamAId] == teamId) TeamSide.A else TeamSide.B
-        MatchPlayersTable.selectAll()
-            .where { (MatchPlayersTable.matchId eq latest[MatchesTable.id]) and (MatchPlayersTable.side eq side) }
-            .orderBy(MatchPlayersTable.position)
-            .mapNotNull { it[MatchPlayersTable.profileId] }
+        val played = MatchesTable.select(MatchesTable.id, MatchesTable.teamAId)
+            .where {
+                ((MatchesTable.teamAId eq teamId) or (MatchesTable.teamBId eq teamId)) and
+                    (MatchesTable.status inList listOf(MatchStatus.IN_PROGRESS, MatchStatus.COMPLETED))
+            }
+            // A tournament's fixtures are made in one go and can share a millisecond; the later matchday wins then.
+            .orderBy(MatchesTable.createdAt to SortOrder.DESC, MatchesTable.roundNo to SortOrder.DESC, MatchesTable.fixtureNo to SortOrder.DESC)
+            .limit(LAST_SQUAD_LOOKBACK)
+            .map { it[MatchesTable.id] to if (it[MatchesTable.teamAId] == teamId) TeamSide.A else TeamSide.B }
+        for ((matchId, side) in played) {
+            val squad = MatchPlayersTable.selectAll()
+                .where { (MatchPlayersTable.matchId eq matchId) and (MatchPlayersTable.side eq side) }
+                .orderBy(MatchPlayersTable.position)
+                .mapNotNull { it[MatchPlayersTable.profileId] }
+            if (squad.isNotEmpty()) return@query squad
+        }
+        emptyList()
     }
 
     override suspend fun details(matchId: String): MatchDetails? = db.query {
@@ -568,6 +579,8 @@ private fun UpdateBuilder<*>.setResult(match: Match) {
 
 /** A feed page's size, not counting the live matches pinned to the top of the first "All" page. */
 private const val FEED_PAGE = 30
+/** How many recent played matches [ExposedMatchStore.lastSquad] looks through for one with named members. */
+private const val LAST_SQUAD_LOOKBACK = 20
 private const val LIVE_PINNED = 50
 private const val RETIRE = "retire"
 private const val SWAP_ENDS = "swap_ends"

@@ -1440,6 +1440,7 @@
     <string name="fixture_squad_pick">Pick who's playing</string>
     <string name="fixture_squad_ready_tag">Ready</string>
     <string name="fixture_squad_hint">Who's playing today. At least 2.</string>
+    <string name="squad_min_players">Tick at least 2 players.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_step">Step %1$d of %2$d</string>

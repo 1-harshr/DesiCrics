@@ -189,6 +189,40 @@ class TournamentsTest {
     }
 
     @Test
+    fun lastSquadSkipsFixturesNotStartedYet() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val teams = (1..3).map { client.team("asha", "Team $it") }
+        client.post("/teams/${teams[0].id}/members") { bearerAuth("test-asha"); jsonBody(AddMemberRequest(profileId = "dev")) }
+        val league = client.tournament("asha", CreateTournamentRequest("Sunday League", format = TournamentFormat.ROUND_ROBIN, oversPerInnings = 1))
+        teams.forEach { client.enter("asha", league.tournament.id, it.id) }
+        // Every matchday is made at once, so Team 1 has a later fixture with no players yet.
+        val fixtures = client.post("/tournaments/${league.tournament.id}/start") { bearerAuth("test-asha") }.body<TournamentDetails>().fixtures
+        val (first, later) = fixtures.filter { teams[0].id in listOf(it.teamA.teamId, it.teamB.teamId) }
+        suspend fun play(fixture: Match, profileId: String): HttpStatusCode {
+            val side = if (fixture.teamA.teamId == teams[0].id) TeamSide.A else TeamSide.B
+            val squad = { s: TeamSide ->
+                val team = fixture.team(s)
+                if (s == side) SquadRequest(team.name, listOf(SquadPlayer(profileId, profileId), SquadPlayer("Guest")), teamId = team.teamId)
+                else SquadRequest(team.name, listOf(SquadPlayer("X"), SquadPlayer("Y")), teamId = team.teamId)
+            }
+            return client.post("/matches/${fixture.id}/start") {
+                bearerAuth("test-asha")
+                jsonBody(StartFixtureRequest(squad(TeamSide.A), squad(TeamSide.B), TeamSide.A, TossDecision.BAT))
+            }.status
+        }
+        suspend fun lastSquad() = client.get("/teams/${teams[0].id}") { bearerAuth("test-asha") }.body<SavedTeam>().lastSquad
+        assertEquals(HttpStatusCode.OK, play(first, "asha"))
+
+        // It used to look only at the newest match made, a later matchday with nobody in it, so the app ticked everyone (#243).
+        assertEquals(listOf("asha"), lastSquad())
+
+        // Once the later matchday is played too, its squad is the last one, even if both were made in the same millisecond.
+        assertEquals(HttpStatusCode.OK, play(later, "dev"))
+        assertEquals(listOf("dev"), lastSquad())
+    }
+
+    @Test
     fun aLeagueKeepsAPointsTable() = apiTest { client ->
         client.setUpProfile("asha")
         val teams = (1..3).map { client.team("asha", "Team $it") }

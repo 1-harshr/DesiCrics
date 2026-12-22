@@ -153,6 +153,8 @@ class TournamentService(
         if (tournament.format == TournamentFormat.BEST_OF_THREE && tournament.teams.size + request.names.size > 2) {
             throw ApiException(HttpStatusCode.Conflict, "Best of three is between two teams")
         }
+        // Like any other new team, they'd have no purse, and the split would hand out players still up for sale (#247).
+        requireNoAuction(tournamentId, joining = true)
         val made = request.names.mapIndexed { i, name ->
             val id = UUID.randomUUID().toString()
             withFreshCode { code ->

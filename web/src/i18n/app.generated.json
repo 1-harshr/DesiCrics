@@ -1208,6 +1208,7 @@
   "fixture_squad_pick": "Pick who's playing",
   "fixture_squad_ready_tag": "Ready",
   "fixture_squad_hint": "Who's playing today. At least 2.",
+  "squad_min_players": "Tick at least 2 players.",
   "onboarding_step": "Step {{1}} of {{2}}",
   "onboarding_continue": "Continue",
   "onboarding_skip": "Skip",

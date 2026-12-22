@@ -78,7 +78,10 @@ internal fun TeamPickerSheet(
     }
 }
 
-/** Tick who's playing from a saved team, then pick the captain and keeper from them. */
+/**
+ * Tick who's playing from a saved team, then pick the captain and keeper from them. With [minPlayers] the sheet
+ * won't take fewer, e.g. a tournament fixture, where nobody can add guests afterwards (#245).
+ */
 @Composable
 internal fun SquadSheet(
     team: SavedTeam,
@@ -87,6 +90,7 @@ internal fun SquadSheet(
     initialKeeper: String?,
     onDone: (players: List<PlayerSummary>, captainId: String?, keeperId: String?) -> Unit,
     onDismiss: () -> Unit,
+    minPlayers: Int = 0,
 ) {
     var picked by remember(team.id) { mutableStateOf(initial) }
     var captain by remember(team.id) { mutableStateOf(initialCaptain) }
@@ -126,10 +130,12 @@ internal fun SquadSheet(
             SectionHeader(stringResource(Res.string.new_match_squad_keeper), Modifier.padding(top = DesiTheme.space.s2), icon = DesiIcons.Glove)
             ChoiceChips(squad, selected = squad.firstOrNull { it.profileId == keeper }, label = { it.name }, onSelect = { keeper = it.profileId })
         }
+        val tooFew = squad.size < minPlayers
+        if (tooFew) Text(stringResource(Res.string.squad_min_players), style = DesiTheme.type.caption, color = DesiTheme.colors.muted)
         PrimaryButton(
             pluralStringResource(Res.plurals.new_match_squad_done, squad.size, squad.size),
             onClick = { onDone(squad, captain, keeper) },
-            enabled = true,
+            enabled = !tooFew,
             modifier = Modifier.fillMaxWidth(),
         )
     }

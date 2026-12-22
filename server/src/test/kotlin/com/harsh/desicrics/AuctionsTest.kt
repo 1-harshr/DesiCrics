@@ -9,6 +9,8 @@ import com.harsh.desicrics.api.PlacePlayerRequest
 import com.harsh.desicrics.api.CreateAuctionRequest
 import com.harsh.desicrics.api.CreateTournamentRequest
 import com.harsh.desicrics.api.EnterTeamRequest
+import com.harsh.desicrics.api.PickupTeamsRequest
+import com.harsh.desicrics.model.EntryStatus
 import com.harsh.desicrics.api.NextPlayerRequest
 import com.harsh.desicrics.api.ReverseSaleRequest
 import com.harsh.desicrics.api.TeamRequest
@@ -332,10 +334,19 @@ class AuctionsTest {
         // A team added now would have no purse in the auction, so it waits until the auction is over.
         assertEquals(HttpStatusCode.Conflict, client.post(teams) { bearerAuth("test-asha"); jsonBody(EnterTeamRequest(teamC.id)) }.status)
         assertEquals(HttpStatusCode.Conflict, client.post("$teams/${teamD.id}/accept") { bearerAuth("test-esha") }.status)
+        // Nor can pickup teams be made from the pool, which would also hand out players still up for sale (#247).
+        val pickup = "/tournaments/${room.tournamentId}/pickup"
+        val made = client.post(pickup) { bearerAuth("test-asha"); jsonBody(PickupTeamsRequest(listOf("Reds", "Blues"))) }
+        assertEquals(HttpStatusCode.Conflict, made.status)
+        assertEquals("The auction is running; teams can't join until it's finished", made.body<ApiError>().message)
+        client.act("asha", id, "pause").details()
+        assertEquals(HttpStatusCode.Conflict, client.post(pickup) { bearerAuth("test-asha"); jsonBody(PickupTeamsRequest(listOf("Reds", "Blues"))) }.status)
         assertEquals(2, client.get("/auctions/$id") { bearerAuth("test-asha") }.details().teams.size)
+        assertEquals(2, client.get("/tournaments/${room.tournamentId}") { bearerAuth("test-asha") }.body<TournamentDetails>().tournament.teams.count { it.status == EntryStatus.CONFIRMED })
 
         client.act("asha", id, "finish").details()
         assertEquals(HttpStatusCode.OK, client.post(teams) { bearerAuth("test-asha"); jsonBody(EnterTeamRequest(teamC.id)) }.status)
         assertEquals(HttpStatusCode.OK, client.post("$teams/${teamD.id}/accept") { bearerAuth("test-esha") }.status)
+        assertEquals(HttpStatusCode.OK, client.post(pickup) { bearerAuth("test-asha"); jsonBody(PickupTeamsRequest(listOf("Reds", "Blues"))) }.status)
     }
 }
