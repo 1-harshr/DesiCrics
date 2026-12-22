@@ -48,13 +48,29 @@ class ForgetPushTokenWorker(context: Context, params: WorkerParameters) : Corout
     private val signedIn: SignedIn by inject()
 
     override suspend fun doWork(): Result {
-        if (signedIn()) return Result.success()
-        return runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
-            .fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
+        val forgotten = forgetIfSignedOut(
+            signedIn = signedIn,
+            deleteToken = { FirebaseMessaging.getInstance().deleteToken().await() },
+            clearShown = { NotificationManagerCompat.from(applicationContext).cancelAll() },
+        )
+        return if (forgotten) Result.success() else Result.retry()
     }
 
     companion object {
         const val NAME = "forget-push-token"
+
+        /**
+         * Deletes the token unless someone has signed in; false if that failed and it should be tried again. Pushes
+         * the server sent while the phone was offline come in as soon as it reconnects, and Android shows those
+         * itself while the app is in the background, so the tray is cleared again once the token is gone.
+         */
+        suspend fun forgetIfSignedOut(signedIn: SignedIn, deleteToken: suspend () -> Unit, clearShown: () -> Unit): Boolean {
+            if (signedIn()) return true
+            if (runCatching { deleteToken() }.isFailure) return false
+            // Someone may have signed in while the token was being deleted; their notifications stay.
+            if (!signedIn()) runCatching(clearShown)
+            return true
+        }
     }
 }
 

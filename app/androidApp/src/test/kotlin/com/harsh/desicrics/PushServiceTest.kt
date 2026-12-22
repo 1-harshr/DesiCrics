@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.messaging.RemoteMessage
 import com.harsh.desicrics.data.SignedIn
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
@@ -92,6 +93,21 @@ class PushServiceTest {
         deliver(live("live", "Strikers 10/0 (1.0)"))
         FcmPushTokens(ApplicationProvider.getApplicationContext()).clearShown()
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun theTokenThrownAwayLaterClearsWhatCameInMeanwhile() = runBlocking {
+        val steps = mutableListOf<String>()
+        // Back online and still signed out: the token goes, then what Android showed for the old account (#258).
+        assertTrue(ForgetPushTokenWorker.forgetIfSignedOut(SignedIn { false }, { steps += "delete" }, { steps += "clear" }))
+        assertEquals(listOf("delete", "clear"), steps)
+        // Still offline: try again later, and leave the tray.
+        steps.clear()
+        assertEquals(false, ForgetPushTokenWorker.forgetIfSignedOut(SignedIn { false }, { error("No connection") }, { steps += "clear" }))
+        assertTrue(steps.isEmpty())
+        // Someone signed in since: the token and the tray are theirs.
+        assertTrue(ForgetPushTokenWorker.forgetIfSignedOut(SignedIn { true }, { steps += "delete" }, { steps += "clear" }))
+        assertTrue(steps.isEmpty())
     }
 
     @Test
