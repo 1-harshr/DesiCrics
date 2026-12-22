@@ -39,6 +39,8 @@ data class OnboardingUiState(
     val claimable: List<PlayerSummary>? = null,
     val claimed: PlayerSummary? = null,
     val claimFailed: Boolean = false,
+    /** The team an invite link the app was opened with is for, named on the team step (#254). */
+    val invitedTo: String? = null,
     /** The name of the team joined or created here, shown as done on the team step. */
     val teamName: String? = null,
     /** The team code was wrong. */
@@ -124,6 +126,18 @@ class OnboardingViewModel(
      */
     private fun OnboardingUiState.onAShownStep(): OnboardingUiState =
         if (step in steps) this else steps.firstOrNull { it > step }?.let { copy(step = it) } ?: this
+
+    private var invitedCode: String? = null
+
+    /** Looks up the team [code], from an invite link, lets into; a failed lookup just leaves the code. */
+    fun lookUpInvite(code: String?) {
+        if (code == null || code == invitedCode) return
+        invitedCode = code
+        viewModelScope.launch {
+            val name = attempt { teams.teamForJoinCode(code) }.getOrNull()?.name ?: return@launch
+            _state.update { it.copy(invitedTo = name) }
+        }
+    }
 
     fun setNeedsNotifications(needed: Boolean) = _state.update { it.copy(needsNotifications = needed) }
 

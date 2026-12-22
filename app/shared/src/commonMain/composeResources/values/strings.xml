@@ -27,6 +27,13 @@
     <string name="signin_social_title">Sign in to get started</string>
     <string name="signin_social_hint">Your teams, matches and stats stay with your account.</string>
     <string name="signin_continue_with_email">Continue with email</string>
+    <string name="signin_link_join_team">Sign in to join %1$s</string>
+    <string name="signin_link_join_code">Sign in to join the team with invite code %1$s</string>
+    <string name="signin_link_match_teams">Sign in to follow %1$s v %2$s</string>
+    <string name="signin_link_match">Sign in to follow this match</string>
+    <string name="signin_link_tournament_named">Sign in to see %1$s</string>
+    <string name="signin_link_tournament">Sign in to see this tournament</string>
+    <string name="signin_link_hint">Once you're signed in, we'll take you there.</string>
     <string name="signin_email_title">Sign in with email</string>
     <string name="signin_email_hint">Use the email and password you signed up with.</string>
     <string name="signin_email_create_title">Create your account</string>
@@ -1462,6 +1469,7 @@
     <string name="onboarding_team_create_hint">A new team, with you as its admin</string>
     <string name="onboarding_team_requested_hint">We've asked the team's admins. You'll get a notification when you're in.</string>
     <string name="onboarding_team_have_code">Have an invite code?</string>
+    <string name="onboarding_team_invited">Your invite is for %1$s.</string>
     <string name="onboarding_team_done">You're in %1$s. Add more teams any time from Teams.</string>
     <string name="onboarding_follow_title">Follow cricket near you</string>
     <string name="onboarding_follow_subtitle">The top teams and players in %1$s. You'll hear when they play, win or hit a milestone.</string>

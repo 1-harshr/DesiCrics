@@ -9,8 +9,14 @@ import com.harsh.desicrics.auth.SocialProvider
 import com.harsh.desicrics.auth.SocialSignIn
 import com.harsh.desicrics.auth.SignInError
 import com.harsh.desicrics.auth.toSignInError
+import com.harsh.desicrics.data.LinkPreviewRepository
 import com.harsh.desicrics.data.SignInAuth
+import com.harsh.desicrics.navigation.JoinTeamRoute
+import com.harsh.desicrics.navigation.MatchRoute
+import com.harsh.desicrics.navigation.TournamentRoute
+import com.harsh.desicrics.navigation.routeFor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -39,6 +45,16 @@ sealed interface SignInMessage {
     data class ResetSent(val email: String) : SignInMessage
 }
 
+/**
+ * A link the app was opened with before signing in, so the screen can say what signing in leads to (#254). The
+ * names come from the server's public pages and stay null until they load, or if they can't.
+ */
+sealed interface SignInLink {
+    data class JoinTeam(val code: String, val teamName: String? = null) : SignInLink
+    data class Match(val teamA: String? = null, val teamB: String? = null) : SignInLink
+    data class Tournament(val name: String? = null) : SignInLink
+}
+
 data class SignInUiState(
     /** The method with a request in flight; everything is disabled until it finishes. */
     val inProgress: SignInMethod? = null,
@@ -53,6 +69,7 @@ data class SignInUiState(
      */
     val email: String = "",
     val password: String = "",
+    val link: SignInLink? = null,
 ) {
     // A password never goes into logs or crash reports by way of this state.
     override fun toString() = "SignInUiState(inProgress=$inProgress, error=$error, emailMode=$emailMode)"
@@ -60,6 +77,7 @@ data class SignInUiState(
 
 class SignInViewModel(
     private val authRepository: SignInAuth,
+    private val linkPreviews: LinkPreviewRepository,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
@@ -71,16 +89,60 @@ class SignInViewModel(
     )
     val state: StateFlow<SignInUiState> = _state
 
+    /** The link [SignInUiState.link] was made from, and the lookup of its names. */
+    private var linkPath: String? = null
+    private var linkJob: Job? = null
+
     init {
         // This ViewModel outlives the signed-in session, so once someone is in, nothing they typed (above all
         // the password) or saw is left for whoever opens the app after they sign out (#72).
-        viewModelScope.launch { authRepository.authState.filterNotNull().collect { _state.value = SignInUiState() } }
+        viewModelScope.launch {
+            authRepository.authState.filterNotNull().collect {
+                linkPath = null
+                linkJob?.cancel()
+                _state.value = SignInUiState()
+            }
+        }
         // Strings only, so the saved state fits in the Bundle Android keeps for a killed app.
         viewModelScope.launch {
             _state.map { it.emailMode to it.email }.distinctUntilChanged().collect { (mode, email) ->
                 savedState[KEY_EMAIL_MODE] = mode?.name
                 savedState[KEY_EMAIL] = email
             }
+        }
+    }
+
+    /**
+     * The path of a link the app was opened with ("/join/{code}", "/m/{id}", "/t/{id}"), or null. Shows what it's
+     * for straight away, then looks up the names; a failed lookup leaves the plain wording.
+     */
+    fun showLink(path: String?) {
+        if (path == linkPath) return
+        linkPath = path
+        linkJob?.cancel()
+        val route = path?.let(::routeFor)
+        val link = when (route) {
+            is JoinTeamRoute -> SignInLink.JoinTeam(route.code)
+            is MatchRoute -> SignInLink.Match()
+            is TournamentRoute -> SignInLink.Tournament()
+            else -> null
+        }
+        _state.update { it.copy(link = link) }
+        if (link == null) return
+        linkJob = viewModelScope.launch {
+            val named = try {
+                when (route) {
+                    is JoinTeamRoute -> SignInLink.JoinTeam(route.code, linkPreviews.teamName(route.code))
+                    is MatchRoute -> linkPreviews.matchTeams(route.matchId).let { (a, b) -> SignInLink.Match(a, b) }
+                    is TournamentRoute -> SignInLink.Tournament(linkPreviews.tournamentName(route.tournamentId))
+                    else -> null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (named != null) _state.update { it.copy(link = named) }
         }
     }
 

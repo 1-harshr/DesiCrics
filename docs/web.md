@@ -88,6 +88,7 @@ only members or organisers see in the app.
 | ✅ The proxy serves the web app to browsers loading a page, and `/health` for uptime monitors | W1 |
 | ✅ Public match lists (live, recent, upcoming, by city), tournament lists, search | W2 |
 | ✅ Public team and player pages, player stats | W2 |
+| ✅ `GET /public/join/{code}`: the team an invite code is for (name, city, logo; no codes), for the app's sign-in screen | — |
 
 ---
 

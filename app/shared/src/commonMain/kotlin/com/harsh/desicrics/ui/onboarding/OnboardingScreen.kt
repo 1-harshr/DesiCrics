@@ -156,6 +156,7 @@ fun OnboardingScreen(
             if (state.step == OnboardingStep.GAME) viewModel.next()
         }
     }
+    LaunchedEffect(joinCode) { viewModel.lookUpInvite(joinCode) }
     LightStatusBarIcons()
     OnboardingContent(
         form = form,
@@ -490,6 +491,10 @@ private fun CodeEntry(state: OnboardingUiState, actions: OnboardingActions, join
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s3)) {
+        val invitedTo = state.invitedTo
+        if (invitedTo != null && joinCode != null && code == joinCode) {
+            Text(stringResource(Res.string.onboarding_team_invited, invitedTo), style = DesiTheme.type.body, color = DesiTheme.colors.ink)
+        }
         DesiTextField(
             value = code,
             onValueChange = { new -> code = new.filter { it.isLetterOrDigit() }.uppercase().take(8) },

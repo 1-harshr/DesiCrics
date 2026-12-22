@@ -174,4 +174,24 @@ class OnboardingViewModelTest {
         vm.awaitState { "t1" !in it.requestedTeams && !it.working }
         assertEquals(listOf("POST", "DELETE"), sent.toList())
     }
+
+    @Test
+    fun anInviteLinkNamesItsTeamOnTheTeamStep() = runTest {
+        // Opened from an invite link: the team step says which team the code is for (#254).
+        val vm = viewModel { request ->
+            if (request.url.encodedPath == "/public/join/QKELMG") {
+                respond(
+                    """{"id":"t1","name":"Wakad Warriors","city":"Pune","memberCount":11}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            } else {
+                respond("", HttpStatusCode.InternalServerError)
+            }
+        }
+        vm.lookUpInvite(null)
+        assertEquals(null, vm.state.value.invitedTo)
+        vm.lookUpInvite("QKELMG")
+        assertEquals("Wakad Warriors", vm.awaitState { it.invitedTo != null }.invitedTo)
+    }
 }

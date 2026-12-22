@@ -17,7 +17,8 @@ import io.ktor.server.routing.route
 
 /**
  * Read-only browsing for the web app (docs/web.md), with no sign-in: matches, tournaments, search, teams and
- * players. Account IDs and the public team and player codes are left out, as are join codes and requests.
+ * players. Account IDs and the public team and player codes are left out, as are join codes and requests; a
+ * join code someone already has can be looked up for its team's name.
  */
 fun Route.publicBrowseRoutes(social: SocialService, teams: TeamService, tournaments: TournamentService, stats: StatsService) {
     route("/public") {
@@ -32,6 +33,8 @@ fun Route.publicBrowseRoutes(social: SocialService, teams: TeamService, tourname
             call.respond(social.search(query).forPublic().copy(tournaments = tournaments.search(query)))
         }
         get("/teams/{id}") { call.respond(teams.publicPage(call.parameters["id"].orEmpty()).forPublic()) }
+        // The team an invite link is for, so the app can name it on the sign-in screen (#254).
+        get("/join/{code}") { call.respond(teams.forJoinCode(call.parameters["code"].orEmpty())) }
         get("/players/{id}") { call.respond(social.publicPlayerPage(call.parameters["id"].orEmpty()).forPublic()) }
         get("/players/{id}/stats") {
             val query = call.request.queryParameters

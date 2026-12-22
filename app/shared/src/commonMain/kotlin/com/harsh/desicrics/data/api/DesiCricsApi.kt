@@ -116,6 +116,14 @@ class DesiCricsApi(
         runCatching { http.get(baseUrl) }
     }
 
+    // Public pages, which need no account: what a link opened before signing in is for (#254).
+
+    suspend fun teamForJoinCode(code: String): TeamSummary = call { get("$baseUrl/public/join/$code", it) }.body()
+
+    suspend fun publicMatch(matchId: String): MatchDetails = call { get("$baseUrl/public/matches/$matchId", it) }.body()
+
+    suspend fun publicTournament(id: String): TournamentDetails = call { get("$baseUrl/public/tournaments/$id", it) }.body()
+
     /** Null until the user finishes onboarding. */
     suspend fun myProfile(): UserProfile? = try {
         call { get("$baseUrl/me", it) }.body()

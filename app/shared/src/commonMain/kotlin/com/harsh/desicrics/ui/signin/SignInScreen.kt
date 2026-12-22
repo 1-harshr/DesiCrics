@@ -108,6 +108,13 @@ import com.harsh.desicrics.resources.signin_code_title
 import com.harsh.desicrics.resources.signin_continue_with
 import com.harsh.desicrics.resources.signin_hero_subtitle
 import com.harsh.desicrics.resources.signin_hero_title
+import com.harsh.desicrics.resources.signin_link_hint
+import com.harsh.desicrics.resources.signin_link_join_code
+import com.harsh.desicrics.resources.signin_link_join_team
+import com.harsh.desicrics.resources.signin_link_match
+import com.harsh.desicrics.resources.signin_link_match_teams
+import com.harsh.desicrics.resources.signin_link_tournament
+import com.harsh.desicrics.resources.signin_link_tournament_named
 import com.harsh.desicrics.resources.signin_other_ways
 import com.harsh.desicrics.resources.signin_phone_hint
 import com.harsh.desicrics.resources.signin_phone_label
@@ -146,9 +153,11 @@ class SignInActions(
 private val CardShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val PHONE_DIGITS = 10
 
+/** [link] is the path of a link the app was opened with, kept until sign-in; the screen says what it's for (#254). */
 @Composable
-fun SignInScreen(viewModel: SignInViewModel = koinViewModel()) {
+fun SignInScreen(link: String? = null, viewModel: SignInViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(link) { viewModel.showLink(link) }
     val socialSignIn = rememberSocialSignIn()
     val verifier = rememberPhoneVerifier()
 
@@ -343,14 +352,40 @@ private val HeroArtWidth = 300.dp
 private val HeroArtHeight = 190.dp
 
 @Composable
-private fun FormTitle(title: StringResource, hint: String? = null) {
+private fun FormTitle(title: StringResource, hint: String? = null) = FormTitle(stringResource(title), hint)
+
+@Composable
+private fun FormTitle(title: String, hint: String? = null) {
     Column(
         verticalArrangement = Arrangement.spacedBy(DesiTheme.space.s1),
         modifier = Modifier.padding(bottom = DesiTheme.space.s2),
     ) {
-        Text(stringResource(title), style = DesiTheme.type.titleLg, color = DesiTheme.colors.ink)
+        Text(title, style = DesiTheme.type.titleLg, color = DesiTheme.colors.ink)
         if (hint != null) Text(hint, style = DesiTheme.type.body, color = DesiTheme.colors.muted)
     }
+}
+
+/**
+ * The first form's title: what the link the app was opened with leads to, so a shared invite or match doesn't
+ * look broken (#254), or the form's usual title without one.
+ */
+@Composable
+private fun StartTitle(link: SignInLink?, title: StringResource, hint: String) = when (link) {
+    null -> FormTitle(title, hint)
+    else -> FormTitle(
+        when (link) {
+            is SignInLink.JoinTeam -> link.teamName?.let { stringResource(Res.string.signin_link_join_team, it) }
+                ?: stringResource(Res.string.signin_link_join_code, link.code)
+            is SignInLink.Match -> if (link.teamA != null && link.teamB != null) {
+                stringResource(Res.string.signin_link_match_teams, link.teamA, link.teamB)
+            } else {
+                stringResource(Res.string.signin_link_match)
+            }
+            is SignInLink.Tournament -> link.name?.let { stringResource(Res.string.signin_link_tournament_named, it) }
+                ?: stringResource(Res.string.signin_link_tournament)
+        },
+        stringResource(Res.string.signin_link_hint),
+    )
 }
 
 @Composable
@@ -361,7 +396,7 @@ private fun PhoneForm(state: SignInUiState, providers: List<SocialProvider>, act
     val complete = digits.length == PHONE_DIGITS
     val send = { if (complete) actions.onSendCode("$prefix$digits") }
 
-    FormTitle(Res.string.signin_phone_title, stringResource(Res.string.signin_phone_hint))
+    StartTitle(state.link, Res.string.signin_phone_title, stringResource(Res.string.signin_phone_hint))
     PhoneNumberField(
         value = digits,
         onValueChange = { digits = it },
@@ -393,7 +428,7 @@ private fun PhoneForm(state: SignInUiState, providers: List<SocialProvider>, act
 /** For builds without phone sign-in: Google (and Apple on iOS) lead, right under the hero, then email. */
 @Composable
 private fun SocialForm(state: SignInUiState, providers: List<SocialProvider>, actions: SignInActions) {
-    FormTitle(Res.string.signin_social_title, stringResource(Res.string.signin_social_hint))
+    StartTitle(state.link, Res.string.signin_social_title, stringResource(Res.string.signin_social_hint))
     ProviderButtons(state, providers, actions.onSocialSignIn)
     EmailButton(state, actions.onOpenEmail)
     Feedback(state)
@@ -633,6 +668,16 @@ private fun SignInEmailCreatePreview() = SignInPreview(
     darkTheme = true,
     phoneEnabled = false,
 )
+
+@Preview
+@Composable
+private fun SignInFromInvitePreview() =
+    SignInPreview(SignInUiState(link = SignInLink.JoinTeam("QKELMG", teamName = "Wakad Warriors")), phoneEnabled = false)
+
+@Preview
+@Composable
+private fun SignInFromMatchLinkDarkPreview() =
+    SignInPreview(SignInUiState(link = SignInLink.Match()), darkTheme = true, phoneEnabled = false)
 
 @Preview
 @Composable
