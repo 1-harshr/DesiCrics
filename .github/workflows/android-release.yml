@@ -57,6 +57,16 @@ jobs:
           path: app/androidApp/build/outputs/bundle/remoteRelease/androidApp-remote-release.aab
           if-no-files-found: error
 
+      # For the publish job below.
+      - name: Name the APK for download
+        run: cp app/androidApp/build/outputs/apk/remote/release/androidApp-remote-release.apk "$RUNNER_TEMP/DesiCrics.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/DesiCrics.apk
+          if-no-files-found: error
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -76,3 +86,28 @@ jobs:
           npx --yes firebase-tools@15 appdistribution:distribute \
             app/androidApp/build/outputs/apk/remote/release/androidApp-remote-release.apk \
             --app "$app_id" --groups internal --release-notes "$GITHUB_REF_NAME @ $GITHUB_SHA"
+
+  # The DesiCrics page (1-harshr.github.io/desicrics) links to releases/latest/download/DesiCrics.apk, so keep that name.
+  publish:
+    needs: distribute
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-android
+
+      - name: Publish the APK as a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 1.0.${{ github.run_number }}
+        run: |
+          printf '%s\n' \
+            "Open \`DesiCrics.apk\` on an Android phone and allow the install." \
+            "" \
+            "If you have DesiCrics from Google Play, stay with Play: the two are signed differently and can't update each other." > notes.md
+          gh release create "v$VERSION" DesiCrics.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "DesiCrics $VERSION" --notes-file notes.md --latest
