@@ -17,6 +17,9 @@ import com.harsh.desicrics.db.MatchPlayersTable
 import com.harsh.desicrics.db.PlayerMatchLinesTable
 import com.harsh.desicrics.db.PlayersTable
 import com.harsh.desicrics.db.PushTokensTable
+import com.harsh.desicrics.db.BlocksTable
+import com.harsh.desicrics.db.DirectoryEntriesTable
+import com.harsh.desicrics.db.ReportsTable
 import com.harsh.desicrics.db.SupportRequestsTable
 import com.harsh.desicrics.db.TeamJoinRequestsTable
 import com.harsh.desicrics.db.TeamMembersTable
@@ -243,6 +246,11 @@ class ExposedPlayerStore(private val db: Database) : PlayerStore {
                 LookingForResponsesTable.deleteWhere { LookingForResponsesTable.postId inList posts }
                 LookingForPostsTable.deleteWhere { LookingForPostsTable.id inList posts }
             }
+            // Directory entries they added carry a number, and support messages are theirs alone.
+            DirectoryEntriesTable.deleteWhere { DirectoryEntriesTable.addedBy eq uid }
+            SupportRequestsTable.deleteWhere { SupportRequestsTable.uid eq uid }
+            BlocksTable.deleteWhere { (BlocksTable.uid eq uid) or (BlocksTable.blockedUid eq uid) }
+            ReportsTable.deleteWhere { ReportsTable.reporterUid eq uid }
             // Their photos, current and earlier, go; a team logo they uploaded stays with the team (#249).
             // Only their own images are looked up, so this stays small however many teams have logos.
             val own = ImagesTable.select(ImagesTable.id).where { ImagesTable.ownerUid eq uid }.map { it[ImagesTable.id] }

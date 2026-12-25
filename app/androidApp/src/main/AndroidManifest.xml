@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Save to gallery from the share studio. Android 10+ saves through MediaStore and needs no permission. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+    <!-- Firebase Analytics adds these, but DesiCrics has no ads, and Play is told it doesn't use the advertising ID. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
 
     <!-- Lets the app find the speech recogniser for voice scoring on Android 11+. -->
     <queries>
@@ -57,6 +63,7 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/match_widget" />
         </receiver>
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <!-- Pushes that arrive while the app is in the background are shown by Firebase; these make them use
              the app's own channel and icon rather than a generic "Miscellaneous" one. -->
         <meta-data

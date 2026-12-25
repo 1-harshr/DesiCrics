@@ -2,6 +2,9 @@ package com.harsh.desicrics
 
 import com.harsh.desicrics.api.DirectoryRequest
 import com.harsh.desicrics.api.LookingForRequest
+import com.harsh.desicrics.api.ReportReason
+import com.harsh.desicrics.api.ReportRequest
+import com.harsh.desicrics.api.ReportTarget
 import com.harsh.desicrics.api.RespondRequest
 import com.harsh.desicrics.api.SetRoleRequest
 import com.harsh.desicrics.api.SquadPlayer
@@ -16,6 +19,7 @@ import com.harsh.desicrics.model.LookingForPost
 import com.harsh.desicrics.model.Notification
 import com.harsh.desicrics.model.NotificationKind
 import com.harsh.desicrics.model.OverlayScore
+import com.harsh.desicrics.model.PlayerSummary
 import com.harsh.desicrics.model.SavedTeam
 import com.harsh.desicrics.model.TeamRole
 import com.harsh.desicrics.model.TeamInsights
@@ -110,6 +114,57 @@ class CommunityTest {
         assertEquals(HttpStatusCode.OK, client.post("/looking-for/${post.id}/close") { bearerAuth("test-arjun") }.status)
         // Someone who isn't an admin doesn't.
         assertTrue(client.get("/looking-for/mine") { bearerAuth("test-dev") }.body<List<LookingForPost>>().isEmpty())
+    }
+
+    @Test
+    fun aBlockHidesBothPeopleFromEachOther() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        val post = client.post("/looking-for") { bearerAuth("test-asha"); jsonBody(LookingForRequest(LookingForKind.OPPONENT, "Pune", tomorrow)) }.body<LookingForPost>()
+        client.post("/looking-for/${post.id}/responses") { bearerAuth("test-dev"); jsonBody(RespondRequest("Rude", "9123456789")) }
+        client.post("/directory") { bearerAuth("test-dev"); jsonBody(DirectoryRequest(DirectoryKind.UMPIRE, "Ravi", "Pune", "9876543210")) }
+        suspend fun entries(uid: String) = client.get("/directory?city=Pune") { bearerAuth("test-$uid") }.body<List<DirectoryEntry>>()
+        suspend fun posts(uid: String) = client.get("/looking-for?city=Pune") { bearerAuth("test-$uid") }.body<List<LookingForPost>>()
+        assertEquals(1, entries("asha").size)
+
+        // Twice is as good as once, and nobody blocks themselves.
+        repeat(2) { assertEquals(HttpStatusCode.NoContent, client.put("/blocks/dev") { bearerAuth("test-asha") }.status) }
+        assertEquals(HttpStatusCode.BadRequest, client.put("/blocks/asha") { bearerAuth("test-asha") }.status)
+        assertEquals(listOf("Dev"), client.get("/blocks") { bearerAuth("test-asha") }.body<List<PlayerSummary>>().map { it.name })
+        assertTrue(client.get("/blocks") { bearerAuth("test-dev") }.body<List<PlayerSummary>>().isEmpty())
+
+        assertTrue(entries("asha").isEmpty())
+        assertTrue(posts("dev").isEmpty())
+        val mine = client.get("/looking-for/mine") { bearerAuth("test-asha") }.body<List<LookingForPost>>().single()
+        assertEquals(0 to 0, mine.responses.size to mine.responseCount)
+        assertEquals(HttpStatusCode.NotFound, client.post("/looking-for/${post.id}/responses") { bearerAuth("test-dev"); jsonBody(RespondRequest("Again", "9123456789")) }.status)
+
+        client.delete("/blocks/dev") { bearerAuth("test-asha") }
+        assertEquals(1, entries("asha").size)
+        assertEquals(1, posts("dev").size)
+    }
+
+    @Test
+    fun reportingSomethingThatExists() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        suspend fun report(target: ReportTarget, id: String, note: String = "") =
+            client.post("/reports") { bearerAuth("test-asha"); jsonBody(ReportRequest(target, id, ReportReason.ABUSE, note)) }.status
+        assertEquals(HttpStatusCode.NoContent, report(ReportTarget.PLAYER, "dev", "Abusive replies"))
+        assertEquals(HttpStatusCode.NotFound, report(ReportTarget.TEAM, "nope"))
+        assertEquals(HttpStatusCode.BadRequest, report(ReportTarget.PLAYER, "dev", "x".repeat(1001)))
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/reports") { jsonBody(ReportRequest(ReportTarget.PLAYER, "dev", ReportReason.SPAM)) }.status)
+    }
+
+    @Test
+    fun deletingAnAccountRemovesItsDirectoryEntries() = apiTest { client ->
+        client.setUpProfile("asha")
+        client.setUpProfile("dev", name = "Dev")
+        client.post("/directory") { bearerAuth("test-dev"); jsonBody(DirectoryRequest(DirectoryKind.UMPIRE, "Ravi", "Pune", "9876543210")) }
+        client.put("/blocks/dev") { bearerAuth("test-asha") }
+        assertEquals(HttpStatusCode.NoContent, client.delete("/me") { bearerAuth("test-dev") }.status)
+        assertTrue(client.get("/blocks") { bearerAuth("test-asha") }.body<List<PlayerSummary>>().isEmpty())
+        assertTrue(client.get("/directory?city=Pune") { bearerAuth("test-asha") }.body<List<DirectoryEntry>>().isEmpty())
     }
 
     @Test

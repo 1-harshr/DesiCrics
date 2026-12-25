@@ -64,6 +64,9 @@ import com.harsh.desicrics.model.LookingForKind
 import com.harsh.desicrics.model.LookingForPost
 import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.resources.*
+import com.harsh.desicrics.api.ReportTarget
+import com.harsh.desicrics.ui.safety.ReportSheet
+import com.harsh.desicrics.ui.safety.ReportSubject
 import com.harsh.desicrics.ui.social.PlayerLine
 import com.harsh.desicrics.ui.teams.TeamRow
 import com.harsh.desicrics.ui.text.displayPhone
@@ -102,6 +105,7 @@ fun CommunityScreen(
     val colors = DesiTheme.colors
     val prefix = stringResource(Res.string.common_phone_prefix)
     val dial = rememberDialer()
+    var report by remember { mutableStateOf<ReportSubject?>(null) }
     val close = {
         sheet = null
         viewModel.clearError()
@@ -146,6 +150,7 @@ fun CommunityScreen(
                     }
                     others.forEach { post ->
                         PostCard(post) {
+                            ReportButton { report = ReportSubject(ReportTarget.POST, post.id, post.team?.name ?: post.author.name, blockId = post.author.profileId) }
                             when {
                                 post.responded || post.id in state.answered -> Text(stringResource(Res.string.looking_for_responded), style = DesiTheme.type.caption, color = colors.brand)
                                 else -> TextButton(onClick = { show(CommunitySheet.Respond(post)) }) {
@@ -175,6 +180,7 @@ fun CommunityScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                     CallButton(reply.from.name, reply.phone, dial)
+                                    ReportButton { report = ReportSubject(ReportTarget.PLAYER, reply.from.profileId, reply.from.name, blockId = reply.from.profileId) }
                                 }
                             }
                         }
@@ -212,14 +218,14 @@ fun CommunityScreen(
                                 title = entry.name,
                                 subtitle = listOf(displayPhone(entry.phone, prefix), entry.notes).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
                                 leading = { IconTile(entry.kind.icon) },
-                                trailing = if (entry.phone.isNotBlank() || entry.addedBy == myId) ({
+                                trailing = {
                                     if (entry.phone.isNotBlank()) CallButton(entry.name, entry.phone, dial)
                                     if (entry.addedBy == myId) {
                                         androidx.compose.material3.IconButton(onClick = { viewModel.removeEntry(entry.id) }) {
                                             Icon(painterResource(DesiIcons.Delete), stringResource(Res.string.directory_remove), tint = colors.muted)
                                         }
-                                    }
-                                }) else null,
+                                    } else ReportButton { report = ReportSubject(ReportTarget.DIRECTORY, entry.id, entry.name, blockId = entry.addedBy) }
+                                },
                                 divider = index > 0,
                                 // Calling is what the directory is for: the whole row dials.
                                 onClick = if (entry.phone.isNotBlank()) ({ dial(entry.phone) }) else null,
@@ -231,6 +237,7 @@ fun CommunityScreen(
         }
     }
 
+    report?.let { subject -> ReportSheet(subject, onDismiss = { report = null }, onBlocked = viewModel::retry) }
     when (val current = sheet) {
         null -> Unit
         CommunitySheet.Post -> PostSheet(state.adminTeams, state.saving, state.actionFailed, onPost = { kind, date, note, team ->
@@ -278,7 +285,7 @@ private fun PostCard(
                 }
             }
         }
-        Box(Modifier.align(Alignment.End)) { action() }
+        Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) { action() }
     }
 }
 
@@ -295,6 +302,13 @@ private fun rememberDialer(): (String) -> Unit {
 private fun CallButton(name: String, phone: String, dial: (String) -> Unit) {
     androidx.compose.material3.IconButton(onClick = { dial(phone) }) {
         Icon(painterResource(DesiIcons.Phone), stringResource(Res.string.community_call, name), tint = DesiTheme.colors.brand)
+    }
+}
+
+@Composable
+private fun ReportButton(onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick = onClick) {
+        Icon(painterResource(DesiIcons.Flag), stringResource(Res.string.report_action), tint = DesiTheme.colors.muted)
     }
 }
 

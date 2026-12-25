@@ -26,6 +26,10 @@ function previewPath(request, url) {
   return match ? `/preview/${match[1]}/${match[2]}` : null;
 }
 
+// The privacy policy, terms and account-deletion page (web/public): plain files, served to anyone, since Google Play's
+// checks fetch them without asking for HTML the way a browser does.
+const LEGAL_PAGES = /^\/(privacy|terms|delete-account)(\.html)?\/?$|^\/legal\.css$/;
+
 /** A browser loading a page or one of the web app's files, rather than the app or the web app calling the API. */
 function isWebApp(request, url) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
@@ -41,6 +45,7 @@ export default {
     const url = new URL(request.url);
     const preview = previewPath(request, url);
     if (preview) return fetch(new Request(new URL(preview, env.BACKEND_URL), request));
+    if ((request.method === "GET" || request.method === "HEAD") && LEGAL_PAGES.test(url.pathname)) return env.ASSETS.fetch(request);
     // Unknown paths fall back to index.html, so the web app's router can show them.
     if (isWebApp(request, url)) return env.ASSETS.fetch(request);
     const target = new URL(url.pathname + url.search, env.BACKEND_URL);

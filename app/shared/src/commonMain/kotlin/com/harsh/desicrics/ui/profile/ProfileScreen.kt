@@ -77,6 +77,8 @@ import com.harsh.desicrics.designsystem.component.ListRow
 import com.harsh.desicrics.designsystem.component.SectionHeader
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import org.jetbrains.compose.resources.DrawableResource
+import com.harsh.desicrics.ui.safety.BlockedPlayersSheet
+import com.harsh.desicrics.ui.safety.rememberLegalPages
 import com.harsh.desicrics.ui.text.label
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -85,7 +87,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 private enum class ProfileTab { ABOUT, STATS, MATCHES, TEAMS }
 
-private enum class SettingsSheet { THEME, MODE, CLAIM, SUPPORT, SIGN_OUT, DELETE }
+private enum class SettingsSheet { THEME, MODE, CLAIM, SUPPORT, BLOCKED, SIGN_OUT, DELETE }
 
 @Composable
 fun ProfileScreen(
@@ -142,6 +144,7 @@ fun ProfileScreen(
         SettingsSheet.MODE -> AppModeSheet(mode, onSelect = { close(); modes.select(it) }, onDismiss = close)
         SettingsSheet.CLAIM -> ClaimSheet(state, onClaim = viewModel::claimByCode, onDismiss = close)
         SettingsSheet.SUPPORT -> SupportSheet(state, onSend = { category, message -> viewModel.contactSupport(category, message) }, onDismiss = close)
+        SettingsSheet.BLOCKED -> BlockedPlayersSheet(onDismiss = close)
         SettingsSheet.SIGN_OUT -> SignOutSheet(onSignOut = { close(); onSignOut() }, onDismiss = close)
         SettingsSheet.DELETE -> DeleteAccountSheet(state, onDelete = viewModel::deleteAccount, onSignOut = { close(); onSignOut() }, onDismiss = close)
     }
@@ -255,6 +258,7 @@ private fun AboutTab(
 ) {
     val colors = DesiTheme.colors
     val space = DesiTheme.space
+    val legal = rememberLegalPages()
     val empty = stringResource(Res.string.common_empty_value)
     if (profile.code.isNotEmpty()) {
         com.harsh.desicrics.ui.components.PublicCodeCard(
@@ -302,6 +306,9 @@ private fun AboutTab(
             }
             ListRow(stringResource(Res.string.profile_claim), leading = { IconTile(DesiIcons.Badge) }, divider = true, onClick = { onSettings(SettingsSheet.CLAIM) })
             ListRow(stringResource(Res.string.profile_support), leading = { IconTile(DesiIcons.Support) }, divider = true, onClick = { onSettings(SettingsSheet.SUPPORT) })
+            ListRow(stringResource(Res.string.blocked_title), leading = { IconTile(DesiIcons.Shield) }, divider = true, onClick = { onSettings(SettingsSheet.BLOCKED) })
+            ListRow(stringResource(Res.string.legal_privacy), leading = { IconTile(DesiIcons.Info) }, divider = true, onClick = legal.privacy)
+            ListRow(stringResource(Res.string.legal_terms), leading = { IconTile(DesiIcons.Info) }, divider = true, onClick = legal.terms)
             ListRow(stringResource(Res.string.profile_sign_out), leading = { IconTile(DesiIcons.Logout) }, divider = true, onClick = { onSettings(SettingsSheet.SIGN_OUT) })
             ListRow(
                 stringResource(Res.string.profile_delete),

@@ -1903,4 +1903,26 @@
     <string name="simple_done">Done</string>
     <string name="simple_share_result_text">%1$s: %2$s. Scorecard on DesiCrics: %3$s</string>
     <string name="simple_change_batter_hint">Pick someone else. They haven't faced a ball yet.</string>
+
+    <!-- Reporting, blocking and legal pages -->
+    <string name="report_action">Report or block</string>
+    <string name="report_title">Report %1$s</string>
+    <string name="report_hint">Tell us what's wrong. We read every report, and they won't know it was you.</string>
+    <string name="report_reason_abuse">Abuse or hate</string>
+    <string name="report_reason_spam">Spam or scam</string>
+    <string name="report_reason_fake">Fake or not them</string>
+    <string name="report_reason_photo">Bad photo</string>
+    <string name="report_reason_other">Something else</string>
+    <string name="report_note">Anything to add? (optional)</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sent">Thanks. We'll look into it.</string>
+    <string name="block_action">Block this person</string>
+    <string name="block_hint">You and anyone you block won't see each other's Looking-for posts, replies or directory entries. Scorecards don't change.</string>
+    <string name="block_done">Blocked. You can undo this in Me → Settings → Blocked players.</string>
+    <string name="blocked_title">Blocked players</string>
+    <string name="blocked_empty">You haven't blocked anyone.</string>
+    <string name="unblock_action">Unblock</string>
+    <string name="legal_privacy">Privacy policy</string>
+    <string name="legal_terms">Terms of use</string>
+    <string name="legal_note">DesiCrics is for people aged 18 and over. By continuing you agree to our terms and privacy policy.</string>
 </resources>

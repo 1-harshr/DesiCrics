@@ -21,6 +21,8 @@ import com.harsh.desicrics.model.Stage
 import com.harsh.desicrics.model.EntryPolicy
 import com.harsh.desicrics.model.PoolMode
 import com.harsh.desicrics.model.TournamentFormat
+import com.harsh.desicrics.api.ReportReason
+import com.harsh.desicrics.api.ReportTarget
 import com.harsh.desicrics.api.SupportCategory
 import com.harsh.desicrics.model.PlayerRole
 import com.harsh.desicrics.model.TeamRole
@@ -402,6 +404,26 @@ object DirectoryEntriesTable : Table("directory_entries") {
     val addedBy = varchar("added_by", 128)
     val createdAt = long("created_at")
     override val primaryKey = PrimaryKey(id)
+}
+
+/** Reports, for whoever runs DesiCrics to act on. */
+object ReportsTable : Table("reports") {
+    val id = varchar("id", 36)
+    val reporterUid = varchar("reporter_uid", 128)
+    val target = enumerationByName("target", 10, ReportTarget::class)
+    val targetId = varchar("target_id", 128)
+    val reason = enumerationByName("reason", 10, ReportReason::class)
+    val note = varchar("note", 1000)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** [uid] blocked [blockedUid]. */
+object BlocksTable : Table("blocks") {
+    val uid = varchar("uid", 128)
+    val blockedUid = varchar("blocked_uid", 128)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(uid, blockedUid)
 }
 
 /** A connected database plus the pool behind it, so the server can close it on shutdown. */

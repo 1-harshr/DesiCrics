@@ -26,7 +26,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build the signed release APK
+      - name: Build the signed release APK and Play bundle
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -42,13 +42,20 @@ jobs:
 
           printf '%s' "$GOOGLE_SERVICES_JSON" > app/androidApp/google-services.json
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-          ./gradlew :app:androidApp:assembleRemoteRelease \
+          ./gradlew :app:androidApp:assembleRemoteRelease :app:androidApp:bundleRemoteRelease \
             -Pdesicrics.versionCode="$GITHUB_RUN_NUMBER" \
             -Pdesicrics.versionName="1.0.$GITHUB_RUN_NUMBER" \
             -Pdesicrics.releaseKeystore="$RUNNER_TEMP/release.keystore" \
             -Pdesicrics.releaseKeystorePassword="$RELEASE_KEYSTORE_PASSWORD" \
             -Pdesicrics.releaseKeyAlias="$RELEASE_KEY_ALIAS" \
             -Pdesicrics.releaseKeyPassword="$RELEASE_KEY_PASSWORD"
+
+      # For Play Console › Test and release (docs/play-store.md).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desicrics-play-bundle
+          path: app/androidApp/build/outputs/bundle/remoteRelease/androidApp-remote-release.aab
+          if-no-files-found: error
 
       - uses: actions/setup-node@v4
         with:

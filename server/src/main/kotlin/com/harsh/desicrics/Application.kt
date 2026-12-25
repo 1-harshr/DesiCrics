@@ -20,6 +20,7 @@ import com.harsh.desicrics.service.CommunityService
 import com.harsh.desicrics.service.ImageService
 import com.harsh.desicrics.service.MatchService
 import com.harsh.desicrics.service.PlayerService
+import com.harsh.desicrics.service.SafetyService
 import com.harsh.desicrics.service.SocialService
 import com.harsh.desicrics.service.StatsProjector
 import com.harsh.desicrics.service.StatsService
@@ -28,6 +29,7 @@ import com.harsh.desicrics.service.TeamService
 import com.harsh.desicrics.service.ProfileService
 import com.harsh.desicrics.store.ExposedAuctionStore
 import com.harsh.desicrics.store.ExposedCommunityStore
+import com.harsh.desicrics.store.ExposedSafetyStore
 import com.harsh.desicrics.store.ExposedImageStore
 import com.harsh.desicrics.store.ExposedMatchStore
 import com.harsh.desicrics.store.ExposedPlayerStore
@@ -114,7 +116,13 @@ fun Application.module(
     launch { projector.backfill() }
     val teams = TeamService(teamStore, players, matchStore, users, notify = notifier::teamNotice)
     val stats = StatsService(statsStore, players, users, teamStore, socialStore)
-    val community = CommunityService(ExposedCommunityStore(database), players, teamStore, users, matchStore, statsStore, notifyReply = notifier::lookingForReply)
+    val communityStore = ExposedCommunityStore(database)
+    val safetyStore = ExposedSafetyStore(database)
+    val safety = SafetyService(safetyStore, players, teamStore, communityStore)
+    val community = CommunityService(
+        communityStore, players, teamStore, users, matchStore, statsStore,
+        notifyReply = notifier::lookingForReply, hiddenFrom = safetyStore::hiddenFrom,
+    )
     val images = ImageService(ExposedImageStore(database), users, teamStore, teams)
     val playerService = PlayerService(players, users)
     val account = AccountService(players, teamStore, ExposedSupportStore(database), signIns)
@@ -170,6 +178,7 @@ fun Application.module(
         imageRoutes(images)
         authenticate("firebase") {
             profileRoutes(profiles)
+            safetyRoutes(safety)
             matchRoutes(matches)
             teamRoutes(teams)
             playerRoutes(playerService)

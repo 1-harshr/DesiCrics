@@ -227,6 +227,18 @@ interface SupportStore {
     suspend fun save(id: String, uid: String, request: SupportRequest, at: Long)
 }
 
+/** Reports and blocks. */
+interface SafetyStore {
+    suspend fun report(id: String, uid: String, request: com.harsh.desicrics.api.ReportRequest, at: Long)
+    /** Does nothing if they're already blocked. */
+    suspend fun block(uid: String, blockedUid: String, at: Long)
+    suspend fun unblock(uid: String, blockedUid: String)
+    /** Who [uid] blocked, latest first. */
+    suspend fun blockedBy(uid: String): List<String>
+    /** Everyone with a block between them and [uid], whoever made it. */
+    suspend fun hiddenFrom(uid: String): Set<String>
+}
+
 /** Follows, the notification inbox and push tokens. */
 interface SocialStore {
     suspend fun follow(uid: String, type: FollowType, targetId: String, at: Long)

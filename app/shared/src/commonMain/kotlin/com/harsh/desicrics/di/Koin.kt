@@ -14,7 +14,9 @@ import com.harsh.desicrics.data.SignedIn
 import com.harsh.desicrics.data.SignOut
 import com.harsh.desicrics.data.CommunityRepository
 import com.harsh.desicrics.data.MatchRepository
+import com.harsh.desicrics.data.SafetyRepository
 import com.harsh.desicrics.data.SocialRepository
+import com.harsh.desicrics.ui.safety.SafetyViewModel
 import com.harsh.desicrics.data.StatsRepository
 import com.harsh.desicrics.data.TeamRepository
 import com.harsh.desicrics.data.ThemePreference
@@ -93,6 +95,7 @@ val dataModule = module {
     singleOf(::TournamentRepository)
     singleOf(::StatsRepository)
     singleOf(::CommunityRepository)
+    singleOf(::SafetyRepository)
     singleOf(::AuctionRepository)
     singleOf(::CityRepository)
     singleOf(::LinkPreviewRepository)
@@ -115,6 +118,7 @@ val viewModelModule = module {
     viewModel { (matchId: String) -> MatchViewModel(matchId, get(), get(), get(), get(), get()) }
     viewModel { TeamsViewModel(get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModelOf(::ProfileViewModel)
+    viewModelOf(::SafetyViewModel)
     viewModel { (teamId: String) -> TeamViewModel(teamId, get(), get(), get<AuthRepository>().currentUser?.uid) }
     viewModel { (city: String) -> SearchViewModel(get(), get(), city, get<AuthRepository>().currentUser?.uid) }
     viewModel { (city: String) -> TournamentsViewModel(city, get()) }
