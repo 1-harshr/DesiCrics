@@ -236,6 +236,19 @@ class DesiCricsApi(
         call { post("$baseUrl/support") { it(); json(request) } }
     }
 
+    // Reporting and blocking.
+
+    suspend fun report(request: com.harsh.desicrics.api.ReportRequest) {
+        call { post("$baseUrl/reports") { it(); json(request) } }
+    }
+
+    suspend fun blocked(): List<PlayerSummary> = call { get("$baseUrl/blocks", it) }.body()
+
+    suspend fun setBlocked(profileId: String, blocked: Boolean) {
+        val url = "$baseUrl/blocks/$profileId"
+        call { if (blocked) put(url, it) else delete(url, it) }
+    }
+
     // Following, the feed, search and notifications.
 
     suspend fun feedPage(status: String?, last: Match?, scope: String?): List<Match> = call {

@@ -31,7 +31,7 @@ fun Route.communityRoutes(community: CommunityService) {
         get {
             val query = call.request.queryParameters
             val kind = query["kind"]?.let { k -> DirectoryKind.entries.firstOrNull { it.name.equals(k, ignoreCase = true) } }
-            call.respond(community.directory(query["city"].orEmpty(), kind))
+            call.respond(community.directory(call.user, query["city"].orEmpty(), kind))
         }
         post { call.respond(HttpStatusCode.Created, community.addEntry(call.user, call.receive<DirectoryRequest>())) }
         delete("/{id}") {

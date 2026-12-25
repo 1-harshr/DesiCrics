@@ -124,6 +124,7 @@ import com.harsh.desicrics.resources.signin_send_code
 import com.harsh.desicrics.resources.signin_social_hint
 import com.harsh.desicrics.resources.signin_social_title
 import com.harsh.desicrics.resources.signin_verify
+import com.harsh.desicrics.ui.safety.LegalNote
 import com.harsh.desicrics.ui.system.LightStatusBarIcons
 import com.harsh.desicrics.ui.text.label
 import org.jetbrains.compose.resources.StringResource
@@ -423,6 +424,7 @@ private fun PhoneForm(state: SignInUiState, providers: List<SocialProvider>, act
         ProviderButtons(state, providers, actions.onSocialSignIn)
         EmailButton(state, actions.onOpenEmail)
     }
+    LegalNote()
 }
 
 /** For builds without phone sign-in: Google (and Apple on iOS) lead, right under the hero, then email. */
@@ -432,6 +434,7 @@ private fun SocialForm(state: SignInUiState, providers: List<SocialProvider>, ac
     ProviderButtons(state, providers, actions.onSocialSignIn)
     EmailButton(state, actions.onOpenEmail)
     Feedback(state)
+    LegalNote()
 }
 
 @Composable

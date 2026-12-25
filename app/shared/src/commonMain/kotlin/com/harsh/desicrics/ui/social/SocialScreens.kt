@@ -75,7 +75,11 @@ import com.harsh.desicrics.designsystem.component.HeroButton
 import com.harsh.desicrics.designsystem.component.HeroChip
 import com.harsh.desicrics.designsystem.component.HeroChips
 import com.harsh.desicrics.designsystem.component.HeroIdentity
+import com.harsh.desicrics.api.ReportTarget
+import com.harsh.desicrics.designsystem.component.HeroIconButton
 import com.harsh.desicrics.designsystem.component.HeroScaffold
+import com.harsh.desicrics.ui.safety.ReportSheet
+import com.harsh.desicrics.ui.safety.ReportSubject
 import com.harsh.desicrics.designsystem.component.SectionHeader
 import com.harsh.desicrics.designsystem.icon.DesiIcons
 import com.harsh.desicrics.ui.text.dayAndTime
@@ -369,7 +373,12 @@ fun PlayerScreen(
         if (state.page?.following == false) askAfterFollowing()
         viewModel.toggleFollow()
     }
-    PlayerContent(state, onFollow = onFollow, onOpenTeam, onOpenMatch, onBack, extra, onRetry = viewModel::retry)
+    var reporting by rememberSaveable { mutableStateOf(false) }
+    PlayerContent(state, onFollow = onFollow, onOpenTeam, onOpenMatch, onBack, extra, onRetry = viewModel::retry, onReport = { reporting = true })
+    val player = state.page?.player
+    if (reporting && player != null) {
+        ReportSheet(ReportSubject(ReportTarget.PLAYER, player.profileId, player.name, blockId = player.profileId.takeIf { !player.isPlaceholder }), onDismiss = { reporting = false })
+    }
 }
 
 @Composable
@@ -381,6 +390,7 @@ fun PlayerContent(
     onBack: () -> Unit,
     extra: @Composable (PlayerPage) -> Unit = {},
     onRetry: () -> Unit = {},
+    onReport: () -> Unit = {},
 ) {
     val page = state.page
     val space = DesiTheme.space
@@ -401,6 +411,7 @@ fun PlayerContent(
     HeroScaffold(
         title = page.player.name,
         onBack = onBack,
+        actions = { if (!state.isMe) HeroIconButton(DesiIcons.Flag, stringResource(Res.string.report_action), onReport) },
         hero = {
             HeroIdentity(
                 name = page.player.name,

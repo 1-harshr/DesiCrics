@@ -44,6 +44,8 @@ class CommunityService(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Tells [uids], who run a post, that someone replied; see [com.harsh.desicrics.live.Notifier.lookingForReply]. */
     private val notifyReply: suspend (uids: Set<String>, postId: String, note: String, replier: String, replierUid: String) -> Unit = { _, _, _, _, _ -> },
+    /** Everyone with a block between them and this user; their posts, replies and entries are left out. */
+    private val hiddenFrom: suspend (uid: String) -> Set<String> = { emptySet() },
 ) {
     // Looking for.
 
@@ -64,7 +66,9 @@ class CommunityService(
     /** Open posts in a city, from the start of today on (yesterday's are history), marked where [user] replied. */
     suspend fun open(user: FirebasePrincipal, city: String, kind: LookingForKind?): List<LookingForPost> {
         if (city.isBlank()) return emptyList()
-        val posts = views(community.openPosts(Cities.India.canonical(city), kind, today()), withResponses = false)
+        val hidden = hiddenFrom(user.uid)
+        val rows = community.openPosts(Cities.India.canonical(city), kind, today()).filter { it.authorUid !in hidden }
+        val posts = views(rows, withResponses = false)
         val replied = community.respondedTo(user.uid, posts.map { it.id })
         return posts.map { it.copy(responded = it.id in replied) }
     }
@@ -81,14 +85,20 @@ class CommunityService(
     /** Posts the caller runs: their own, and their teams' when they're an admin, with the replies. */
     suspend fun mine(user: FirebasePrincipal): List<LookingForPost> {
         val adminOf = teams.forPlayer(user.uid).filter { it.myRole == TeamRole.ADMIN }.map { it.id }
-        return views(community.postsBy(user.uid, adminOf), withResponses = true)
+        val hidden = hiddenFrom(user.uid)
+        return views(community.postsBy(user.uid, adminOf), withResponses = true).map { post ->
+            val seen = post.responses.filter { it.from.profileId !in hidden }
+            post.copy(responses = seen, responseCount = seen.size)
+        }
     }
 
     /** One response per person per post; whoever runs a post can't answer it. */
     suspend fun respond(user: FirebasePrincipal, postId: String, request: RespondRequest): LookingForPost {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it) }
         requireProfile(user)
-        val post = community.post(postId)?.takeIf { it.open } ?: throw ApiException(HttpStatusCode.NotFound, "That post is closed")
+        val hidden = hiddenFrom(user.uid)
+        // Said to be closed, so a block isn't given away.
+        val post = community.post(postId)?.takeIf { it.open && it.authorUid !in hidden } ?: throw ApiException(HttpStatusCode.NotFound, "That post is closed")
         if (runs(post, user)) throw ApiException(HttpStatusCode.BadRequest, "That's your own post")
         if (!community.respond(postId, ResponseRow(user.uid, request.message.trim(), request.phone.trim(), clock()))) {
             throw ApiException(HttpStatusCode.Conflict, "You've already answered this one")
@@ -96,7 +106,7 @@ class CommunityService(
         // Whoever runs the post hears about it, not just when they next open their posts (#241).
         val admins = post.teamId?.let { teams.get(it) }?.members.orEmpty().filter { it.role == TeamRole.ADMIN }.map { it.player.profileId }
         val replier = players.summaries(listOf(user.uid))[user.uid]?.name.orEmpty()
-        notifyReply((admins + post.authorUid).toSet() - user.uid, postId, post.note, replier, user.uid)
+        notifyReply((admins + post.authorUid).toSet() - user.uid - hidden, postId, post.note, replier, user.uid)
         return view(post, withResponses = false).copy(responded = true)
     }
 
@@ -109,7 +119,11 @@ class CommunityService(
 
     // Directory.
 
-    suspend fun directory(city: String, kind: DirectoryKind?): List<DirectoryEntry> = if (city.isBlank()) emptyList() else community.entries(Cities.India.canonical(city), kind)
+    suspend fun directory(user: FirebasePrincipal, city: String, kind: DirectoryKind?): List<DirectoryEntry> {
+        if (city.isBlank()) return emptyList()
+        val hidden = hiddenFrom(user.uid)
+        return community.entries(Cities.India.canonical(city), kind).filter { it.addedBy !in hidden }
+    }
 
     suspend fun addEntry(user: FirebasePrincipal, request: DirectoryRequest): DirectoryEntry {
         request.validate()?.let { throw ApiException(HttpStatusCode.BadRequest, it) }

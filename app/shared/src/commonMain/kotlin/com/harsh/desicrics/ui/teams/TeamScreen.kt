@@ -98,7 +98,10 @@ import com.harsh.desicrics.model.TeamSummary
 import com.harsh.desicrics.resources.*
 import com.harsh.desicrics.ui.components.PhotoAvatar
 import com.harsh.desicrics.ui.components.formatPublicCode
+import com.harsh.desicrics.api.ReportTarget
 import com.harsh.desicrics.ui.match.OptionsSheet
+import com.harsh.desicrics.ui.safety.ReportSheet
+import com.harsh.desicrics.ui.safety.ReportSubject
 import com.harsh.desicrics.ui.match.SheetOption
 import com.harsh.desicrics.ui.share.ShareStudio
 import com.harsh.desicrics.ui.share.SquadShare
@@ -137,6 +140,7 @@ fun TeamScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var sheet by rememberSaveable(stateSaver = TeamSheetSaver) { mutableStateOf(null) }
+    var reporting by rememberSaveable { mutableStateOf(false) }
     val share = rememberShareText()
     val pickLogo = rememberImagePicker { jpeg -> jpeg?.let(viewModel::uploadLogo) }
     val close = {
@@ -179,9 +183,11 @@ fun TeamScreen(
         onLeave = { viewModel.leave(onBack) },
         onRetry = viewModel::retry,
         onRefresh = { viewModel.refresh(pulled = true) },
+        onReport = { reporting = true },
     )
 
     val team = state.team ?: return
+    if (reporting) ReportSheet(ReportSubject(ReportTarget.TEAM, team.id, team.name), onDismiss = { reporting = false })
     when (val current = sheet) {
         null -> Unit
         // Stays open after each add, so a whole squad goes in without reopening it.
@@ -285,6 +291,7 @@ fun TeamContent(
     onChangeLogo: () -> Unit = {},
     onRetry: () -> Unit = {},
     onRefresh: () -> Unit = {},
+    onReport: () -> Unit = {},
 ) {
     val team = state.team
     val colors = DesiTheme.colors
@@ -390,6 +397,7 @@ fun TeamContent(
             onBack = onBack,
             actions = {
                 if (team.members.isNotEmpty()) HeroIconButton(DesiIcons.Share, stringResource(Res.string.share_squad_action), onShareSquad)
+                if (!state.isAdmin) HeroIconButton(DesiIcons.Flag, stringResource(Res.string.report_action), onReport)
                 if (state.myRole != null) HeroIconButton(DesiIcons.Settings, stringResource(Res.string.team_settings), { settings = true })
             },
             hero = {
