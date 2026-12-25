@@ -119,7 +119,8 @@ any runs already started continue.
 
 Go to GitHub › Actions › Deploy Android › Run workflow, select a branch containing
 this workflow, and click **Run workflow**. It builds the signed `remoteRelease` APK from that branch,
-numbers it `1.0.<run>`, and sends it to the Firebase `internal` tester group.
+numbers it `1.0.<run>`, and sends it to the Firebase `internal` tester group. On `main` it
+also publishes the APK as a public GitHub release, which the DesiCrics page links to.
 
 Repository secrets for this workflow
 
